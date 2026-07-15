@@ -3,6 +3,7 @@ import type { Lookups } from '../../data/hooks'
 import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
+import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 
 export type BankForm = Partial<BankEntry>
 
@@ -49,7 +50,15 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
       <Field label="Amount" required error={errors.amount}>
-        <input className="input" type="number" min={0} value={value.amount ?? ''} onChange={(e) => set({ amount: Number(e.target.value) })} />
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step="any"
+          value={value.amount ?? ''}
+          onKeyDown={blockNegativeNumberKeys}
+          onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ amount: n }))}
+        />
       </Field>
 
       <Field label="Bank" required error={errors.bankId}>

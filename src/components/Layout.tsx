@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, PanelsTopLeft,
-  Building2, ArrowDownLeft, ArrowUpRight,
+  Building2, ArrowDownLeft, ArrowUpRight, Handshake,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from './ConfirmDialog'
@@ -47,6 +47,13 @@ const NAV: NavNode[] = [
       { type: 'leaf', to: '/masters/vendors', label: 'Vendor (Contractor)' },
       { type: 'leaf', to: '/masters/vendor-categories', label: 'Vendor Category' },
       { type: 'leaf', to: '/masters/items', label: 'Item' },
+    ],
+  },
+  {
+    type: 'group', label: 'Investor', icon: <Handshake size={18} />,
+    children: [
+      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile' },
+      { type: 'leaf', to: '/investors/investments', label: 'Investment' },
     ],
   },
 ]
@@ -198,6 +205,9 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
   { match: (p) => p.startsWith('/bills/outward'), title: 'Bill Outward', subtitle: 'Bills given — track payable & settlements', icon: <ArrowUpRight size={18} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
+  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]
 

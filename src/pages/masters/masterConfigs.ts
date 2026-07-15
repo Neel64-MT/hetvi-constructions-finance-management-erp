@@ -136,7 +136,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     collection: 'sites',
     title: 'Site Master',
     singular: 'Site',
-    desc: 'Independent master. Sites are chosen on transactions; contractors are NOT tied to sites.',
+    desc: '',
     fields: [
       { name: 'name', label: 'Site Name', type: 'text', required: true },
       { name: 'district', label: 'District', type: 'select', options: DISTRICTS, hint: '18 districts in scope' },

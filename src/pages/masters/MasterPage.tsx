@@ -12,6 +12,7 @@ import { toOptions, nameMap } from '../../lib/refs'
 import { formatCurrency } from '../../lib/format'
 import { isDirty } from '../../lib/dirty'
 import { useToast } from '../../components/Toast'
+import { blockNegativeNumberKeys, parseNonNegativeInput } from '../../lib/numbers'
 
 type Row = Record<string, any>
 
@@ -261,7 +262,21 @@ function FieldInput({
         <input className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
       )}
       {field.type === 'number' && (
-        <input className="input" type="number" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step="any"
+          value={value ?? ''}
+          onKeyDown={blockNegativeNumberKeys}
+          onChange={(e) => {
+            const raw = e.target.value
+            if (raw === '') { onChange(''); return }
+            const n = parseNonNegativeInput(raw)
+            if (n == null) return
+            onChange(n)
+          }}
+        />
       )}
       {field.type === 'textarea' && (
         <textarea className="textarea" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />

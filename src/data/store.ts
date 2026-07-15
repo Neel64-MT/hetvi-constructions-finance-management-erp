@@ -148,6 +148,95 @@ function ensureSampleOutwardBill(db: Collections): boolean {
   return changed
 }
 
+/** Ensure new Investor collections exist on upgraded localStorage DBs. */
+function ensureInvestorCollections(db: Collections): boolean {
+  let changed = false
+  if (!Array.isArray(db.investors)) { db.investors = []; changed = true }
+  if (!Array.isArray(db.investments)) { db.investments = []; changed = true }
+  if (!Array.isArray(db.investmentTransactions)) { db.investmentTransactions = []; changed = true }
+  return changed
+}
+
+/** Seed demo investors/investments/txs when collections are empty or still the thin default. */
+function ensureSampleInvestorData(db: Collections): boolean {
+  const investors = db.investors ?? []
+  const investments = db.investments ?? []
+  const txs = db.investmentTransactions ?? []
+
+  // Already has the rich demo (identifiable sample note)
+  if (investments.some((i) => i.notes === 'Jalna site partnership')) return false
+
+  // User has built their own dataset — leave alone
+  const looksCustom =
+    investors.length > 2 || investments.length > 1 || txs.length > 1
+  if (looksCustom && investors.length > 0) return false
+
+  // Empty or thin first-version seed → replace with full demo
+  const seeded = seedDB()
+  db.investors = seeded.investors
+  db.investments = seeded.investments
+  db.investmentTransactions = seeded.investmentTransactions
+  return true
+}
+
+/** Backfill demo txs for Sneha's 50k investment when it still has none. */
+function ensureSnehaInvestmentTxs(db: Collections): boolean {
+  const investments = db.investments ?? []
+  const txs = db.investmentTransactions ?? []
+
+  const target =
+    investments.find((i) => i.id === 'invst_061') ||
+    investments.find((i) => i.notes === 'Fresh investment — awaiting first payout') ||
+    investments.find((i) => i.investmentAmount === 50000 && i.tentativeDealPercent === 12)
+
+  if (!target) return false
+  if (txs.some((t) => t.investmentId === target.id)) return false
+
+  const today = new Date().toISOString().slice(0, 10)
+  db.investmentTransactions = [
+    ...txs,
+    {
+      id: 'invtx_sneha_1',
+      investmentId: target.id,
+      date: '2026-07-08',
+      amount: 20000,
+      remarks: 'First installment — cash',
+      runningGivenAmount: 20000,
+      runningPendingAmount: 30000,
+      runningProfitAmount: 0,
+      createdBy: 'Admin',
+      createdAt: '2026-07-08T10:00:00.000Z',
+    },
+    {
+      id: 'invtx_sneha_2',
+      investmentId: target.id,
+      date: '2026-07-12',
+      amount: 15000,
+      remarks: 'Second installment — bank transfer',
+      runningGivenAmount: 35000,
+      runningPendingAmount: 15000,
+      runningProfitAmount: 0,
+      createdBy: 'Admin',
+      createdAt: '2026-07-12T15:30:00.000Z',
+    },
+  ]
+  db.investments = investments.map((i) =>
+    i.id === target.id
+      ? {
+          ...i,
+          givenAmount: 35000,
+          pendingAmount: 15000,
+          profitAmount: 0,
+          profitPercent: 0,
+          status: 'active' as const,
+          notes: i.notes === 'Fresh investment — awaiting first payout' ? 'Latur camp seed capital' : i.notes,
+          date: i.date || today,
+        }
+      : i,
+  )
+  return true
+}
+
 function loadDB(): Collections {
   if (cache) return cache
   try {
@@ -155,6 +244,9 @@ function loadDB(): Collections {
     if (raw) {
       cache = JSON.parse(raw) as Collections
       let changed = false
+      if (ensureInvestorCollections(cache)) changed = true
+      if (ensureSampleInvestorData(cache)) changed = true
+      if (ensureSnehaInvestmentTxs(cache)) changed = true
       if (Array.isArray(cache.bills)) {
         const migrated = migrateBills(cache.bills)
         if (migrated.changed) {
@@ -270,6 +362,7 @@ export function clearAll(): void {
     expenseSubCategories: [], sites: [], employeeCategories: [], employees: [],
     vendorCategories: [], vendors: [], items: [], bankEntries: [], cashEntries: [],
     bills: [], billSettlements: [],
+    investors: [], investments: [], investmentTransactions: [],
     users: cache?.users ?? seedDB().users, // keep the login user
   }
   persist()
