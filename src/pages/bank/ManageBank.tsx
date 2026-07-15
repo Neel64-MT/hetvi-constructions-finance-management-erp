@@ -1,0 +1,294 @@
+import { useMemo, useState } from 'react'
+import { Plus, Pencil, Trash2, FileUp, Landmark } from 'lucide-react'
+import type { BankEntry } from '../../types'
+import { useCollection, useLookups } from '../../data/hooks'
+import { insert, update, remove } from '../../data/store'
+import { PageHeader, Field, Badge } from '../../components/ui'
+import DataTable, { type Column } from '../../components/DataTable'
+import Modal from '../../components/Modal'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import SearchSelect from '../../components/SearchSelect'
+import ImportModal, { type MappedResult } from '../../components/ImportModal'
+import CountUp from '../../components/CountUp'
+import { useToast } from '../../components/Toast'
+import { toOptions, nameMap, nameFrom } from '../../lib/refs'
+import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { bankBalance } from '../../lib/calc'
+import { norm, resolveByName } from '../../lib/excel'
+import BankEntryForm, { type BankForm } from './BankEntryForm'
+
+const emptyForm = (): BankForm => ({
+  date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
+  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
+  vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
+  reference: '', notes: '', source: 'manual',
+})
+
+const IMPORT_HEADERS = [
+  'Date', 'Title', 'Type', 'Amount', 'PaymentMode', 'Bank', 'CapexOpex',
+  'Direction', 'Category', 'SubCategory', 'Vendor', 'Site', 'PaymentBy', 'PaidBy', 'Notes',
+]
+
+export default function ManageBank() {
+  const entries = useCollection('bankEntries')
+  const banks = useCollection('banks')
+  const lookups = useLookups()
+  const { toast } = useToast()
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [editing, setEditing] = useState<BankEntry | null>(null)
+  const [form, setForm] = useState<BankForm>(emptyForm())
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [deleteTarget, setDeleteTarget] = useState<BankEntry | null>(null)
+
+  const [filters, setFilters] = useState({
+    bankId: null as string | null, siteId: null as string | null, vendorId: null as string | null,
+    entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
+    from: monthStartISO(), to: todayISO(),
+  })
+
+  const maps = useMemo(() => ({
+    bank: nameMap(banks), site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
+    inc: nameMap(lookups.incomeCategories), exp: nameMap(lookups.expenseCategories),
+    incSub: nameMap(lookups.incomeSubCategories), expSub: nameMap(lookups.expenseSubCategories),
+  }), [banks, lookups])
+
+  const catName = (e: BankEntry) =>
+    e.flowType === 'income' ? nameFrom(maps.inc, e.categoryId) : nameFrom(maps.exp, e.categoryId)
+
+  const filtered = useMemo(() => {
+    return entries
+      .filter((e) => !filters.bankId || e.bankId === filters.bankId)
+      .filter((e) => !filters.siteId || e.siteId === filters.siteId)
+      .filter((e) => !filters.vendorId || e.vendorId === filters.vendorId)
+      .filter((e) => !filters.entryType || e.entryType === filters.entryType)
+      .filter((e) => !filters.capexOpex || e.capexOpex === filters.capexOpex)
+      .filter((e) => !filters.from || e.date >= filters.from)
+      .filter((e) => !filters.to || e.date <= filters.to)
+      .slice()
+      .sort((a, b) => (a.date < b.date ? 1 : -1))
+  }, [entries, filters])
+
+  const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
+  const openEdit = (e: BankEntry) => { setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true) }
+
+  const validate = (f: BankForm): Record<string, string> => {
+    const e: Record<string, string> = {}
+    if (!f.date) e.date = 'Required'
+    if (!f.entryType) e.entryType = 'Required'
+    if (!f.amount || Number(f.amount) <= 0) e.amount = 'Amount must be greater than 0'
+    if (!f.bankId) e.bankId = 'Bank required'
+    if (!f.capexOpex) e.capexOpex = 'Required'
+    return e
+  }
+
+  const save = () => {
+    const e = validate(form)
+    setErrors(e)
+    if (Object.keys(e).length) return
+    const payload = {
+      ...form,
+      paymentMode: form.paymentMode ?? 'bank',
+      source: form.source ?? 'manual',
+    } as Omit<BankEntry, 'id' | 'createdAt'>
+    if (editing) { update('bankEntries', editing.id, payload); toast('Bank entry updated') }
+    else { insert('bankEntries', payload); toast('Bank entry added') }
+    setModalOpen(false)
+  }
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    remove('bankEntries', deleteTarget.id)
+    toast('Bank entry deleted', 'info')
+    setDeleteTarget(null)
+  }
+
+  // ---- Import mapping ------------------------------------------------------
+  const mapRow = (raw: Record<string, string>, _i: number): MappedResult<Omit<BankEntry, 'id' | 'createdAt'>> => {
+    const errs: string[] = []
+    const type = norm(raw.Type).toLowerCase()
+    if (type !== 'credit' && type !== 'debit') errs.push('Type must be credit/debit')
+    const amount = Number(norm(raw.Amount))
+    if (!amount || amount <= 0) errs.push('Amount must be > 0')
+    const mode = norm(raw.PaymentMode).toLowerCase() === 'cash' ? 'cash' : 'bank'
+    const dir = norm(raw.Direction).toLowerCase() === 'income' ? 'income' : 'expense'
+    const capex = ['capex', 'opex', 'other'].includes(norm(raw.CapexOpex).toLowerCase())
+      ? (norm(raw.CapexOpex).toLowerCase() as any) : 'other'
+
+    const bank = resolveByName(banks, raw.Bank)
+    if (mode === 'bank') { if (!norm(raw.Bank)) errs.push('Bank required'); else if (bank.error) errs.push(bank.error) }
+    const cats = dir === 'income' ? lookups.incomeCategories : lookups.expenseCategories
+    const subs = dir === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
+    const cat = resolveByName(cats, raw.Category); if (cat.error) errs.push(cat.error)
+    const sub = resolveByName(subs, raw.SubCategory); if (sub.error) errs.push(sub.error)
+    const vendor = resolveByName(lookups.vendors, raw.Vendor); if (vendor.error) errs.push(vendor.error)
+    const site = resolveByName(lookups.sites, raw.Site); if (site.error) errs.push(site.error)
+    const payBy = resolveByName(lookups.employees, raw.PaymentBy); if (payBy.error) errs.push(payBy.error)
+    const paidBy = resolveByName(lookups.employees, raw.PaidBy); if (paidBy.error) errs.push(paidBy.error)
+    if (!norm(raw.Date)) errs.push('Date required')
+
+    if (errs.length) return { errors: errs }
+    return {
+      errors: [],
+      data: {
+        date: norm(raw.Date), title: norm(raw.Title), entryType: type as any, amount,
+        paymentMode: mode, bankId: bank.id ?? null, capexOpex: capex, flowType: dir,
+        categoryId: cat.id ?? null, subCategoryId: sub.id ?? null, vendorId: vendor.id ?? null,
+        siteId: site.id ?? null, paymentByEmployeeId: payBy.id ?? null, paidByEmployeeId: paidBy.id ?? null,
+        notes: norm(raw.Notes), source: 'manual', billId: null,
+      },
+    }
+  }
+
+  const commitImport = (rows: Omit<BankEntry, 'id' | 'createdAt'>[]) => rows.forEach((r) => insert('bankEntries', r))
+
+  // ---- Columns -------------------------------------------------------------
+  const columns: Column<BankEntry>[] = [
+    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
+    { key: 'title', header: 'Particular', render: (e) => (
+      <div>
+        <div className="cell-strong">{e.title || '—'}</div>
+        <div className="faint" style={{ fontSize: 11 }}>
+          {e.flowType === 'income' ? nameFrom(maps.incSub, e.subCategoryId) : nameFrom(maps.expSub, e.subCategoryId)}
+          {e.source === 'bill' && ' · from bill'}
+        </div>
+      </div>
+    ) },
+    { key: 'amount', header: 'Amount', align: 'right', render: (e) => (
+      <span className={e.entryType === 'credit' ? 'amount-pos' : 'amount-neg'}>
+        {e.entryType === 'credit' ? '+' : '−'}{formatCurrency(e.amount)}
+      </span>
+    ) },
+    { key: 'bank', header: 'Bank', render: (e) => e.paymentMode === 'cash'
+      ? <span className="chip">Cash</span> : <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
+    { key: 'cat', header: 'Category', render: (e) => <span className="cell-muted">{catName(e)}</span> },
+    { key: 'vendor', header: 'Vendor', render: (e) => <span className="cell-muted">{nameFrom(maps.vendor, e.vendorId)}</span> },
+    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
+    { key: 'actions', header: '', align: 'right', render: (e) => (
+      <span className="row-actions">
+        <button className="icon-btn" title="Edit" onClick={() => openEdit(e)}><Pencil size={15} /></button>
+        <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)}><Trash2 size={15} /></button>
+      </span>
+    ) },
+  ]
+
+  const totalBalance = banks.reduce((s, b) => s + bankBalance(b, entries), 0)
+
+  return (
+    <div>
+      <PageHeader
+        title="Bank Register"
+        actions={
+          <>
+            <button className="btn" onClick={() => setImportOpen(true)}><FileUp size={16} /> Excel Import</button>
+            <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add Entry</button>
+          </>
+        }
+      />
+
+      {/* Bank-wise balance summary */}
+      <div className="kpi-grid">
+        <div className="kpi">
+          <div className="kpi__top">
+            <div>
+              <div className="kpi__label">Total Bank Balance</div>
+              <div className="kpi__value"><CountUp value={totalBalance} format={formatCurrency} /></div>
+            </div>
+            <div className="kpi__icon" style={{ background: 'var(--orange)' }}><Landmark size={20} /></div>
+          </div>
+          <div className="kpi__foot">Across {banks.length} bank accounts</div>
+        </div>
+        {banks.slice(0, 3).map((b) => (
+          <div className="kpi" key={b.id}>
+            <div className="kpi__top">
+              <div>
+                <div className="kpi__label">{b.name}</div>
+                <div className="kpi__value" style={{ fontSize: 21 }}><CountUp value={bankBalance(b, entries)} format={formatCurrency} /></div>
+              </div>
+            </div>
+            <div className="kpi__foot">A/C ••{b.accountNumber.slice(-4)} · Opening {formatCurrency(b.openingBalance)}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card__body">
+          <div className="filters">
+            <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
+            <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+            <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
+            <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
+            <Field label="Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
+            <Field label="Type">
+              <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as any })}>
+                <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
+              </select>
+            </Field>
+            <Field label="Class">
+              <select className="select" value={filters.capexOpex} onChange={(e) => setFilters({ ...filters, capexOpex: e.target.value as any })}>
+                <option value="">All</option><option value="capex">CapEx</option><option value="opex">OpEx</option><option value="other">Other</option>
+              </select>
+            </Field>
+            <div style={{ display: 'flex', alignItems: 'end' }}>
+              {(filters.bankId || filters.siteId || filters.vendorId || filters.entryType || filters.capexOpex || filters.from !== monthStartISO() || filters.to !== todayISO()) && (
+                <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={filtered}
+        rowKey={(e) => e.id}
+        searchText={(e) => `${e.title} ${nameFrom(maps.vendor, e.vendorId)} ${nameFrom(maps.bank, e.bankId)}`}
+        searchPlaceholder="Search particular / vendor / bank…"
+        emptyTitle="No bank entries"
+        emptyDesc="Add an entry or adjust filters."
+        pageSize={12}
+      />
+
+      <Modal
+        open={modalOpen}
+        title={editing ? 'Edit Bank Entry' : 'Add Bank Entry'}
+        subtitle="Bank Register"
+        size="lg"
+        onClose={() => setModalOpen(false)}
+        footer={<>
+          <button className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
+          <button className="btn btn--primary" onClick={save}>{editing ? 'Save changes' : 'Add entry'}</button>
+        </>}
+      >
+        <BankEntryForm value={form} errors={errors} lookups={lookups} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
+      </Modal>
+
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import Bank Entries"
+        templateName="bank-entries-template.xlsx"
+        headers={IMPORT_HEADERS}
+        sampleRow={{
+          Date: '2026-01-15', Title: 'Payment for work', Type: 'debit', Amount: '50000', PaymentMode: 'bank',
+          Bank: 'HDFC Aurangabad', CapexOpex: 'capex', Direction: 'expense', Category: 'Work', SubCategory: 'Sub Work - Laying',
+          Vendor: 'Shivaji Constructions', Site: 'Aurangabad Zone 1', PaymentBy: '', PaidBy: 'Suresh Jadhav', Notes: '',
+        }}
+        mapRow={mapRow}
+        onCommit={commitImport}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete bank entry?"
+        message={`This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
+        confirmLabel="Delete" danger
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  )
+}
