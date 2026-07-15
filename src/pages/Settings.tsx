@@ -1,40 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Save, RotateCcw, Trash2, Database } from 'lucide-react'
-import { useCollection, useSettings } from '../data/hooks'
-import { saveSettings, resetToSeed, clearAll, update } from '../data/store'
+import { useSettings } from '../data/hooks'
+import { saveSettings, resetToSeed, clearAll } from '../data/store'
 import { PageHeader, Field } from '../components/ui'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
-import { formatCurrency } from '../lib/format'
+import { blockNegativeNumberKeys, parseNonNegativeInput } from '../lib/numbers'
 
 export default function Settings() {
   const settings = useSettings()
-  const banks = useCollection('banks')
   const { toast } = useToast()
   const [companyName, setCompanyName] = useState(settings.companyName)
   const [openingCash, setOpeningCash] = useState(String(settings.openingCashBalance))
-  const [bankOpenings, setBankOpenings] = useState<Record<string, string>>({})
   const [confirm, setConfirm] = useState<null | 'reset' | 'clear'>(null)
-
-  useEffect(() => {
-    const next: Record<string, string> = {}
-    for (const b of banks) next[b.id] = String(b.openingBalance ?? 0)
-    setBankOpenings(next)
-  }, [banks])
-
-  const totalAccountOpening = banks.reduce((s, b) => {
-    const raw = bankOpenings[b.id]
-    return s + (Number(raw !== undefined ? raw : b.openingBalance) || 0)
-  }, 0)
 
   const save = () => {
     saveSettings({ companyName, openingCashBalance: Number(openingCash) || 0 })
-    for (const b of banks) {
-      const next = Number(bankOpenings[b.id]) || 0
-      if (next !== b.openingBalance) {
-        update('banks', b.id, { openingBalance: next })
-      }
-    }
     toast('Settings saved')
   }
 
@@ -51,46 +32,24 @@ export default function Settings() {
                 <input className="input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
               </Field>
               <Field label="Opening Cash Balance" hint="Initial seed balance before any cash entries. Each day's opening is this seed plus all prior days' net movements (carry-forward).">
-                <input className="input" type="number" value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} />
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={openingCash}
+                  onKeyDown={blockNegativeNumberKeys}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    if (raw === '' || raw === '.') { setOpeningCash(raw); return }
+                    const n = parseNonNegativeInput(raw)
+                    if (n == null) return
+                    setOpeningCash(raw)
+                  }}
+                />
               </Field>
               <div><button className="btn btn--primary" onClick={save}><Save size={16} /> Save settings</button></div>
             </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card__head">
-            <div>
-              <div className="card__title">Opening Account Balance</div>
-              <div className="card__subtitle">Seed balance per bank before register entries</div>
-            </div>
-          </div>
-          <div className="card__body">
-            {banks.length === 0 ? (
-              <p className="muted" style={{ margin: 0, fontSize: 13 }}>No banks yet. Add banks under Masters → Bank.</p>
-            ) : (
-              <div className="stack" style={{ gap: 15 }}>
-                {banks.map((b) => (
-                  <Field
-                    key={b.id}
-                    label={b.name}
-                    hint={b.accountNumber ? `A/C ••${b.accountNumber.slice(-4)}` : undefined}
-                  >
-                    <input
-                      className="input"
-                      type="number"
-                      value={bankOpenings[b.id] ?? ''}
-                      onChange={(e) => setBankOpenings((prev) => ({ ...prev, [b.id]: e.target.value }))}
-                    />
-                  </Field>
-                ))}
-                <div className="summary-box" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className="muted" style={{ fontSize: 12.5 }}>Total opening (all accounts)</span>
-                  <strong>{formatCurrency(totalAccountOpening)}</strong>
-                </div>
-                <div><button className="btn btn--primary" onClick={save}><Save size={16} /> Save account openings</button></div>
-              </div>
-            )}
           </div>
         </div>
 

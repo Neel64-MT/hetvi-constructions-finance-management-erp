@@ -7,6 +7,9 @@ import ManageBank from './pages/bank/ManageBank'
 import ManageCash from './pages/cash/ManageCash'
 import BillList from './pages/bills/BillList'
 import BillDetail from './pages/bills/BillDetail'
+import InvestorList from './pages/investors/InvestorList'
+import InvestmentList from './pages/investors/InvestmentList'
+import InvestmentDetail from './pages/investors/InvestmentDetail'
 import Settings from './pages/Settings'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
@@ -41,6 +44,12 @@ export default function App() {
       <Route path="/bills/outward/:id" element={<Protected><BillDetail key="outward-detail" direction="outward" /></Protected>} />
 
       <Route path="/masters/:key" element={<Protected><MasterRoute /></Protected>} />
+
+      <Route path="/investors" element={<Protected><Navigate to="/investors/profiles" replace /></Protected>} />
+      <Route path="/investors/profiles" element={<Protected><InvestorList /></Protected>} />
+      <Route path="/investors/investments" element={<Protected><InvestmentList /></Protected>} />
+      <Route path="/investors/investments/:id" element={<Protected><InvestmentDetail /></Protected>} />
+
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
 
       <Route path="*" element={<Navigate to="/" replace />} />

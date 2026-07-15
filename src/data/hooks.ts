@@ -30,6 +30,7 @@ export function useLookups() {
     vendorCategories: useCollection('vendorCategories'),
     vendors: useCollection('vendors'),
     items: useCollection('items'),
+    investors: useCollection('investors'),
   }
 }
 

@@ -5,6 +5,7 @@ import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { computeBill } from '../../lib/calc'
 import { formatCurrency } from '../../lib/format'
+import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import type { BillInput } from '../../lib/bills'
 
 export type BillFormState = BillInput
@@ -61,18 +62,50 @@ export default function BillForm({ direction, value, errors, lookups, onChange, 
           />
         </Field>
         <Field label="Net Amount" required error={errors.netAmount}>
-          <input className="input" type="number" min={0} value={value.netAmount || ''} onChange={(e) => set({ netAmount: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.netAmount || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ netAmount: n }))}
+          />
         </Field>
         <Field label="GST %" hint="Always on full net">
-          <input className="input" type="number" min={0} value={value.gstPercent || ''} onChange={(e) => set({ gstPercent: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.gstPercent || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ gstPercent: n }))}
+          />
         </Field>
 
         <Field label="Commission %" hint="Reduces cash back">
-          <input className="input" type="number" min={0} value={value.commissionPercent || ''} onChange={(e) => set({ commissionPercent: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.commissionPercent || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ commissionPercent: n }))}
+          />
         </Field>
         {value.billKind === 'service' && (
           <Field label="TDS %" hint="Deducted on service bills">
-            <input className="input" type="number" min={0} value={value.tdsPercent || ''} onChange={(e) => set({ tdsPercent: Number(e.target.value) })} />
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="any"
+              value={value.tdsPercent || ''}
+              onKeyDown={blockNegativeNumberKeys}
+              onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ tdsPercent: n }))}
+            />
           </Field>
         )}
         <Field label="Notes" error={errors.notes}>

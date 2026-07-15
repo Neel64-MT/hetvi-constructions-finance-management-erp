@@ -208,15 +208,18 @@ export default function ManageBank() {
 
   const columns: Column<BankEntry>[] = [
     { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => (
-      <div>
-        <div className="cell-strong">{e.title || '—'}</div>
-        <div className="faint" style={{ fontSize: 11 }}>
-          {e.flowType === 'income' ? nameFrom(maps.incSub, e.subCategoryId) : nameFrom(maps.expSub, e.subCategoryId)}
-          {e.source === 'bill' && ' · from bill'}
+    { key: 'title', header: 'Particular', render: (e) => {
+      const sub = e.flowType === 'income'
+        ? (e.subCategoryId ? nameFrom(maps.incSub, e.subCategoryId) : '')
+        : (e.subCategoryId ? nameFrom(maps.expSub, e.subCategoryId) : '')
+      const subLabel = sub && sub !== '—' ? sub : ''
+      return (
+        <div>
+          <div className="cell-strong">{e.title || '—'}</div>
+          {subLabel && <div className="faint" style={{ fontSize: 11 }}>{subLabel}</div>}
         </div>
-      </div>
-    ) },
+      )
+    } },
     { key: 'income', header: 'Income', align: 'right', render: (e) => {
       const v = incomeAmount(e.entryType, e.amount)
       return v == null ? <span className="faint">—</span> : <span className="amount-pos">{formatCurrency(v)}</span>

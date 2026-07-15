@@ -10,6 +10,7 @@ import SearchSelect from '../../components/SearchSelect'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO } from '../../lib/format'
+import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import {
   addSettlement, editSettlement, deleteSettlement, editBill,
   type BillInput, type SettlementInput,
@@ -300,7 +301,15 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
             />
           </Field>
           <Field label="Amount" required error={settleError}>
-            <input className="input" type="number" min={0} value={settleForm.amount || ''} onChange={(e) => setSettleForm({ ...settleForm, amount: Number(e.target.value) })} />
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="any"
+              value={settleForm.amount || ''}
+              onKeyDown={blockNegativeNumberKeys}
+              onChange={(e) => onNonNegativeChange(e.target.value, (n) => setSettleForm({ ...settleForm, amount: n }))}
+            />
           </Field>
           <Field label="Title" full hint='e.g. "Took ₹20 from shop X and gave to person Y"'>
             <input className="input" value={settleForm.title} onChange={(e) => setSettleForm({ ...settleForm, title: e.target.value })} />

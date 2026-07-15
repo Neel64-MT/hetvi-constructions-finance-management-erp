@@ -186,14 +186,16 @@ export default function ManageCash() {
 
   const columns: Column<CashEntry>[] = [
     { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => (
-      <div>
-        <div className="cell-strong">{e.title || '—'}</div>
-        <div className="faint" style={{ fontSize: 11 }}>
-          {catName(e)}{e.source === 'bill' && ' · from bill'}
+    { key: 'title', header: 'Particular', render: (e) => {
+      const cat = e.categoryId ? catName(e) : ''
+      const catLabel = cat && cat !== '—' ? cat : ''
+      return (
+        <div>
+          <div className="cell-strong">{e.title || '—'}</div>
+          {catLabel && <div className="faint" style={{ fontSize: 11 }}>{catLabel}</div>}
         </div>
-      </div>
-    ) },
+      )
+    } },
     { key: 'income', header: 'Income', align: 'right', render: (e) => {
       const v = incomeAmount(e.entryType, e.amount)
       return v == null ? <span className="faint">—</span> : <span className="amount-pos">{formatCurrency(v)}</span>
