@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Search, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, FileDown } from 'lucide-react'
 import { EmptyState } from './ui'
+import { downloadSheet } from '../lib/excel'
 
 export interface Column<T> {
   key: string
@@ -10,25 +11,42 @@ export interface Column<T> {
   className?: string
 }
 
+export interface ExportConfig<T> {
+  filename: string
+  headers: string[]
+  mapRow: (row: T) => Record<string, unknown>
+}
+
 interface DataTableProps<T> {
   columns: Column<T>[]
   rows: T[]
   /** returns searchable text for a row */
   searchText?: (row: T) => string
   searchPlaceholder?: string
+  /** Controlled search query — when set with onSearchChange, parent owns the query */
+  searchQuery?: string
+  onSearchChange?: (query: string) => void
   pageSize?: number
   emptyTitle?: string
   emptyDesc?: string
   toolbarRight?: ReactNode
   rowKey?: (row: T) => string
+  exportConfig?: ExportConfig<T>
 }
 
 export default function DataTable<T>({
-  columns, rows, searchText, searchPlaceholder = 'Search…', pageSize = 10,
-  emptyTitle, emptyDesc, toolbarRight, rowKey,
+  columns, rows, searchText, searchPlaceholder = 'Search…',
+  searchQuery: controlledQuery, onSearchChange, pageSize = 10,
+  emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
 }: DataTableProps<T>) {
-  const [query, setQuery] = useState('')
+  const [internalQuery, setInternalQuery] = useState('')
   const [page, setPage] = useState(1)
+  const isControlled = controlledQuery !== undefined && !!onSearchChange
+  const query = isControlled ? controlledQuery : internalQuery
+  const setQuery = (q: string) => {
+    if (isControlled) onSearchChange!(q)
+    else setInternalQuery(q)
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -40,9 +58,17 @@ export default function DataTable<T>({
   const currentPage = Math.min(page, totalPages)
   const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
+  const handleExport = () => {
+    if (!exportConfig) return
+    const mapped = filtered.map(exportConfig.mapRow)
+    downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
+  }
+
+  const showToolbar = !!(searchText || toolbarRight || exportConfig)
+
   return (
     <div>
-      {(searchText || toolbarRight) && (
+      {showToolbar && (
         <div className="table-toolbar">
           {searchText ? (
             <div className="search-box">
@@ -54,7 +80,14 @@ export default function DataTable<T>({
               />
             </div>
           ) : <span />}
-          {toolbarRight}
+          <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
+            {toolbarRight}
+            {exportConfig && (
+              <button type="button" className="btn" onClick={handleExport} disabled={filtered.length === 0}>
+                <FileDown size={16} /> Export
+              </button>
+            )}
+          </div>
         </div>
       )}
 

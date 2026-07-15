@@ -128,6 +128,8 @@ const cashEntries = [
   },
 ]
 
+const today = new Date().toISOString().slice(0, 10)
+
 const bills: Collections['bills'] = [
   {
     id: sid('bill'), direction: 'inward', date: '2026-01-09', billNumber: 'INW-1001', reference: 'REF-A1',
@@ -137,6 +139,15 @@ const bills: Collections['bills'] = [
     billKind: 'purchase', initialDueAmount: 96000, remainingAmount: 76000, status: 'partial',
     ...base,
   },
+  {
+    id: sid('bill'), direction: 'outward', date: today, billNumber: 'OUT-1001', reference: 'REF-O1',
+    vendorId: vendors[0].id, siteId: sites[3].id, itemId: items[1].id,
+    netAmount: 250000, gstPercent: 18, gstAmount: 45000, totalAmount: 295000,
+    commissionPercent: 2, commissionAmount: 5000, tdsPercent: 0, tdsAmount: 0,
+    billKind: 'purchase', initialDueAmount: 245000, remainingAmount: 50000, status: 'partial',
+    notes: 'Sample outward bill for today',
+    ...base,
+  },
 ]
 
 const billSettlements: Collections['billSettlements'] = [
@@ -144,6 +155,16 @@ const billSettlements: Collections['billSettlements'] = [
     id: sid('set'), billId: bills[0].id, date: '2026-01-11', title: 'First cash received back',
     amount: 20000, mode: 'cash', bankId: null, notes: 'Took cash from shop and handed over',
     linkedCashEntryId: null, linkedBankEntryId: null, ...base,
+  },
+  {
+    id: sid('set'), billId: bills[1].id, date: today, title: 'First payment — bank transfer',
+    amount: 145000, mode: 'bank', bankId: banks[0].id, notes: 'Partial payment against OUT-1001',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T08:00:00.000Z`,
+  },
+  {
+    id: sid('set'), billId: bills[1].id, date: today, title: 'Second payment — cash',
+    amount: 50000, mode: 'cash', bankId: null, notes: 'Cash payment against OUT-1001',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T10:00:00.000Z`,
   },
 ]
 

@@ -29,6 +29,9 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
       <Field label="Particular / Title" error={errors.title}>
         <input className="input" value={value.title ?? ''} placeholder="e.g. Payment for laying work" onChange={(e) => set({ title: e.target.value })} />
       </Field>
+      <Field label="Reference" error={errors.reference}>
+        <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
+      </Field>
 
       <Field label="Type" required error={errors.flowType}>
         <RadioGroup<FlowType>
@@ -125,9 +128,6 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
           onChange={(v) => set({ paidByEmployeeId: v })}
           placeholder="Select employee…"
         />
-      </Field>
-      <Field label="Reference" error={errors.reference}>
-        <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
       </Field>
       <Field label="Notes" full>
         <textarea className="textarea" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />

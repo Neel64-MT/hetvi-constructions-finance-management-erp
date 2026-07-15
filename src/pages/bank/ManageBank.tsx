@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, FileUp, Landmark } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown } from 'lucide-react'
 import type { BankEntry } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
 import { insert, update, remove } from '../../data/store'
@@ -9,11 +9,16 @@ import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
 import ImportModal, { type MappedResult } from '../../components/ImportModal'
+import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
-import { bankBalance } from '../../lib/calc'
+import {
+  registerTotals, bankRunningBalanceById, incomeAmount, expenseAmount,
+  openingBeforeDate, balanceAsOf,
+} from '../../lib/calc'
+import { isDirty } from '../../lib/dirty'
 import { norm, resolveByName } from '../../lib/excel'
 import BankEntryForm, { type BankForm } from './BankEntryForm'
 
@@ -24,9 +29,19 @@ const emptyForm = (): BankForm => ({
   reference: '', notes: '', source: 'manual',
 })
 
+const BANK_EDIT_KEYS = [
+  'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
+  'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
+  'reference', 'notes',
+]
+
 const IMPORT_HEADERS = [
   'Date', 'Title', 'Type', 'Amount', 'PaymentMode', 'Bank', 'CapexOpex',
   'Direction', 'Category', 'SubCategory', 'Vendor', 'Site', 'PaymentBy', 'PaidBy', 'Notes',
+]
+
+const EXPORT_HEADERS = [
+  'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Bank', 'Category', 'Vendor', 'Site', 'Class', 'Reference', 'Notes',
 ]
 
 export default function ManageBank() {
@@ -70,6 +85,52 @@ export default function ManageBank() {
       .sort((a, b) => (a.date < b.date ? 1 : -1))
   }, [entries, filters])
 
+  const baseOpening = useMemo(() => {
+    if (filters.bankId) {
+      const bank = banks.find((b) => b.id === filters.bankId)
+      return bank?.openingBalance ?? 0
+    }
+    return banks.reduce((s, b) => s + b.openingBalance, 0)
+  }, [banks, filters.bankId])
+
+  const scopeEntries = useMemo(() => {
+    if (!filters.bankId) {
+      return entries.filter((e) => e.paymentMode === 'bank')
+    }
+    return entries.filter((e) => e.paymentMode === 'bank' && e.bankId === filters.bankId)
+  }, [entries, filters.bankId])
+
+  const periodOpening = useMemo(
+    () => openingBeforeDate(scopeEntries, baseOpening, filters.from || null),
+    [scopeEntries, baseOpening, filters.from],
+  )
+
+  const flowTotals = useMemo(() => registerTotals(filtered, 0), [filtered])
+
+  const closingBalance = useMemo(
+    () => balanceAsOf(scopeEntries, baseOpening, filters.to || null),
+    [scopeEntries, baseOpening, filters.to],
+  )
+
+  const totals = useMemo(() => ({
+    totalIncome: flowTotals.totalIncome,
+    totalExpense: flowTotals.totalExpense,
+    totalBalance: closingBalance,
+    incomeCount: flowTotals.incomeCount,
+    expenseCount: flowTotals.expenseCount,
+  }), [flowTotals, closingBalance])
+
+  const runningById = useMemo(
+    () => bankRunningBalanceById(entries, banks),
+    [entries, banks],
+  )
+
+  const activeFilterCount = [
+    filters.bankId, filters.siteId, filters.vendorId, filters.entryType, filters.capexOpex,
+    filters.from !== monthStartISO() ? filters.from : null,
+    filters.to !== todayISO() ? filters.to : null,
+  ].filter(Boolean).length
+
   const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
   const openEdit = (e: BankEntry) => { setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true) }
 
@@ -84,6 +145,7 @@ export default function ManageBank() {
   }
 
   const save = () => {
+    if (editing && !isDirty(form, editing, BANK_EDIT_KEYS)) return
     const e = validate(form)
     setErrors(e)
     if (Object.keys(e).length) return
@@ -104,7 +166,6 @@ export default function ManageBank() {
     setDeleteTarget(null)
   }
 
-  // ---- Import mapping ------------------------------------------------------
   const mapRow = (raw: Record<string, string>, _i: number): MappedResult<Omit<BankEntry, 'id' | 'createdAt'>> => {
     const errs: string[] = []
     const type = norm(raw.Type).toLowerCase()
@@ -114,7 +175,7 @@ export default function ManageBank() {
     const mode = norm(raw.PaymentMode).toLowerCase() === 'cash' ? 'cash' : 'bank'
     const dir = norm(raw.Direction).toLowerCase() === 'income' ? 'income' : 'expense'
     const capex = ['capex', 'opex', 'other'].includes(norm(raw.CapexOpex).toLowerCase())
-      ? (norm(raw.CapexOpex).toLowerCase() as any) : 'other'
+      ? (norm(raw.CapexOpex).toLowerCase() as 'capex' | 'opex' | 'other') : 'other'
 
     const bank = resolveByName(banks, raw.Bank)
     if (mode === 'bank') { if (!norm(raw.Bank)) errs.push('Bank required'); else if (bank.error) errs.push(bank.error) }
@@ -132,7 +193,7 @@ export default function ManageBank() {
     return {
       errors: [],
       data: {
-        date: norm(raw.Date), title: norm(raw.Title), entryType: type as any, amount,
+        date: norm(raw.Date), title: norm(raw.Title), entryType: type as 'credit' | 'debit', amount,
         paymentMode: mode, bankId: bank.id ?? null, capexOpex: capex, flowType: dir,
         categoryId: cat.id ?? null, subCategoryId: sub.id ?? null, vendorId: vendor.id ?? null,
         siteId: site.id ?? null, paymentByEmployeeId: payBy.id ?? null, paidByEmployeeId: paidBy.id ?? null,
@@ -143,7 +204,8 @@ export default function ManageBank() {
 
   const commitImport = (rows: Omit<BankEntry, 'id' | 'createdAt'>[]) => rows.forEach((r) => insert('bankEntries', r))
 
-  // ---- Columns -------------------------------------------------------------
+  const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
+
   const columns: Column<BankEntry>[] = [
     { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
     { key: 'title', header: 'Particular', render: (e) => (
@@ -155,10 +217,16 @@ export default function ManageBank() {
         </div>
       </div>
     ) },
-    { key: 'amount', header: 'Amount', align: 'right', render: (e) => (
-      <span className={e.entryType === 'credit' ? 'amount-pos' : 'amount-neg'}>
-        {e.entryType === 'credit' ? '+' : '−'}{formatCurrency(e.amount)}
-      </span>
+    { key: 'income', header: 'Income', align: 'right', render: (e) => {
+      const v = incomeAmount(e.entryType, e.amount)
+      return v == null ? <span className="faint">—</span> : <span className="amount-pos">{formatCurrency(v)}</span>
+    } },
+    { key: 'expense', header: 'Expense', align: 'right', render: (e) => {
+      const v = expenseAmount(e.entryType, e.amount)
+      return v == null ? <span className="faint">—</span> : <span className="amount-neg">{formatCurrency(v)}</span>
+    } },
+    { key: 'balance', header: 'Balance', align: 'right', render: (e) => (
+      <span className="mono cell-strong">{formatCurrency(runningById[e.id] ?? 0)}</span>
     ) },
     { key: 'bank', header: 'Bank', render: (e) => e.paymentMode === 'cash'
       ? <span className="chip">Cash</span> : <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
@@ -174,8 +242,6 @@ export default function ManageBank() {
     ) },
   ]
 
-  const totalBalance = banks.reduce((s, b) => s + bankBalance(b, entries), 0)
-
   return (
     <div>
       <PageHeader
@@ -188,56 +254,52 @@ export default function ManageBank() {
         }
       />
 
-      {/* Bank-wise balance summary */}
+      <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
+        <div className="filters">
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
+          <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
+          <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
+          <Field label="Type">
+            <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as '' | 'credit' | 'debit' })}>
+              <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
+            </select>
+          </Field>
+          <Field label="Class">
+            <select className="select" value={filters.capexOpex} onChange={(e) => setFilters({ ...filters, capexOpex: e.target.value as '' | 'capex' | 'opex' | 'other' })}>
+              <option value="">All</option><option value="capex">CapEx</option><option value="opex">OpEx</option><option value="other">Other</option>
+            </select>
+          </Field>
+          <div style={{ display: 'flex', alignItems: 'end' }}>
+            {activeFilterCount > 0 && (
+              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+            )}
+          </div>
+        </div>
+      </CollapsibleFilterPanel>
+
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi__top">
-            <div>
-              <div className="kpi__label">Total Bank Balance</div>
-              <div className="kpi__value"><CountUp value={totalBalance} format={formatCurrency} /></div>
-            </div>
-            <div className="kpi__icon" style={{ background: 'var(--orange)' }}><Landmark size={20} /></div>
+            <div><div className="kpi__label">Total Income</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={totals.totalIncome} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--green)' }}><TrendingUp size={20} /></div>
           </div>
-          <div className="kpi__foot">Across {banks.length} bank accounts</div>
+          <div className="kpi__foot">{totals.incomeCount} credit entries</div>
         </div>
-        {banks.slice(0, 3).map((b) => (
-          <div className="kpi" key={b.id}>
-            <div className="kpi__top">
-              <div>
-                <div className="kpi__label">{b.name}</div>
-                <div className="kpi__value" style={{ fontSize: 21 }}><CountUp value={bankBalance(b, entries)} format={formatCurrency} /></div>
-              </div>
-            </div>
-            <div className="kpi__foot">A/C ••{b.accountNumber.slice(-4)} · Opening {formatCurrency(b.openingBalance)}</div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Expense</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={totals.totalExpense} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--red)' }}><TrendingDown size={20} /></div>
           </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card__body">
-          <div className="filters">
-            <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-            <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
-            <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
-            <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
-            <Field label="Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
-            <Field label="Type">
-              <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as any })}>
-                <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
-              </select>
-            </Field>
-            <Field label="Class">
-              <select className="select" value={filters.capexOpex} onChange={(e) => setFilters({ ...filters, capexOpex: e.target.value as any })}>
-                <option value="">All</option><option value="capex">CapEx</option><option value="opex">OpEx</option><option value="other">Other</option>
-              </select>
-            </Field>
-            <div style={{ display: 'flex', alignItems: 'end' }}>
-              {(filters.bankId || filters.siteId || filters.vendorId || filters.entryType || filters.capexOpex || filters.from !== monthStartISO() || filters.to !== todayISO()) && (
-                <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
-              )}
-            </div>
+          <div className="kpi__foot">{totals.expenseCount} debit entries</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Balance</div><div className="kpi__value"><CountUp value={totals.totalBalance} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--orange)' }}><Wallet size={20} /></div>
           </div>
+          <div className="kpi__foot">Opening {formatCurrency(periodOpening)}</div>
         </div>
       </div>
 
@@ -245,11 +307,29 @@ export default function ManageBank() {
         columns={columns}
         rows={filtered}
         rowKey={(e) => e.id}
-        searchText={(e) => `${e.title} ${nameFrom(maps.vendor, e.vendorId)} ${nameFrom(maps.bank, e.bankId)}`}
-        searchPlaceholder="Search particular / vendor / bank…"
+        searchText={(e) => `${e.title ?? ''} ${e.reference ?? ''}`}
+        searchPlaceholder="Search particular / reference…"
         emptyTitle="No bank entries"
         emptyDesc="Add an entry or adjust filters."
         pageSize={12}
+        exportConfig={{
+          filename: 'bank-entries.xlsx',
+          headers: EXPORT_HEADERS,
+          mapRow: (e) => ({
+            Date: e.date,
+            Particular: e.title || '',
+            Income: fmtCell(incomeAmount(e.entryType, e.amount)),
+            Expense: fmtCell(expenseAmount(e.entryType, e.amount)),
+            Balance: formatCurrency(runningById[e.id] ?? 0),
+            Bank: e.paymentMode === 'cash' ? 'Cash' : nameFrom(maps.bank, e.bankId),
+            Category: catName(e),
+            Vendor: nameFrom(maps.vendor, e.vendorId),
+            Site: nameFrom(maps.site, e.siteId),
+            Class: e.capexOpex,
+            Reference: e.reference ?? '',
+            Notes: e.notes ?? '',
+          }),
+        }}
       />
 
       <Modal
@@ -260,7 +340,13 @@ export default function ManageBank() {
         onClose={() => setModalOpen(false)}
         footer={<>
           <button className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
-          <button className="btn btn--primary" onClick={save}>{editing ? 'Save changes' : 'Add entry'}</button>
+          <button
+            className="btn btn--primary"
+            onClick={save}
+            disabled={!!editing && !isDirty(form, editing, BANK_EDIT_KEYS)}
+          >
+            {editing ? 'Save changes' : 'Add entry'}
+          </button>
         </>}
       >
         <BankEntryForm value={form} errors={errors} lookups={lookups} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />

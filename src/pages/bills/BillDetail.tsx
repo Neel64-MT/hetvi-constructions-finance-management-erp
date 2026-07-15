@@ -10,10 +10,25 @@ import SearchSelect from '../../components/SearchSelect'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO } from '../../lib/format'
-import { addSettlement, deleteSettlement, editBill, type BillInput, type SettlementInput } from '../../lib/bills'
+import {
+  addSettlement, editSettlement, deleteSettlement, editBill,
+  type BillInput, type SettlementInput,
+} from '../../lib/bills'
+import { isDirty } from '../../lib/dirty'
 import BillForm, { type BillFormState } from './BillForm'
 
 interface SettleForm { date: string; title: string; amount: number; mode: SettlementMode; bankId: string | null; notes: string }
+
+const BILL_EDIT_KEYS = [
+  'billNumber', 'reference', 'vendorId', 'siteId', 'itemId',
+  'netAmount', 'gstPercent', 'commissionPercent', 'tdsPercent', 'billKind', 'notes',
+]
+
+const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
+
+const emptySettle = (): SettleForm => ({
+  date: todayISO(), title: '', amount: 0, mode: 'cash', bankId: null, notes: '',
+})
 
 export default function BillDetail({ direction }: { direction: BillDirection }) {
   const { id } = useParams<{ id: string }>()
@@ -28,10 +43,13 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
   const maps = useMemo(() => ({ vendor: nameMap(lookups.vendors), site: nameMap(lookups.sites), item: nameMap(lookups.items), bank: nameMap(banks) }), [lookups, banks])
 
   const [settleOpen, setSettleOpen] = useState(false)
-  const [settleForm, setSettleForm] = useState<SettleForm>({ date: todayISO(), title: '', amount: 0, mode: 'cash', bankId: null, notes: '' })
+  const [editingSettle, setEditingSettle] = useState<BillSettlement | null>(null)
+  const [settleForm, setSettleForm] = useState<SettleForm>(emptySettle())
+  const [settleBaseline, setSettleBaseline] = useState<SettleForm | null>(null)
   const [settleError, setSettleError] = useState('')
   const [editOpen, setEditOpen] = useState(false)
   const [editForm, setEditForm] = useState<BillFormState | null>(null)
+  const [editBaseline, setEditBaseline] = useState<BillFormState | null>(null)
   const [editErrors, setEditErrors] = useState<Record<string, string>>({})
   const [deleteSettle, setDeleteSettle] = useState<BillSettlement | null>(null)
 
@@ -46,36 +64,79 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
 
   const isInward = bill.direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
-  const billSettlements = settlements.filter((s) => s.billId === bill.id).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
+  const billSettlements = settlements
+    .filter((s) => s.billId === bill.id)
+    .slice()
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1
+      return (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)
+    })
   const settled = bill.initialDueAmount - bill.remainingAmount
   const progress = bill.initialDueAmount > 0 ? Math.min(100, (settled / bill.initialDueAmount) * 100) : 100
 
+  const settleAvailable = editingSettle
+    ? bill.remainingAmount + editingSettle.amount
+    : bill.remainingAmount
+
   const openSettle = () => {
-    setSettleForm({ date: todayISO(), title: '', amount: bill.remainingAmount, mode: 'cash', bankId: null, notes: '' })
+    const initial = { ...emptySettle(), amount: bill.remainingAmount }
+    setEditingSettle(null)
+    setSettleForm(initial)
+    setSettleBaseline(null)
     setSettleError('')
     setSettleOpen(true)
   }
 
-  const submitSettle = () => {
-    const res = addSettlement(bill, settleForm as SettlementInput)
-    if (!res.ok) { setSettleError(res.error ?? 'Could not add settlement'); return }
-    toast(isInward ? 'Cash receipt recorded' : 'Payment recorded')
+  const openEditSettle = (s: BillSettlement) => {
+    const initial: SettleForm = {
+      date: s.date,
+      title: s.title || '',
+      amount: s.amount,
+      mode: s.mode,
+      bankId: s.bankId ?? null,
+      notes: s.notes ?? '',
+    }
+    setEditingSettle(s)
+    setSettleForm(initial)
+    setSettleBaseline(initial)
+    setSettleError('')
+    setSettleOpen(true)
+  }
+
+  const closeSettle = () => {
     setSettleOpen(false)
+    setEditingSettle(null)
+    setSettleBaseline(null)
+  }
+
+  const submitSettle = () => {
+    if (editingSettle && settleBaseline && !isDirty(settleForm, settleBaseline, SETTLE_EDIT_KEYS)) return
+    const res = editingSettle
+      ? editSettlement(bill, editingSettle, settleForm as SettlementInput)
+      : addSettlement(bill, settleForm as SettlementInput)
+    if (!res.ok) { setSettleError(res.error ?? 'Could not save settlement'); return }
+    toast(editingSettle
+      ? (isInward ? 'Cash receipt updated' : 'Payment updated')
+      : (isInward ? 'Cash receipt recorded' : 'Payment recorded'))
+    closeSettle()
   }
 
   const openEdit = () => {
-    setEditForm({
+    const initial: BillFormState = {
       direction: bill.direction, date: bill.date, billNumber: bill.billNumber, reference: bill.reference ?? '',
       vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null, itemId: bill.itemId ?? null,
       netAmount: bill.netAmount, gstPercent: bill.gstPercent, commissionPercent: bill.commissionPercent,
       tdsPercent: bill.tdsPercent, billKind: bill.billKind, notes: bill.notes ?? '',
-    })
+    }
+    setEditForm(initial)
+    setEditBaseline(initial)
     setEditErrors({})
     setEditOpen(true)
   }
 
   const submitEdit = () => {
     if (!editForm) return
+    if (!isDirty(editForm, editBaseline, BILL_EDIT_KEYS)) return
     const e: Record<string, string> = {}
     if (!editForm.billNumber.trim()) e.billNumber = 'Required'
     else if (bills.some((b) => b.id !== bill.id && b.billNumber.trim().toLowerCase() === editForm.billNumber.trim().toLowerCase())) {
@@ -96,6 +157,8 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
     setDeleteSettle(null)
   }
 
+  const settleSaveDisabled = !!editingSettle && !!settleBaseline && !isDirty(settleForm, settleBaseline, SETTLE_EDIT_KEYS)
+
   return (
     <div>
       <div className="row row--between" style={{ marginBottom: 18 }}>
@@ -109,7 +172,6 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
       </div>
 
       <div className="dash-grid">
-        {/* Left: bill info + calculation */}
         <div className="stack">
           <div className="card">
             <div className="card__head">
@@ -126,7 +188,7 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
               <InfoRow label="Party (Vendor)" value={nameFrom(maps.vendor, bill.vendorId)} />
               <InfoRow label="Site" value={nameFrom(maps.site, bill.siteId)} />
               <InfoRow label="Item" value={nameFrom(maps.item, bill.itemId)} />
-              <InfoRow label="Bill Kind" value={<span style={{ textTransform: 'capitalize' }}>{bill.billKind}</span>} />
+              <InfoRow label="Bill Type" value={<span style={{ textTransform: 'capitalize' }}>{bill.billKind}</span>} />
               {bill.notes && <InfoRow label="Notes" value={bill.notes} />}
             </div>
           </div>
@@ -144,7 +206,6 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
           </div>
         </div>
 
-        {/* Right: due status + settlements */}
         <div className="stack">
           <div className="card">
             <div className="card__body">
@@ -194,7 +255,10 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
                           </td>
                           <td className="num amount-pos">{formatCurrency(s.amount)}</td>
                           <td className="actions-cell">
-                            <button className="icon-btn icon-btn--danger" title="Remove" onClick={() => setDeleteSettle(s)}><Trash2 size={14} /></button>
+                            <span className="row-actions">
+                              <button className="icon-btn" title="Edit" onClick={() => openEditSettle(s)}><Pencil size={14} /></button>
+                              <button className="icon-btn icon-btn--danger" title="Remove" onClick={() => setDeleteSettle(s)}><Trash2 size={14} /></button>
+                            </span>
                           </td>
                         </tr>
                       ))}
@@ -207,20 +271,33 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
         </div>
       </div>
 
-      {/* Settlement modal */}
       <Modal
         open={settleOpen}
-        title={isInward ? 'Add Cash Receipt' : 'Add Payment'}
-        subtitle={`Bill ${bill.billNumber} · ${dueWord} remaining ${formatCurrency(bill.remainingAmount)}`}
-        onClose={() => setSettleOpen(false)}
+        title={editingSettle
+          ? (isInward ? 'Edit Cash Receipt' : 'Edit Payment')
+          : (isInward ? 'Add Cash Receipt' : 'Add Payment')}
+        subtitle={`Bill ${bill.billNumber} · available ${formatCurrency(settleAvailable)}`}
+        onClose={closeSettle}
         footer={<>
-          <button className="btn" onClick={() => setSettleOpen(false)}>Cancel</button>
-          <button className="btn btn--primary" onClick={submitSettle}>Record settlement</button>
+          <button className="btn" onClick={closeSettle}>Cancel</button>
+          <button
+            className="btn btn--primary"
+            onClick={submitSettle}
+            disabled={settleSaveDisabled}
+          >
+            {editingSettle ? 'Save changes' : 'Record settlement'}
+          </button>
         </>}
       >
         <div className="form-grid">
           <Field label="Date" required>
-            <input className="input" type="date" value={settleForm.date} onChange={(e) => setSettleForm({ ...settleForm, date: e.target.value })} />
+            <input
+              className="input"
+              type="date"
+              max={todayISO()}
+              value={settleForm.date}
+              onChange={(e) => setSettleForm({ ...settleForm, date: e.target.value })}
+            />
           </Field>
           <Field label="Amount" required error={settleError}>
             <input className="input" type="number" min={0} value={settleForm.amount || ''} onChange={(e) => setSettleForm({ ...settleForm, amount: Number(e.target.value) })} />
@@ -249,11 +326,10 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
           </Field>
         </div>
         <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
-          A linked {isInward ? 'credit' : 'debit'} entry will be posted to the {settleForm.mode === 'cash' ? 'Cash' : 'Bank'} register automatically.
+          A linked {isInward ? 'credit' : 'debit'} entry will be {editingSettle ? 'updated on' : 'posted to'} the {settleForm.mode === 'cash' ? 'Cash' : 'Bank'} register automatically.
         </div>
       </Modal>
 
-      {/* Edit bill modal */}
       {editForm && (
         <Modal
           open={editOpen}
@@ -263,10 +339,16 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
           onClose={() => setEditOpen(false)}
           footer={<>
             <button className="btn" onClick={() => setEditOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" onClick={submitEdit}>Save changes</button>
+            <button
+              className="btn btn--primary"
+              onClick={submitEdit}
+              disabled={!isDirty(editForm, editBaseline, BILL_EDIT_KEYS)}
+            >
+              Save changes
+            </button>
           </>}
         >
-          <BillForm direction={bill.direction} value={editForm} errors={editErrors} lookups={lookups} onChange={(patch) => setEditForm((f) => (f ? { ...f, ...patch } : f))} />
+          <BillForm direction={bill.direction} value={editForm} errors={editErrors} lookups={lookups} disableDate onChange={(patch) => setEditForm((f) => (f ? { ...f, ...patch } : f))} />
           <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>Editing amounts re-derives the {dueWord.toLowerCase()}; existing settlements are preserved.</div>
         </Modal>
       )}

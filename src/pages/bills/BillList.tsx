@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
+import {
+  Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight,
+  Receipt, Percent, HandCoins, Clock,
+} from 'lucide-react'
 import type { Bill, BillDirection } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
 import { PageHeader, Field, Badge } from '../../components/ui'
@@ -8,11 +11,12 @@ import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
+import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO } from '../../lib/format'
-import { openBillTotal } from '../../lib/calc'
+import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { billDashboardTotals } from '../../lib/calc'
 import { createBill, deleteBillCascade, type BillInput } from '../../lib/bills'
 import BillForm, { type BillFormState } from './BillForm'
 
@@ -21,8 +25,21 @@ const emptyForm = (direction: BillDirection): BillFormState => ({
   netAmount: 0, gstPercent: 18, commissionPercent: 0, tdsPercent: 0, billKind: 'purchase', notes: '',
 })
 
+const emptyFilters = () => ({
+  from: monthStartISO(),
+  to: todayISO(),
+  vendorId: null as string | null,
+  siteId: null as string | null,
+  itemId: null as string | null,
+  billKind: '' as '' | 'purchase' | 'service',
+  status: '' as '' | 'open' | 'partial' | 'closed',
+})
+
+type BillFilters = ReturnType<typeof emptyFilters>
+
 export default function BillList({ direction }: { direction: BillDirection }) {
   const bills = useCollection('bills')
+  const settlements = useCollection('billSettlements')
   const lookups = useLookups()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -31,20 +48,61 @@ export default function BillList({ direction }: { direction: BillDirection }) {
   const [form, setForm] = useState<BillFormState>(emptyForm(direction))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Bill | null>(null)
-  const [filters, setFilters] = useState({ vendorId: null as string | null, siteId: null as string | null, status: '' as '' | 'open' | 'partial' | 'closed' })
+
+  // Separate filter + search state per direction (Inward ≠ Outward)
+  const [filtersByDir, setFiltersByDir] = useState<Record<BillDirection, BillFilters>>({
+    inward: emptyFilters(),
+    outward: emptyFilters(),
+  })
+  const [searchByDir, setSearchByDir] = useState<Record<BillDirection, string>>({
+    inward: '',
+    outward: '',
+  })
+
+  const filters = filtersByDir[direction]
+  const searchQuery = searchByDir[direction]
+  const setFilters = (next: BillFilters | ((prev: BillFilters) => BillFilters)) => {
+    setFiltersByDir((all) => ({
+      ...all,
+      [direction]: typeof next === 'function' ? next(all[direction]) : next,
+    }))
+  }
+  const setSearchQuery = (q: string) => {
+    setSearchByDir((all) => ({ ...all, [direction]: q }))
+  }
 
   const isInward = direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
   const maps = useMemo(() => ({ vendor: nameMap(lookups.vendors), site: nameMap(lookups.sites), item: nameMap(lookups.items) }), [lookups])
 
+  const billSearchText = useCallback(
+    (b: Bill) => `${b.billNumber ?? ''} ${b.reference ?? ''} ${b.notes ?? ''}`,
+    [],
+  )
+
   const rows = useMemo(() => bills
     .filter((b) => b.direction === direction)
+    .filter((b) => !filters.from || b.date >= filters.from)
+    .filter((b) => !filters.to || b.date <= filters.to)
     .filter((b) => !filters.vendorId || b.vendorId === filters.vendorId)
     .filter((b) => !filters.siteId || b.siteId === filters.siteId)
+    .filter((b) => !filters.itemId || b.itemId === filters.itemId)
+    .filter((b) => !filters.billKind || b.billKind === filters.billKind)
     .filter((b) => !filters.status || b.status === filters.status)
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : -1)),
-    [bills, direction, filters])
+  [bills, direction, filters])
+
+  const searchedRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return rows
+    return rows.filter((b) => billSearchText(b).toLowerCase().includes(q))
+  }, [rows, searchQuery])
+
+  const dash = useMemo(
+    () => billDashboardTotals(searchedRows, settlements, direction),
+    [searchedRows, settlements, direction],
+  )
 
   const openCreate = () => { setForm(emptyForm(direction)); setErrors({}); setModalOpen(true) }
 
@@ -76,8 +134,11 @@ export default function BillList({ direction }: { direction: BillDirection }) {
     setDeleteTarget(null)
   }
 
-  const totalDue = openBillTotal(bills.filter((b) => b.direction === direction), direction)
-  const openCount = rows.filter((b) => b.status !== 'closed').length
+  const activeFilterCount = [
+    filters.vendorId, filters.siteId, filters.itemId, filters.billKind, filters.status,
+    filters.from !== monthStartISO() ? filters.from : null,
+    filters.to !== todayISO() ? filters.to : null,
+  ].filter(Boolean).length
 
   const columns: Column<Bill>[] = [
     { key: 'date', header: 'Date', render: (b) => <span className="nowrap cell-muted">{formatDate(b.date)}</span> },
@@ -108,37 +169,84 @@ export default function BillList({ direction }: { direction: BillDirection }) {
         actions={<button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> New {isInward ? 'Inward' : 'Outward'} Bill</button>}
       />
 
-      <div className="kpi-grid">
+      <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
+        <div className="filters">
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All parties" /></Field>
+          <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
+          <Field label="Item"><SearchSelect options={toOptions(lookups.items, { selectedId: filters.itemId, hint: (it) => it.unit ?? '' })} value={filters.itemId} onChange={(v) => setFilters({ ...filters, itemId: v })} placeholder="All items" /></Field>
+          <Field label="Bill Type">
+            <select className="select" value={filters.billKind} onChange={(e) => setFilters({ ...filters, billKind: e.target.value as '' | 'purchase' | 'service' })}>
+              <option value="">All</option><option value="purchase">Purchase</option><option value="service">Service</option>
+            </select>
+          </Field>
+          <Field label="Status">
+            <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as '' | 'open' | 'partial' | 'closed' })}>
+              <option value="">All</option><option value="open">Open</option><option value="partial">Partial</option><option value="closed">Closed</option>
+            </select>
+          </Field>
+          <div style={{ display: 'flex', alignItems: 'end' }}>
+            {activeFilterCount > 0 && (
+              <button className="btn btn--block" onClick={() => setFilters(emptyFilters())}>Clear filters</button>
+            )}
+          </div>
+        </div>
+      </CollapsibleFilterPanel>
+
+      <div className="kpi-grid kpi-grid--5">
         <div className="kpi">
           <div className="kpi__top">
-            <div><div className="kpi__label">Open {dueWord}</div><div className="kpi__value"><CountUp value={totalDue} format={formatCurrency} /></div></div>
-            <div className="kpi__icon" style={{ background: isInward ? 'var(--blue)' : 'var(--violet)' }}>
+            <div>
+              <div className="kpi__label">Total Bill Amount</div>
+              <div className="kpi__value"><CountUp value={dash.totalBillAmount} format={formatCurrency} /></div>
+            </div>
+            <div className="kpi__icon" style={{ background: 'var(--blue)' }}><Receipt size={20} /></div>
+          </div>
+          <div className="kpi__foot">{isInward ? 'Without GST' : 'Including GST'} · {searchedRows.length} bill{searchedRows.length === 1 ? '' : 's'}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div>
+              <div className="kpi__label">Total Commission Paid</div>
+              <div className="kpi__value"><CountUp value={dash.totalCommissionPaid} format={formatCurrency} /></div>
+            </div>
+            <div className="kpi__icon" style={{ background: 'var(--violet)' }}><Percent size={20} /></div>
+          </div>
+          <div className="kpi__foot">Stored commission amounts</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div>
+              <div className="kpi__label">{isInward ? 'Net Receivable' : 'Payable'}</div>
+              <div className="kpi__value"><CountUp value={dash.netReceivable} format={formatCurrency} /></div>
+            </div>
+            <div className="kpi__icon" style={{ background: isInward ? 'var(--lime)' : 'var(--orange)' }}>
               {isInward ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}
             </div>
           </div>
-          <div className="kpi__foot">{openCount} open bill{openCount === 1 ? '' : 's'}</div>
+          <div className="kpi__foot">{isInward ? 'Bill − Commission' : 'Total (inc. GST) − Commission'}</div>
         </div>
         <div className="kpi">
-          <div className="kpi__top"><div><div className="kpi__label">Total Bills</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={rows.length} /></div></div></div>
-          <div className="kpi__foot">{rows.filter((b) => b.status === 'closed').length} closed · {rows.filter((b) => b.status === 'partial').length} partial</div>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="card__body">
-          <div className="filters">
-            <Field label="Party"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All parties" /></Field>
-            <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
-            <Field label="Status">
-              <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as any })}>
-                <option value="">All</option><option value="open">Open</option><option value="partial">Partial</option><option value="closed">Closed</option>
-              </select>
-            </Field>
-            <div style={{ display: 'flex', alignItems: 'end' }}>
-              {(filters.vendorId || filters.siteId || filters.status) && (
-                <button className="btn btn--block" onClick={() => setFilters({ vendorId: null, siteId: null, status: '' })}>Clear filters</button>
-              )}
+          <div className="kpi__top">
+            <div>
+              <div className="kpi__label">{isInward ? 'Total Amount Received' : 'Total Amount Paid'}</div>
+              <div className="kpi__value"><CountUp value={dash.totalSettled} format={formatCurrency} /></div>
             </div>
+            <div className="kpi__icon" style={{ background: 'var(--green)' }}><HandCoins size={20} /></div>
+          </div>
+          <div className="kpi__foot">{isInward ? 'Cash receipts' : 'Payments made'}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div>
+              <div className="kpi__label">{isInward ? 'Total Receivable Pending' : 'Total Payable Pending'}</div>
+              <div className="kpi__value"><CountUp value={dash.pending} format={formatCurrency} /></div>
+            </div>
+            <div className="kpi__icon" style={{ background: 'var(--red)' }}><Clock size={20} /></div>
+          </div>
+          <div className="kpi__foot">
+            {isInward ? 'Net − Received + TDS' : 'Payable − Paid'}
           </div>
         </div>
       </div>
@@ -147,8 +255,10 @@ export default function BillList({ direction }: { direction: BillDirection }) {
         columns={columns}
         rows={rows}
         rowKey={(b) => b.id}
-        searchText={(b) => `${b.billNumber} ${b.reference} ${nameFrom(maps.vendor, b.vendorId)}`}
-        searchPlaceholder="Search bill no / reference / party…"
+        searchText={billSearchText}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search bill no / reference / notes…"
         emptyTitle={`No ${isInward ? 'inward' : 'outward'} bills`}
         emptyDesc="Create a bill to start tracking settlements."
         pageSize={10}

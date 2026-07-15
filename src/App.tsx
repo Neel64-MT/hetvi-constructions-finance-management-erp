@@ -35,10 +35,10 @@ export default function App() {
       <Route path="/bank" element={<Protected><ManageBank /></Protected>} />
       <Route path="/cash" element={<Protected><ManageCash /></Protected>} />
 
-      <Route path="/bills/inward" element={<Protected><BillList direction="inward" /></Protected>} />
-      <Route path="/bills/inward/:id" element={<Protected><BillDetail direction="inward" /></Protected>} />
-      <Route path="/bills/outward" element={<Protected><BillList direction="outward" /></Protected>} />
-      <Route path="/bills/outward/:id" element={<Protected><BillDetail direction="outward" /></Protected>} />
+      <Route path="/bills/inward" element={<Protected><BillList key="inward" direction="inward" /></Protected>} />
+      <Route path="/bills/inward/:id" element={<Protected><BillDetail key="inward-detail" direction="inward" /></Protected>} />
+      <Route path="/bills/outward" element={<Protected><BillList key="outward" direction="outward" /></Protected>} />
+      <Route path="/bills/outward/:id" element={<Protected><BillDetail key="outward-detail" direction="outward" /></Protected>} />
 
       <Route path="/masters/:key" element={<Protected><MasterRoute /></Protected>} />
       <Route path="/settings" element={<Protected><Settings /></Protected>} />

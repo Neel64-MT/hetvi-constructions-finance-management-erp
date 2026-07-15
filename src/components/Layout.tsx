@@ -143,7 +143,10 @@ function Sidebar({
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
       <div className="sidebar__brand">
         <img className="brand__mark" src="/brand-mark.svg" alt="FinERP" />
-        <div className="brand__name">Fin<span>ERP</span></div>
+        <div className="brand__text">
+          <div className="brand__name">Fin<span>ERP</span></div>
+          <div className="brand__subtitle">Hetvi Constructions Ltd.</div>
+        </div>
       </div>
 
       <nav className="sidebar__nav">
