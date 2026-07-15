@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
-  LogOut, Menu, Settings as SettingsIcon, PanelsTopLeft,
+  LogOut, Settings as SettingsIcon, PanelsTopLeft,
   Building2, ArrowDownLeft, ArrowUpRight,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -142,7 +142,7 @@ function Sidebar({
   return (
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
       <div className="sidebar__brand">
-        <div className="brand__mark">F</div>
+        <img className="brand__mark" src="/brand-mark.svg" alt="FinERP" />
         <div className="brand__name">Fin<span>ERP</span></div>
       </div>
 
@@ -198,22 +198,29 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]
 
-function Topbar({ onMenu }: { onMenu: () => void }) {
+function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const { pathname } = useLocation()
   const meta = TITLES.find((t) => t.match(pathname)) ?? TITLES[0]
   return (
     <header className="topbar">
       <div className="row">
-        <button className="icon-btn" onClick={onMenu} style={{ marginRight: 4 }} aria-label="Menu">
-          <Menu size={18} />
+        <button
+          className={`icon-btn sidebar-toggle ${open ? 'is-open' : ''}`}
+          onClick={onMenu}
+          style={{ marginRight: 4 }}
+          aria-label={open ? 'Close sidebar' : 'Open sidebar'}
+          aria-expanded={open}
+        >
+          <span className="sidebar-toggle__bars" aria-hidden>
+            <span />
+            <span />
+            <span />
+          </span>
         </button>
         <div>
           <div className="topbar__title">{meta.title}</div>
           <div className="topbar__subtitle">{meta.subtitle}</div>
         </div>
-      </div>
-      <div className="topbar__actions">
-        <span className="chip"><PanelsTopLeft size={14} /> v1.0 — Demo data</span>
       </div>
     </header>
   )
@@ -224,18 +231,28 @@ const COLLAPSE_KEY = 'finerp_sidebar_collapsed'
 export default function Layout({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches,
+  )
 
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
 
-  // The topbar ≡ button: on desktop it collapses/expands the sidebar;
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 720px)')
+    const sync = () => setIsMobile(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  // The topbar button: on desktop it collapses/expands the sidebar;
   // on mobile (off-canvas) it opens/closes the drawer.
   const handleMenu = () => {
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches) {
-      setMobileOpen((o) => !o)
-    } else {
-      setCollapsed((c) => !c)
-    }
+    if (isMobile) setMobileOpen((o) => !o)
+    else setCollapsed((c) => !c)
   }
+
+  const menuOpen = isMobile ? mobileOpen : !collapsed
 
   return (
     <div className="app-shell">
@@ -246,7 +263,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         onExpandForGroup={() => setCollapsed(false)}
       />
       <div className="main">
-        <Topbar onMenu={handleMenu} />
+        <Topbar onMenu={handleMenu} open={menuOpen} />
         <div className="content">{children}</div>
       </div>
     </div>
