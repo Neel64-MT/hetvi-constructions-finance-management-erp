@@ -1,0 +1,105 @@
+import type { BillDirection, BillKind } from '../../types'
+import type { Lookups } from '../../data/hooks'
+import { Field, RadioGroup } from '../../components/ui'
+import SearchSelect from '../../components/SearchSelect'
+import { toOptions } from '../../lib/refs'
+import { computeBill } from '../../lib/calc'
+import { formatCurrency } from '../../lib/format'
+import type { BillInput } from '../../lib/bills'
+
+export type BillFormState = BillInput
+
+interface Props {
+  direction: BillDirection
+  value: BillFormState
+  errors: Record<string, string>
+  lookups: Lookups
+  onChange: (patch: Partial<BillFormState>) => void
+}
+
+export default function BillForm({ direction, value, errors, lookups, onChange }: Props) {
+  const math = computeBill(value)
+  const dueLabel = direction === 'inward' ? 'Receivable (cash back)' : 'Payable (cash to give)'
+  const set = (patch: Partial<BillFormState>) => onChange(patch)
+
+  return (
+    <div>
+      <div className="form-grid form-grid--3">
+        <Field label="Date" required error={errors.date}>
+          <input className="input" type="date" value={value.date} onChange={(e) => set({ date: e.target.value })} />
+        </Field>
+        <Field label="Bill Number" required error={errors.billNumber}>
+          <input className="input" value={value.billNumber} placeholder="e.g. INW-1001" onChange={(e) => set({ billNumber: e.target.value })} />
+        </Field>
+        <Field label="Reference" hint="Separate from bill number" error={errors.reference}>
+          <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
+        </Field>
+
+        <Field label="Party / Vendor" error={errors.vendorId}>
+          <SearchSelect options={toOptions(lookups.vendors, { selectedId: value.vendorId })} value={value.vendorId ?? null} onChange={(v) => set({ vendorId: v })} placeholder="Select party…" />
+        </Field>
+        <Field label="Site" error={errors.siteId}>
+          <SearchSelect options={toOptions(lookups.sites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })} value={value.siteId ?? null} onChange={(v) => set({ siteId: v })} placeholder="Select site…" />
+        </Field>
+        <Field label="Item" error={errors.itemId}>
+          <SearchSelect options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })} value={value.itemId ?? null} onChange={(v) => set({ itemId: v })} placeholder="Select item…" />
+        </Field>
+
+        <Field label="Bill Kind" required hint="TDS applies to service bills only">
+          <RadioGroup<BillKind>
+            value={value.billKind}
+            onChange={(v) => set({ billKind: v, tdsPercent: v === 'purchase' ? 0 : value.tdsPercent })}
+            options={[{ value: 'purchase', label: 'Purchase' }, { value: 'service', label: 'Service' }]}
+          />
+        </Field>
+        <Field label="Net Amount" required error={errors.netAmount}>
+          <input className="input" type="number" min={0} value={value.netAmount || ''} onChange={(e) => set({ netAmount: Number(e.target.value) })} />
+        </Field>
+        <Field label="GST %" hint="Always on full net">
+          <input className="input" type="number" min={0} value={value.gstPercent || ''} onChange={(e) => set({ gstPercent: Number(e.target.value) })} />
+        </Field>
+
+        <Field label="Commission %" hint="Reduces cash back">
+          <input className="input" type="number" min={0} value={value.commissionPercent || ''} onChange={(e) => set({ commissionPercent: Number(e.target.value) })} />
+        </Field>
+        {value.billKind === 'service' && (
+          <Field label="TDS %" hint="Deducted on service bills">
+            <input className="input" type="number" min={0} value={value.tdsPercent || ''} onChange={(e) => set({ tdsPercent: Number(e.target.value) })} />
+          </Field>
+        )}
+        <Field label="Notes" error={errors.notes}>
+          <input className="input" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+        </Field>
+      </div>
+
+      {/* Live calculation preview */}
+      <div className="summary-box" style={{ marginTop: 18 }}>
+        <div className="row row--between" style={{ marginBottom: 8 }}>
+          <strong>Calculation</strong>
+          <span className="faint" style={{ fontSize: 11.5 }}>GST on full net · commission & TDS reduce due</span>
+        </div>
+        <div className="grid-3" style={{ gap: 10 }}>
+          <Readout label="Net Amount" value={formatCurrency(value.netAmount || 0)} />
+          <Readout label={`GST (${value.gstPercent || 0}%)`} value={formatCurrency(math.gstAmount)} />
+          <Readout label="Total (pay to party)" value={formatCurrency(math.totalAmount)} strong />
+          <Readout label={`Commission (${value.commissionPercent || 0}%)`} value={'− ' + formatCurrency(math.commissionAmount)} />
+          <Readout label={`TDS (${value.tdsPercent || 0}%)`} value={'− ' + formatCurrency(math.tdsAmount)} />
+          <Readout label={dueLabel} value={formatCurrency(math.initialDueAmount)} highlight />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Readout({ label, value, strong, highlight }: { label: string; value: string; strong?: boolean; highlight?: boolean }) {
+  return (
+    <div style={{
+      background: highlight ? 'var(--accent-soft)' : 'var(--surface)',
+      border: `1px solid ${highlight ? 'var(--accent)' : 'var(--border)'}`,
+      borderRadius: 10, padding: '9px 12px',
+    }}>
+      <div className="faint" style={{ fontSize: 11 }}>{label}</div>
+      <div style={{ fontWeight: strong || highlight ? 800 : 700, color: highlight ? 'var(--accent)' : 'var(--text)', fontSize: highlight ? 17 : 14 }}>{value}</div>
+    </div>
+  )
+}

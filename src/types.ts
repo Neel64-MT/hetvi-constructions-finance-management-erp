@@ -1,0 +1,216 @@
+// ============================================================================
+// ERP Finance System — Data Model (types)
+// Mirrors Section 10 of ERP_COMPLETE_PLAN.md
+// ============================================================================
+
+export type ID = string
+export type Status = 'active' | 'inactive'
+export type EntryType = 'credit' | 'debit'
+export type PaymentMode = 'cash' | 'bank'
+export type CapexOpex = 'capex' | 'opex' | 'other'
+export type FlowType = 'income' | 'expense'
+export type BillDirection = 'inward' | 'outward'
+export type BillKind = 'purchase' | 'service'
+export type BillStatus = 'open' | 'partial' | 'closed'
+export type SettlementMode = 'cash' | 'bank'
+/** Distinguishes hand-entered rows from ones auto-created by a bill settlement. */
+export type EntrySource = 'manual' | 'bill'
+
+export interface BaseRow {
+  id: ID
+  createdAt: string
+}
+
+// ---- Masters --------------------------------------------------------------
+
+export interface Bank extends BaseRow {
+  name: string
+  accountNumber: string
+  ifsc: string
+  branchAddress: string
+  openingBalance: number
+  status: Status
+  notes?: string
+}
+
+export interface IncomeCategory extends BaseRow {
+  name: string
+  description?: string
+  status: Status
+}
+
+export interface IncomeSubCategory extends BaseRow {
+  name: string
+  categoryId: ID // FK -> IncomeCategory
+  description?: string
+  status: Status
+}
+
+export interface ExpenseCategory extends BaseRow {
+  name: string
+  description?: string
+  status: Status
+}
+
+export interface ExpenseSubCategory extends BaseRow {
+  name: string
+  categoryId: ID // FK -> ExpenseCategory
+  description?: string
+  status: Status
+}
+
+export interface Site extends BaseRow {
+  name: string
+  district?: string
+  notes?: string
+  status: Status
+}
+
+export interface EmployeeCategory extends BaseRow {
+  name: string
+  status: Status
+}
+
+export interface Employee extends BaseRow {
+  name: string
+  categoryId: ID // FK -> EmployeeCategory
+  phone?: string
+  notes?: string
+  status: Status
+}
+
+export interface VendorCategory extends BaseRow {
+  name: string
+  status: Status
+}
+
+/** Vendor / Contractor — intentionally has NO site FK (Section 4.8). */
+export interface Vendor extends BaseRow {
+  name: string
+  categoryId: ID // FK -> VendorCategory
+  phone?: string
+  notes?: string
+  status: Status
+}
+
+export interface Item extends BaseRow {
+  name: string
+  unit?: string
+  notes?: string
+  status: Status
+}
+
+// ---- Transactions ---------------------------------------------------------
+
+export interface BankEntry extends BaseRow {
+  date: string
+  title: string
+  entryType: EntryType
+  amount: number
+  paymentMode: PaymentMode
+  bankId?: ID | null // required when paymentMode === 'bank'
+  capexOpex: CapexOpex
+  flowType: FlowType
+  categoryId?: ID | null
+  subCategoryId?: ID | null
+  vendorId?: ID | null
+  siteId?: ID | null
+  paymentByEmployeeId?: ID | null
+  paidByEmployeeId?: ID | null
+  reference?: string
+  notes?: string
+  source: EntrySource
+  billId?: ID | null // set when source === 'bill'
+}
+
+export interface CashEntry extends BaseRow {
+  date: string
+  title: string
+  entryType: EntryType
+  amount: number
+  flowType: FlowType
+  categoryId?: ID | null
+  subCategoryId?: ID | null
+  vendorId?: ID | null
+  siteId?: ID | null
+  receiverEmployeeId?: ID | null
+  paymentByEmployeeId?: ID | null
+  capexOpex: CapexOpex
+  notes?: string
+  source: EntrySource
+  billId?: ID | null
+}
+
+// ---- Bills ----------------------------------------------------------------
+
+export interface Bill extends BaseRow {
+  direction: BillDirection
+  date: string
+  billNumber: string
+  reference?: string
+  vendorId?: ID | null
+  siteId?: ID | null
+  itemId?: ID | null
+  netAmount: number
+  gstPercent: number
+  gstAmount: number
+  totalAmount: number
+  commissionPercent: number
+  commissionAmount: number
+  tdsPercent: number
+  tdsAmount: number
+  billKind: BillKind
+  initialDueAmount: number // Receivable (inward) or Payable (outward)
+  remainingAmount: number
+  status: BillStatus
+  notes?: string
+}
+
+export interface BillSettlement extends BaseRow {
+  billId: ID
+  date: string
+  title: string
+  amount: number
+  mode: SettlementMode
+  bankId?: ID | null // required when mode === 'bank'
+  notes?: string
+  linkedCashEntryId?: ID | null
+  linkedBankEntryId?: ID | null
+}
+
+export interface User extends BaseRow {
+  email: string
+  password: string // placeholder auth only — do not use in production
+  name: string
+  role: string // roles TBD (Section 0)
+}
+
+// ---- Settings -------------------------------------------------------------
+
+export interface Settings {
+  openingCashBalance: number
+  companyName: string
+}
+
+// ---- DB shape -------------------------------------------------------------
+
+export interface Collections {
+  banks: Bank[]
+  incomeCategories: IncomeCategory[]
+  incomeSubCategories: IncomeSubCategory[]
+  expenseCategories: ExpenseCategory[]
+  expenseSubCategories: ExpenseSubCategory[]
+  sites: Site[]
+  employeeCategories: EmployeeCategory[]
+  employees: Employee[]
+  vendorCategories: VendorCategory[]
+  vendors: Vendor[]
+  items: Item[]
+  bankEntries: BankEntry[]
+  cashEntries: CashEntry[]
+  bills: Bill[]
+  billSettlements: BillSettlement[]
+  users: User[]
+}
+
+export type CollectionName = keyof Collections
