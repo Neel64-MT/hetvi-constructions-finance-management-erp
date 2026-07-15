@@ -3,6 +3,7 @@ import type { Lookups } from '../../data/hooks'
 import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
+import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 
 export type BankForm = Partial<BankEntry>
 
@@ -29,6 +30,9 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
       <Field label="Particular / Title" error={errors.title}>
         <input className="input" value={value.title ?? ''} placeholder="e.g. Payment for laying work" onChange={(e) => set({ title: e.target.value })} />
       </Field>
+      <Field label="Reference" error={errors.reference}>
+        <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
+      </Field>
 
       <Field label="Type" required error={errors.flowType}>
         <RadioGroup<FlowType>
@@ -46,7 +50,15 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
       <Field label="Amount" required error={errors.amount}>
-        <input className="input" type="number" min={0} value={value.amount ?? ''} onChange={(e) => set({ amount: Number(e.target.value) })} />
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step="any"
+          value={value.amount ?? ''}
+          onKeyDown={blockNegativeNumberKeys}
+          onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ amount: n }))}
+        />
       </Field>
 
       <Field label="Bank" required error={errors.bankId}>
@@ -125,9 +137,6 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
           onChange={(v) => set({ paidByEmployeeId: v })}
           placeholder="Select employee…"
         />
-      </Field>
-      <Field label="Reference" error={errors.reference}>
-        <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
       </Field>
       <Field label="Notes" full>
         <textarea className="textarea" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />

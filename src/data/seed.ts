@@ -128,6 +128,8 @@ const cashEntries = [
   },
 ]
 
+const today = new Date().toISOString().slice(0, 10)
+
 const bills: Collections['bills'] = [
   {
     id: sid('bill'), direction: 'inward', date: '2026-01-09', billNumber: 'INW-1001', reference: 'REF-A1',
@@ -137,6 +139,15 @@ const bills: Collections['bills'] = [
     billKind: 'purchase', initialDueAmount: 96000, remainingAmount: 76000, status: 'partial',
     ...base,
   },
+  {
+    id: sid('bill'), direction: 'outward', date: today, billNumber: 'OUT-1001', reference: 'REF-O1',
+    vendorId: vendors[0].id, siteId: sites[3].id, itemId: items[1].id,
+    netAmount: 250000, gstPercent: 18, gstAmount: 45000, totalAmount: 295000,
+    commissionPercent: 2, commissionAmount: 5000, tdsPercent: 0, tdsAmount: 0,
+    billKind: 'purchase', initialDueAmount: 245000, remainingAmount: 50000, status: 'partial',
+    notes: 'Sample outward bill for today',
+    ...base,
+  },
 ]
 
 const billSettlements: Collections['billSettlements'] = [
@@ -144,6 +155,129 @@ const billSettlements: Collections['billSettlements'] = [
     id: sid('set'), billId: bills[0].id, date: '2026-01-11', title: 'First cash received back',
     amount: 20000, mode: 'cash', bankId: null, notes: 'Took cash from shop and handed over',
     linkedCashEntryId: null, linkedBankEntryId: null, ...base,
+  },
+  {
+    id: sid('set'), billId: bills[1].id, date: today, title: 'First payment — bank transfer',
+    amount: 145000, mode: 'bank', bankId: banks[0].id, notes: 'Partial payment against OUT-1001',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T08:00:00.000Z`,
+  },
+  {
+    id: sid('set'), billId: bills[1].id, date: today, title: 'Second payment — cash',
+    amount: 50000, mode: 'cash', bankId: null, notes: 'Cash payment against OUT-1001',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T10:00:00.000Z`,
+  },
+]
+
+// ---- Investors -------------------------------------------------------------
+
+const investors: Collections['investors'] = [
+  {
+    id: sid('inv'), name: 'Rajesh Deshmukh', phone: '9876543210', email: 'rajesh.deshmukh@email.com',
+    status: 'active', ...base,
+  },
+  {
+    id: sid('inv'), name: 'Priya Sharma', phone: '9876543211', email: 'priya.sharma@email.com',
+    status: 'active', ...base,
+  },
+  {
+    id: sid('inv'), name: 'Amit Kulkarni', phone: '9876543212', email: 'amit.kulkarni@email.com',
+    status: 'active', ...base,
+  },
+  {
+    id: sid('inv'), name: 'Sneha Patil', phone: '9876543213', email: 'sneha.patil@email.com',
+    status: 'active', ...base,
+  },
+]
+
+const investments: Collections['investments'] = [
+  // Active — partial payments, pending remaining
+  {
+    id: sid('invst'), investorId: investors[0].id, investmentAmount: 100000,
+    tentativeDealPercent: 18,
+    givenAmount: 75000, pendingAmount: 25000, profitAmount: 0, profitPercent: 0,
+    status: 'active', notes: 'First round — Aurangabad corridor', date: '2026-01-15', ...base,
+  },
+  // Completed — fully repaid, no profit yet
+  {
+    id: sid('invst'), investorId: investors[1].id, investmentAmount: 250000,
+    tentativeDealPercent: 15,
+    givenAmount: 250000, pendingAmount: 0, profitAmount: 0, profitPercent: 0,
+    status: 'completed', notes: 'Beed pipeline investment', date: '2026-01-08', ...base,
+  },
+  // Profit running — principal cleared + overflow profit
+  {
+    id: sid('invst'), investorId: investors[2].id, investmentAmount: 100000,
+    tentativeDealPercent: 20,
+    givenAmount: 100000, pendingAmount: 0, profitAmount: 35000, profitPercent: 35,
+    status: 'profit_running', notes: 'Jalna site partnership', date: '2025-12-01', ...base,
+  },
+  // Active — partial payments (Sneha / invst_061 in seed)
+  {
+    id: sid('invst'), investorId: investors[3].id, investmentAmount: 50000,
+    tentativeDealPercent: 12,
+    givenAmount: 35000, pendingAmount: 15000, profitAmount: 0, profitPercent: 0,
+    status: 'active', notes: 'Latur camp seed capital', date: today, ...base,
+  },
+]
+
+const investmentTransactions: Collections['investmentTransactions'] = [
+  // Investment 0 (Rajesh 1L) — two partial payments
+  {
+    id: sid('invtx'), investmentId: investments[0].id, date: '2026-01-20', amount: 40000,
+    remarks: 'First installment — bank transfer',
+    runningGivenAmount: 40000, runningPendingAmount: 60000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-01-20T09:00:00.000Z',
+  },
+  {
+    id: sid('invtx'), investmentId: investments[0].id, date: '2026-02-05', amount: 35000,
+    remarks: 'Second installment',
+    runningGivenAmount: 75000, runningPendingAmount: 25000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-02-05T11:30:00.000Z',
+  },
+  // Investment 1 (Priya 2.5L) — exact clear
+  {
+    id: sid('invtx'), investmentId: investments[1].id, date: '2026-01-25', amount: 100000,
+    remarks: 'Initial payout',
+    runningGivenAmount: 100000, runningPendingAmount: 150000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-01-25T10:00:00.000Z',
+  },
+  {
+    id: sid('invtx'), investmentId: investments[1].id, date: '2026-02-10', amount: 150000,
+    remarks: 'Final repayment — principal cleared',
+    runningGivenAmount: 250000, runningPendingAmount: 0, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-02-10T14:15:00.000Z',
+  },
+  // Investment 2 (Amit 1L) — overpay into profit (scenarios 1/3/4 style)
+  {
+    id: sid('invtx'), investmentId: investments[2].id, date: '2025-12-10', amount: 40000,
+    remarks: 'Partial repayment',
+    runningGivenAmount: 40000, runningPendingAmount: 60000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2025-12-10T08:00:00.000Z',
+  },
+  {
+    id: sid('invtx'), investmentId: investments[2].id, date: '2026-01-05', amount: 80000,
+    remarks: 'Large payout — overflow becomes profit',
+    runningGivenAmount: 100000, runningPendingAmount: 0, runningProfitAmount: 20000,
+    createdBy: 'Admin', createdAt: '2026-01-05T16:00:00.000Z',
+  },
+  {
+    id: sid('invtx'), investmentId: investments[2].id, date: '2026-01-28', amount: 15000,
+    remarks: 'Profit distribution installment',
+    runningGivenAmount: 100000, runningPendingAmount: 0, runningProfitAmount: 35000,
+    createdBy: 'Admin', createdAt: '2026-01-28T12:00:00.000Z',
+  },
+  // Investment 3 (Sneha 50k / invst_061) — two partial payments
+  {
+    id: sid('invtx'), investmentId: investments[3].id, date: '2026-07-08', amount: 20000,
+    remarks: 'First installment — cash',
+    runningGivenAmount: 20000, runningPendingAmount: 30000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-07-08T10:00:00.000Z',
+  },
+  {
+    id: sid('invtx'), investmentId: investments[3].id, date: '2026-07-12', amount: 15000,
+    remarks: 'Second installment — bank transfer',
+    runningGivenAmount: 35000, runningPendingAmount: 15000, runningProfitAmount: 0,
+    createdBy: 'Admin', createdAt: '2026-07-12T15:30:00.000Z',
   },
 ]
 
@@ -164,6 +298,9 @@ export function seedDB(): Collections {
     cashEntries,
     bills,
     billSettlements,
+    investors,
+    investments,
+    investmentTransactions,
     users,
   }
 }

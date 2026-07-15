@@ -5,6 +5,7 @@ import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { computeBill } from '../../lib/calc'
 import { formatCurrency } from '../../lib/format'
+import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import type { BillInput } from '../../lib/bills'
 
 export type BillFormState = BillInput
@@ -15,9 +16,11 @@ interface Props {
   errors: Record<string, string>
   lookups: Lookups
   onChange: (patch: Partial<BillFormState>) => void
+  /** When true, date cannot be changed (used on Edit Bill). */
+  disableDate?: boolean
 }
 
-export default function BillForm({ direction, value, errors, lookups, onChange }: Props) {
+export default function BillForm({ direction, value, errors, lookups, onChange, disableDate = false }: Props) {
   const math = computeBill(value)
   const dueLabel = direction === 'inward' ? 'Receivable (cash back)' : 'Payable (cash to give)'
   const set = (patch: Partial<BillFormState>) => onChange(patch)
@@ -25,8 +28,14 @@ export default function BillForm({ direction, value, errors, lookups, onChange }
   return (
     <div>
       <div className="form-grid form-grid--3">
-        <Field label="Date" required error={errors.date}>
-          <input className="input" type="date" value={value.date} onChange={(e) => set({ date: e.target.value })} />
+        <Field label="Date" required error={errors.date} hint={disableDate ? 'Bill date cannot be changed after creation' : undefined}>
+          <input
+            className="input"
+            type="date"
+            value={value.date}
+            disabled={disableDate}
+            onChange={(e) => set({ date: e.target.value })}
+          />
         </Field>
         <Field label="Bill Number" required error={errors.billNumber}>
           <input className="input" value={value.billNumber} placeholder="e.g. INW-1001" onChange={(e) => set({ billNumber: e.target.value })} />
@@ -45,7 +54,7 @@ export default function BillForm({ direction, value, errors, lookups, onChange }
           <SearchSelect options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })} value={value.itemId ?? null} onChange={(v) => set({ itemId: v })} placeholder="Select item…" />
         </Field>
 
-        <Field label="Bill Kind" required hint="TDS applies to service bills only">
+        <Field label="Bill Type" required hint="TDS applies to service bills only">
           <RadioGroup<BillKind>
             value={value.billKind}
             onChange={(v) => set({ billKind: v, tdsPercent: v === 'purchase' ? 0 : value.tdsPercent })}
@@ -53,18 +62,50 @@ export default function BillForm({ direction, value, errors, lookups, onChange }
           />
         </Field>
         <Field label="Net Amount" required error={errors.netAmount}>
-          <input className="input" type="number" min={0} value={value.netAmount || ''} onChange={(e) => set({ netAmount: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.netAmount || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ netAmount: n }))}
+          />
         </Field>
         <Field label="GST %" hint="Always on full net">
-          <input className="input" type="number" min={0} value={value.gstPercent || ''} onChange={(e) => set({ gstPercent: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.gstPercent || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ gstPercent: n }))}
+          />
         </Field>
 
         <Field label="Commission %" hint="Reduces cash back">
-          <input className="input" type="number" min={0} value={value.commissionPercent || ''} onChange={(e) => set({ commissionPercent: Number(e.target.value) })} />
+          <input
+            className="input"
+            type="number"
+            min={0}
+            step="any"
+            value={value.commissionPercent || ''}
+            onKeyDown={blockNegativeNumberKeys}
+            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ commissionPercent: n }))}
+          />
         </Field>
         {value.billKind === 'service' && (
           <Field label="TDS %" hint="Deducted on service bills">
-            <input className="input" type="number" min={0} value={value.tdsPercent || ''} onChange={(e) => set({ tdsPercent: Number(e.target.value) })} />
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="any"
+              value={value.tdsPercent || ''}
+              onKeyDown={blockNegativeNumberKeys}
+              onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ tdsPercent: n }))}
+            />
           </Field>
         )}
         <Field label="Notes" error={errors.notes}>

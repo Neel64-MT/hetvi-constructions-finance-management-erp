@@ -185,6 +185,41 @@ export interface User extends BaseRow {
   role: string // roles TBD (Section 0)
 }
 
+// ---- Investors ------------------------------------------------------------
+
+export type InvestmentStatus = 'active' | 'completed' | 'profit_running'
+
+export interface Investor extends BaseRow {
+  name: string
+  phone: string
+  email?: string
+  status: Status
+}
+
+export interface Investment extends BaseRow {
+  investorId: ID
+  investmentAmount: number
+  tentativeDealPercent: number
+  givenAmount: number
+  pendingAmount: number
+  profitAmount: number
+  profitPercent: number
+  status: InvestmentStatus
+  notes?: string
+  date: string
+}
+
+export interface InvestmentTransaction extends BaseRow {
+  investmentId: ID
+  date: string
+  amount: number
+  remarks?: string
+  runningGivenAmount: number
+  runningPendingAmount: number
+  runningProfitAmount: number
+  createdBy?: string
+}
+
 // ---- Settings -------------------------------------------------------------
 
 export interface Settings {
@@ -210,6 +245,9 @@ export interface Collections {
   cashEntries: CashEntry[]
   bills: Bill[]
   billSettlements: BillSettlement[]
+  investors: Investor[]
+  investments: Investment[]
+  investmentTransactions: InvestmentTransaction[]
   users: User[]
 }
 

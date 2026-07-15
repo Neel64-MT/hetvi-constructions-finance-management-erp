@@ -30,7 +30,8 @@ export function downloadSheet(filename: string, rows: Record<string, any>[], hea
   }
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Sheet1')
-  XLSX.writeFile(wb, filename)
+  const name = /\.(xlsx|xls|csv)$/i.test(filename) ? filename : `${filename}.xlsx`
+  XLSX.writeFile(wb, name)
 }
 
 export function norm(s: unknown): string {

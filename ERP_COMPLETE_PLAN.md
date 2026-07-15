@@ -75,7 +75,7 @@ Two menus: **Bill Inward** (we took a bill; pay the party; receive cash back, of
 **Bill Outward** (mirror; wording becomes **Payable**).
 
 Header: Date, Bill Number, Reference (separate id), Party (Vendor), Site, Item, Purchase/Net Amount,
-GST % / Amount, Total, Commission %, TDS %, Bill Kind (Purchase/Service).
+GST % / Amount, Total, Commission %, TDS %, Bill Type (Purchase/Service).
 
 **Calculation rules (mandatory):**
 ```
