@@ -184,13 +184,6 @@ export default function ManageCash() {
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi__top">
-            <div><div className="kpi__label">Total Balance</div><div className="kpi__value"><CountUp value={balance} format={formatCurrency} /></div></div>
-            <div className="kpi__icon" style={{ background: 'var(--lime)' }}><Wallet size={20} /></div>
-          </div>
-          <div className="kpi__foot">Opening {formatCurrency(settings.openingCashBalance)}</div>
-        </div>
-        <div className="kpi">
-          <div className="kpi__top">
             <div><div className="kpi__label">Total Income</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={totalIn} format={formatCurrency} /></div></div>
             <div className="kpi__icon" style={{ background: 'var(--green)' }}><TrendingUp size={20} /></div>
           </div>
@@ -202,6 +195,13 @@ export default function ManageCash() {
             <div className="kpi__icon" style={{ background: 'var(--red)' }}><TrendingDown size={20} /></div>
           </div>
           <div className="kpi__foot">{entries.filter((e) => e.entryType === 'debit').length} debit entries</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Balance</div><div className="kpi__value"><CountUp value={balance} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--lime)' }}><Wallet size={20} /></div>
+          </div>
+          <div className="kpi__foot">Opening {formatCurrency(settings.openingCashBalance)}</div>
         </div>
       </div>
 
