@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Eye, Trash2 } from 'lucide-react'
-import type { Investment, InvestmentStatus } from '../../types'
+import type { Investment, InvestmentStatus, SettlementMode } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
-import { PageHeader, Field, Badge } from '../../components/ui'
+import { PageHeader, Field, Badge, RadioGroup } from '../../components/ui'
 import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -23,6 +23,8 @@ interface InvestmentForm {
   investorId: string | null
   investmentAmount: number
   tentativeDealPercent: number
+  fundingMode: SettlementMode
+  bankId: string | null
   notes: string
   date: string
 }
@@ -31,6 +33,8 @@ const emptyForm = (): InvestmentForm => ({
   investorId: null,
   investmentAmount: 0,
   tentativeDealPercent: 0,
+  fundingMode: 'cash',
+  bankId: null,
   notes: '',
   date: todayISO(),
 })
@@ -47,6 +51,7 @@ function statusLabel(s: InvestmentStatus): string {
 
 export default function InvestmentList() {
   const investments = useCollection('investments')
+  const banks = useCollection('banks')
   const lookups = useLookups()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -89,6 +94,7 @@ export default function InvestmentList() {
     if (!f.date) e.date = 'Required'
     if (!f.investmentAmount || f.investmentAmount <= 0) e.investmentAmount = 'Amount must be > 0'
     if (f.tentativeDealPercent < 0) e.tentativeDealPercent = 'Cannot be negative'
+    if (f.fundingMode === 'bank' && !f.bankId) e.bankId = 'Required'
     return e
   }
 
@@ -101,6 +107,8 @@ export default function InvestmentList() {
       investorId: form.investorId!,
       investmentAmount: Number(form.investmentAmount),
       tentativeDealPercent: Number(form.tentativeDealPercent) || 0,
+      fundingMode: form.fundingMode,
+      bankId: form.fundingMode === 'bank' ? form.bankId : null,
       notes: form.notes,
       date: form.date,
     }
@@ -354,6 +362,22 @@ export default function InvestmentList() {
                   setForm({ ...form, tentativeDealPercent: n }),
                 )
               }
+            />
+          </Field>
+          <Field label="Funding Source" required hint="Cash or bank account for this investment">
+            <RadioGroup<SettlementMode>
+              value={form.fundingMode}
+              onChange={(v) => setForm({ ...form, fundingMode: v, bankId: v === 'cash' ? null : form.bankId })}
+              options={[{ value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]}
+            />
+          </Field>
+          <Field label="Bank" required={form.fundingMode === 'bank'} error={errors.bankId} full>
+            <SearchSelect
+              options={toOptions(banks.filter((b) => b.status === 'active'), { selectedId: form.bankId })}
+              value={form.bankId}
+              onChange={(v) => setForm({ ...form, bankId: v })}
+              disabled={form.fundingMode === 'cash'}
+              placeholder={form.fundingMode === 'cash' ? 'Not applicable' : 'Select bank…'}
             />
           </Field>
           <Field label="Notes" full>

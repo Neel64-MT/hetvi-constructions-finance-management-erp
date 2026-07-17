@@ -265,3 +265,394 @@ export function openBillTotal(bills: Bill[], direction: 'inward' | 'outward'): n
       .reduce((sum, b) => sum + b.remainingAmount, 0),
   )
 }
+
+// ---- P&L (Dashboard) -------------------------------------------------------
+
+export interface PnlNamedTotal {
+  name: string
+  value: number
+  /** Present on site-wise income rows for drill-down. */
+  siteId?: string
+}
+
+export interface PnlSummary {
+  /** Income grouped by site (all sites listed; zero when no income). */
+  incomeBySite: PnlNamedTotal[]
+  expenseByCategory: PnlNamedTotal[]
+  totalIncome: number
+  totalExpense: number
+  profit: number
+}
+
+/** Same shape as P&L summary — income rows are categories when filtered to one site. */
+export type PnlSheetData = {
+  incomeByCategory: PnlNamedTotal[]
+  expenseByCategory: PnlNamedTotal[]
+  totalIncome: number
+  totalExpense: number
+  profit: number
+}
+
+type PnlEntry = {
+  date: string
+  amount: number
+  entryType: EntryType
+  flowType: 'income' | 'expense'
+  siteId?: string | null
+  categoryId?: string | null
+}
+
+type PnlSite = { id: string; name: string; status?: string }
+
+/**
+ * Single-pass P&L over bank + cash entries for a date range.
+ * Income: income + credit, grouped by site (every site listed).
+ * Expense: expense + debit, grouped by expense category name.
+ */
+export function pnlBySiteAndCategory(
+  bankEntries: PnlEntry[],
+  cashEntries: PnlEntry[],
+  sites: PnlSite[],
+  expenseCategoryNames: Record<string, string>,
+  from: string,
+  to: string,
+): PnlSummary {
+  const siteNameById: Record<string, string> = {}
+  const incomeTotals: Record<string, number> = {}
+  for (const s of sites) {
+    siteNameById[s.id] = s.name
+    if (s.status !== 'inactive') incomeTotals[s.id] = 0
+  }
+
+  const expenseTotals: Record<string, number> = {}
+  let totalIncome = 0
+  let totalExpense = 0
+
+  const inRange = (date: string) => {
+    if (from && date < from) return false
+    if (to && date > to) return false
+    return true
+  }
+
+  const visit = (e: PnlEntry) => {
+    if (!inRange(e.date ?? '')) return
+    const amt = Number.isFinite(e.amount) ? e.amount : 0
+    if (e.flowType === 'income' && e.entryType === 'credit') {
+      if (!e.siteId) return
+      if (!(e.siteId in incomeTotals)) {
+        // Include inactive / unknown sites that still have income
+        incomeTotals[e.siteId] = 0
+        if (!siteNameById[e.siteId]) siteNameById[e.siteId] = 'Unassigned'
+      }
+      incomeTotals[e.siteId] = (incomeTotals[e.siteId] ?? 0) + amt
+      totalIncome += amt
+    } else if (e.flowType === 'expense' && e.entryType === 'debit') {
+      if (!e.categoryId) return
+      const name = expenseCategoryNames[e.categoryId]
+      if (!name) return
+      expenseTotals[name] = (expenseTotals[name] ?? 0) + amt
+      totalExpense += amt
+    }
+  }
+
+  for (const e of bankEntries) visit(e)
+  for (const e of cashEntries) visit(e)
+
+  const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
+  const incomeBySite = Object.entries(incomeTotals)
+    .map(([siteId, value]) => ({
+      siteId,
+      name: siteNameById[siteId] ?? 'Unassigned',
+      value: round2(value),
+    }))
+    .sort(sortDesc)
+  const expenseByCategory = Object.entries(expenseTotals)
+    .map(([name, value]) => ({ name, value: round2(value) }))
+    .sort(sortDesc)
+
+  totalIncome = round2(totalIncome)
+  totalExpense = round2(totalExpense)
+  return {
+    incomeBySite,
+    expenseByCategory,
+    totalIncome,
+    totalExpense,
+    profit: round2(totalIncome - totalExpense),
+  }
+}
+
+/**
+ * P&L for a single site: expense + income both grouped by category,
+ * including only entries linked to that site.
+ */
+export function pnlForSite(
+  siteId: string,
+  bankEntries: PnlEntry[],
+  cashEntries: PnlEntry[],
+  expenseCategoryNames: Record<string, string>,
+  incomeCategoryNames: Record<string, string>,
+  from: string,
+  to: string,
+): PnlSheetData {
+  const incomeTotals: Record<string, number> = {}
+  const expenseTotals: Record<string, number> = {}
+  let totalIncome = 0
+  let totalExpense = 0
+
+  const inRange = (date: string) => {
+    if (from && date < from) return false
+    if (to && date > to) return false
+    return true
+  }
+
+  const visit = (e: PnlEntry) => {
+    if (!inRange(e.date ?? '')) return
+    if (e.siteId !== siteId) return
+    const amt = Number.isFinite(e.amount) ? e.amount : 0
+    if (e.flowType === 'income' && e.entryType === 'credit') {
+      if (!e.categoryId) return
+      const name = incomeCategoryNames[e.categoryId]
+      if (!name) return
+      incomeTotals[name] = (incomeTotals[name] ?? 0) + amt
+      totalIncome += amt
+    } else if (e.flowType === 'expense' && e.entryType === 'debit') {
+      if (!e.categoryId) return
+      const name = expenseCategoryNames[e.categoryId]
+      if (!name) return
+      expenseTotals[name] = (expenseTotals[name] ?? 0) + amt
+      totalExpense += amt
+    }
+  }
+
+  for (const e of bankEntries) visit(e)
+  for (const e of cashEntries) visit(e)
+
+  const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
+  const incomeByCategory = Object.entries(incomeTotals)
+    .map(([name, value]) => ({ name, value: round2(value) }))
+    .sort(sortDesc)
+  const expenseByCategory = Object.entries(expenseTotals)
+    .map(([name, value]) => ({ name, value: round2(value) }))
+    .sort(sortDesc)
+
+  totalIncome = round2(totalIncome)
+  totalExpense = round2(totalExpense)
+  return {
+    incomeByCategory,
+    expenseByCategory,
+    totalIncome,
+    totalExpense,
+    profit: round2(totalIncome - totalExpense),
+  }
+}
+
+// ---- Balance Sheet (Dashboard) ---------------------------------------------
+
+export interface BalanceSheetLine {
+  id?: string
+  name: string
+  value: number
+}
+
+export interface BalanceSheetSection {
+  title: string
+  lines: BalanceSheetLine[]
+  total: number
+}
+
+export interface BalanceSheetData {
+  capital: BalanceSheetSection
+  bankLoans: BalanceSheetSection
+  partyLoans: BalanceSheetSection
+  profit: number
+  totalLiabilities: number
+  fixedAssets: BalanceSheetSection
+  balances: BalanceSheetSection
+  loansGiven: BalanceSheetSection
+  totalAssets: number
+  balanced: boolean
+  difference: number
+}
+
+type BalanceSheetInvestor = { id: string; name: string; status?: string }
+type BalanceSheetInvestment = { id: string; investorId: string; investmentAmount: number }
+type BalanceSheetInvTx = { investmentId: string; date: string; amount: number }
+type BalanceSheetLoan = {
+  loanType: 'taken' | 'given'
+  loanSource?: 'bank' | 'party' | null
+  bankId?: string | null
+  partyId?: string | null
+  amount: number
+  status?: string
+}
+
+function groupSumByKey(
+  items: Array<{ key: string; amount: number }>,
+  nameByKey: Record<string, string>,
+): BalanceSheetLine[] {
+  const totals: Record<string, number> = {}
+  for (const item of items) {
+    if (!item.key) continue
+    totals[item.key] = (totals[item.key] ?? 0) + item.amount
+  }
+  return Object.entries(totals)
+    .map(([key, value]) => ({
+      id: key,
+      name: nameByKey[key] ?? 'Unassigned',
+      value: round2(value),
+    }))
+    .sort((a, b) => b.value - a.value)
+}
+
+function sectionTotal(lines: BalanceSheetLine[]): number {
+  return round2(lines.reduce((sum, l) => sum + l.value, 0))
+}
+
+/**
+ * Build balance sheet from existing collections — single pass per section.
+ * Capital: all investment principals. Fixed assets & profit: FY date range.
+ */
+export function buildBalanceSheet(input: {
+  investors: BalanceSheetInvestor[]
+  investments: BalanceSheetInvestment[]
+  investmentTransactions: BalanceSheetInvTx[]
+  loans: BalanceSheetLoan[]
+  banks: Bank[]
+  bankEntries: BankEntry[]
+  cashEntries: CashEntry[]
+  openingCash: number
+  expenseCategoryNames: Record<string, string>
+  sites: PnlSite[]
+  investorNames: Record<string, string>
+  bankNames: Record<string, string>
+  partyNames: Record<string, string>
+  from: string
+  to: string
+}): BalanceSheetData {
+  const {
+    investors,
+    investments,
+    investmentTransactions,
+    loans,
+    banks,
+    bankEntries,
+    cashEntries,
+    openingCash,
+    expenseCategoryNames,
+    sites,
+    investorNames,
+    bankNames,
+    partyNames,
+    from,
+    to,
+  } = input
+
+  const investmentById: Record<string, BalanceSheetInvestment> = {}
+  for (const inv of investments) investmentById[inv.id] = inv
+
+  const inRange = (date: string) => {
+    if (from && date < from) return false
+    if (to && date > to) return false
+    return true
+  }
+
+  const activeLoans = loans.filter((l) => l.status !== 'inactive')
+
+  const capitalLines = groupSumByKey(
+    investments.map((i) => ({ key: i.investorId, amount: i.investmentAmount })),
+    investorNames,
+  )
+  // Include investors with zero investment for display parity with Excel
+  for (const inv of investors) {
+    if (inv.status === 'inactive') continue
+    if (!capitalLines.some((l) => l.id === inv.id)) {
+      capitalLines.push({ id: inv.id, name: inv.name, value: 0 })
+    }
+  }
+  capitalLines.sort((a, b) => b.value - a.value)
+
+  const bankLoanLines = groupSumByKey(
+    activeLoans
+      .filter((l) => l.loanType === 'taken' && l.loanSource === 'bank' && l.bankId)
+      .map((l) => ({ key: l.bankId!, amount: l.amount })),
+    bankNames,
+  )
+
+  const partyLoanLines = groupSumByKey(
+    activeLoans
+      .filter((l) => l.loanType === 'taken' && l.loanSource === 'party' && l.partyId)
+      .map((l) => ({ key: l.partyId!, amount: l.amount })),
+    partyNames,
+  )
+
+  const pnl = pnlBySiteAndCategory(
+    bankEntries,
+    cashEntries,
+    sites,
+    expenseCategoryNames,
+    from,
+    to,
+  )
+
+  const fixedAssetLines = groupSumByKey(
+    investmentTransactions
+      .filter((tx) => inRange(tx.date ?? ''))
+      .map((tx) => {
+        const inv = investmentById[tx.investmentId]
+        return inv ? { key: inv.investorId, amount: tx.amount } : { key: '', amount: 0 }
+      })
+      .filter((x) => x.key),
+    investorNames,
+  )
+  for (const inv of investors) {
+    if (inv.status === 'inactive') continue
+    if (!fixedAssetLines.some((l) => l.id === inv.id)) {
+      fixedAssetLines.push({ id: inv.id, name: inv.name, value: 0 })
+    }
+  }
+  fixedAssetLines.sort((a, b) => b.value - a.value)
+
+  const balanceLines: BalanceSheetLine[] = [
+    ...banks
+      .filter((b) => b.status !== 'inactive')
+      .map((b) => ({
+        id: b.id,
+        name: b.name,
+        value: bankBalance(b, bankEntries),
+      }))
+      .sort((a, b) => b.value - a.value),
+    { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
+  ]
+
+  const loansGivenLines = groupSumByKey(
+    activeLoans
+      .filter((l) => l.loanType === 'given' && l.partyId)
+      .map((l) => ({ key: l.partyId!, amount: l.amount })),
+    partyNames,
+  )
+
+  const capitalTotal = sectionTotal(capitalLines)
+  const bankLoansTotal = sectionTotal(bankLoanLines)
+  const partyLoansTotal = sectionTotal(partyLoanLines)
+  const fixedAssetsTotal = sectionTotal(fixedAssetLines)
+  const balancesTotal = sectionTotal(balanceLines)
+  const loansGivenTotal = sectionTotal(loansGivenLines)
+
+  const totalLiabilities = round2(capitalTotal + bankLoansTotal + partyLoansTotal + pnl.profit)
+  const totalAssets = round2(fixedAssetsTotal + balancesTotal + loansGivenTotal)
+  const difference = round2(totalAssets - totalLiabilities)
+
+  return {
+    capital: { title: 'Capital Account', lines: capitalLines, total: capitalTotal },
+    bankLoans: { title: 'Bank CC', lines: bankLoanLines, total: bankLoansTotal },
+    partyLoans: { title: 'Loan Taken A/c', lines: partyLoanLines, total: partyLoansTotal },
+    profit: pnl.profit,
+    totalLiabilities,
+    fixedAssets: { title: 'Fixed Assets', lines: fixedAssetLines, total: fixedAssetsTotal },
+    balances: { title: 'Balance', lines: balanceLines, total: balancesTotal },
+    loansGiven: { title: 'Loan / Advance', lines: loansGivenLines, total: loansGivenTotal },
+    totalAssets,
+    balanced: Math.abs(difference) < 0.01,
+    difference,
+  }
+}
