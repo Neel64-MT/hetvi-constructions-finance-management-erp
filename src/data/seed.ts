@@ -1,4 +1,5 @@
 import type { Collections } from '../types'
+import { computeBill } from '../lib/calc'
 
 // Deterministic id helper for seed data (real rows use crypto.randomUUID)
 let n = 0
@@ -9,10 +10,10 @@ const base = { createdAt: now }
 // ---- Masters ---------------------------------------------------------------
 
 const banks = [
-  { id: sid('bank'), name: 'HDFC Aurangabad', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'SBI Beed', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed', openingBalance: 640000, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'ICICI Jalna', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna', openingBalance: 380000, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'Bank of Maharashtra Latur', accountNumber: '600000112233', ifsc: 'MAHB0003456', branchAddress: 'Ganj Golai, Latur', openingBalance: 210000, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'HDFC Aurangabad', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'SBI Beed', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed', openingBalance: 640000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'ICICI Jalna', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna', openingBalance: 380000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'Bank of Maharashtra Latur', accountNumber: '600000112233', ifsc: 'MAHB0003456', branchAddress: 'Ganj Golai, Latur', openingBalance: 210000, ccLimit: 0, status: 'active' as const, ...base },
 ]
 
 const incomeCategories = [
@@ -111,6 +112,48 @@ const bankEntries = [
     vendorId: null, siteId: sites[1].id, paymentByEmployeeId: null, paidByEmployeeId: employees[1].id,
     source: 'manual' as const, ...base,
   },
+  {
+    id: sid('bnk'), date: '2026-02-03', title: 'Beed site work income', entryType: 'credit' as const,
+    amount: 200000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    vendorId: null, siteId: sites[1].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, ...base,
+  },
+  {
+    id: sid('bnk'), date: '2026-02-18', title: 'Jalna pipeline receipt', entryType: 'credit' as const,
+    amount: 150000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    vendorId: null, siteId: sites[2].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, ...base,
+  },
+  {
+    id: sid('bnk'), date: '2026-03-05', title: 'Latur camp deposit', entryType: 'credit' as const,
+    amount: 80000, paymentMode: 'bank' as const, bankId: banks[3].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    vendorId: null, siteId: sites[3].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, ...base,
+  },
+  {
+    id: 'bnk_loan_taken_hdfc', date: '2026-04-01', title: '[Loan] CC limit draw — HDFC Aurangabad', entryType: 'credit' as const,
+    amount: 150000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
+    vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
+    reference: 'LN-001', source: 'loan' as const, billId: null, ...base,
+  },
+  {
+    id: 'bnk_loan_taken_party', date: '2026-04-10', title: '[Loan] Loan taken — Shivaji Constructions', entryType: 'credit' as const,
+    amount: 80000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
+    vendorId: vendors[0].id, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
+    reference: 'LN-002', source: 'loan' as const, billId: null, ...base,
+  },
+  {
+    id: 'bnk_loan_given', date: '2026-05-05', title: '[Loan] Loan given — Bharat Electricals', entryType: 'debit' as const,
+    amount: 45000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
+    flowType: 'expense' as const, categoryId: null, subCategoryId: null,
+    vendorId: vendors[1].id, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
+    reference: 'LN-003', source: 'loan' as const, billId: null, ...base,
+  },
 ]
 
 const cashEntries = [
@@ -130,6 +173,11 @@ const cashEntries = [
 
 const today = new Date().toISOString().slice(0, 10)
 
+const outwardMath1 = computeBill({ netAmount: 250000, gstPercent: 18, commissionPercent: 2, tdsPercent: 0 })
+const outwardMath2 = computeBill({ netAmount: 85000, gstPercent: 18, commissionPercent: 0, tdsPercent: 2 })
+const outwardMath3 = computeBill({ netAmount: 120000, gstPercent: 18, commissionPercent: 3, tdsPercent: 0 })
+const outwardMath4 = computeBill({ netAmount: 60000, gstPercent: 12, commissionPercent: 0, tdsPercent: 0 })
+
 const bills: Collections['bills'] = [
   {
     id: sid('bill'), direction: 'inward', date: '2026-01-09', billNumber: 'INW-1001', reference: 'REF-A1',
@@ -140,13 +188,40 @@ const bills: Collections['bills'] = [
     ...base,
   },
   {
-    id: sid('bill'), direction: 'outward', date: today, billNumber: 'OUT-1001', reference: 'REF-O1',
+    id: 'bill_out_001', direction: 'outward', date: today, billNumber: 'OUT-1001', reference: 'REF-O1',
     vendorId: vendors[0].id, siteId: sites[3].id, itemId: items[1].id,
-    netAmount: 250000, gstPercent: 18, gstAmount: 45000, totalAmount: 295000,
-    commissionPercent: 2, commissionAmount: 5000, tdsPercent: 0, tdsAmount: 0,
-    billKind: 'purchase', initialDueAmount: 245000, remainingAmount: 50000, status: 'partial',
-    notes: 'Sample outward bill for today',
-    ...base,
+    netAmount: 250000, gstPercent: 18, gstAmount: outwardMath1.gstAmount, totalAmount: outwardMath1.totalAmount,
+    commissionPercent: 2, commissionAmount: outwardMath1.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    billKind: 'purchase', initialDueAmount: outwardMath1.initialDueAmount, remainingAmount: 50000, status: 'partial',
+    notes: 'Steel supply — Latur camp (partially paid)',
+    createdAt: `${today}T00:00:00.000Z`,
+  },
+  {
+    id: 'bill_out_002', direction: 'outward', date: '2026-02-15', billNumber: 'OUT-1002', reference: 'REF-O2',
+    vendorId: vendors[1].id, siteId: sites[2].id, itemId: items[2].id,
+    netAmount: 85000, gstPercent: 18, gstAmount: outwardMath2.gstAmount, totalAmount: outwardMath2.totalAmount,
+    commissionPercent: 0, commissionAmount: outwardMath2.commissionAmount, tdsPercent: 2, tdsAmount: outwardMath2.tdsAmount,
+    billKind: 'service', initialDueAmount: outwardMath2.initialDueAmount, remainingAmount: outwardMath2.initialDueAmount, status: 'open',
+    notes: 'Electrical work — Jalna pipeline (open payable)',
+    createdAt: '2026-02-15T00:00:00.000Z',
+  },
+  {
+    id: 'bill_out_003', direction: 'outward', date: '2026-01-20', billNumber: 'OUT-1003', reference: 'REF-O3',
+    vendorId: vendors[2].id, siteId: sites[0].id, itemId: items[0].id,
+    netAmount: 120000, gstPercent: 18, gstAmount: outwardMath3.gstAmount, totalAmount: outwardMath3.totalAmount,
+    commissionPercent: 3, commissionAmount: outwardMath3.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    billKind: 'purchase', initialDueAmount: outwardMath3.initialDueAmount, remainingAmount: 0, status: 'closed',
+    notes: 'Cement purchase — Aurangabad (fully settled)',
+    createdAt: '2026-01-20T00:00:00.000Z',
+  },
+  {
+    id: 'bill_out_004', direction: 'outward', date: '2026-03-10', billNumber: 'OUT-1004', reference: 'REF-O4',
+    vendorId: vendors[0].id, siteId: sites[1].id, itemId: items[1].id,
+    netAmount: 60000, gstPercent: 12, gstAmount: outwardMath4.gstAmount, totalAmount: outwardMath4.totalAmount,
+    commissionPercent: 0, commissionAmount: outwardMath4.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    billKind: 'purchase', initialDueAmount: outwardMath4.initialDueAmount, remainingAmount: 25000, status: 'partial',
+    notes: 'Steel rods — Beed cluster (one payment made)',
+    createdAt: '2026-03-10T00:00:00.000Z',
   },
 ]
 
@@ -157,14 +232,24 @@ const billSettlements: Collections['billSettlements'] = [
     linkedCashEntryId: null, linkedBankEntryId: null, ...base,
   },
   {
-    id: sid('set'), billId: bills[1].id, date: today, title: 'First payment — bank transfer',
+    id: 'set_out_1', billId: bills[1].id, date: today, title: 'First payment — bank transfer',
     amount: 145000, mode: 'bank', bankId: banks[0].id, notes: 'Partial payment against OUT-1001',
     linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T08:00:00.000Z`,
   },
   {
-    id: sid('set'), billId: bills[1].id, date: today, title: 'Second payment — cash',
+    id: 'set_out_2', billId: bills[1].id, date: today, title: 'Second payment — cash',
     amount: 50000, mode: 'cash', bankId: null, notes: 'Cash payment against OUT-1001',
     linkedCashEntryId: null, linkedBankEntryId: null, createdAt: `${today}T10:00:00.000Z`,
+  },
+  {
+    id: 'set_out_3', billId: bills[3].id, date: '2026-01-25', title: 'Full payment — bank transfer',
+    amount: outwardMath3.initialDueAmount, mode: 'bank', bankId: banks[0].id, notes: 'Cleared OUT-1003 payable',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: '2026-01-25T11:00:00.000Z',
+  },
+  {
+    id: 'set_out_4', billId: bills[4].id, date: '2026-03-18', title: 'First payment — cash',
+    amount: 35000, mode: 'cash', bankId: null, notes: 'Partial payment against OUT-1004',
+    linkedCashEntryId: null, linkedBankEntryId: null, createdAt: '2026-03-18T14:00:00.000Z',
   },
 ]
 
@@ -194,6 +279,7 @@ const investments: Collections['investments'] = [
   {
     id: sid('invst'), investorId: investors[0].id, investmentAmount: 100000,
     tentativeDealPercent: 18,
+    fundingMode: 'bank', bankId: banks[0].id,
     givenAmount: 75000, pendingAmount: 25000, profitAmount: 0, profitPercent: 0,
     status: 'active', notes: 'First round — Aurangabad corridor', date: '2026-01-15', ...base,
   },
@@ -201,6 +287,7 @@ const investments: Collections['investments'] = [
   {
     id: sid('invst'), investorId: investors[1].id, investmentAmount: 250000,
     tentativeDealPercent: 15,
+    fundingMode: 'bank', bankId: banks[1].id,
     givenAmount: 250000, pendingAmount: 0, profitAmount: 0, profitPercent: 0,
     status: 'completed', notes: 'Beed pipeline investment', date: '2026-01-08', ...base,
   },
@@ -208,6 +295,7 @@ const investments: Collections['investments'] = [
   {
     id: sid('invst'), investorId: investors[2].id, investmentAmount: 100000,
     tentativeDealPercent: 20,
+    fundingMode: 'cash', bankId: null,
     givenAmount: 100000, pendingAmount: 0, profitAmount: 35000, profitPercent: 35,
     status: 'profit_running', notes: 'Jalna site partnership', date: '2025-12-01', ...base,
   },
@@ -215,6 +303,7 @@ const investments: Collections['investments'] = [
   {
     id: sid('invst'), investorId: investors[3].id, investmentAmount: 50000,
     tentativeDealPercent: 12,
+    fundingMode: 'cash', bankId: null,
     givenAmount: 35000, pendingAmount: 15000, profitAmount: 0, profitPercent: 0,
     status: 'active', notes: 'Latur camp seed capital', date: today, ...base,
   },
@@ -224,12 +313,14 @@ const investmentTransactions: Collections['investmentTransactions'] = [
   // Investment 0 (Rajesh 1L) — two partial payments
   {
     id: sid('invtx'), investmentId: investments[0].id, date: '2026-01-20', amount: 40000,
+    paymentMode: 'bank', bankId: banks[0].id,
     remarks: 'First installment — bank transfer',
     runningGivenAmount: 40000, runningPendingAmount: 60000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-01-20T09:00:00.000Z',
   },
   {
     id: sid('invtx'), investmentId: investments[0].id, date: '2026-02-05', amount: 35000,
+    paymentMode: 'bank', bankId: banks[0].id,
     remarks: 'Second installment',
     runningGivenAmount: 75000, runningPendingAmount: 25000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-02-05T11:30:00.000Z',
@@ -237,47 +328,81 @@ const investmentTransactions: Collections['investmentTransactions'] = [
   // Investment 1 (Priya 2.5L) — exact clear
   {
     id: sid('invtx'), investmentId: investments[1].id, date: '2026-01-25', amount: 100000,
+    paymentMode: 'bank', bankId: banks[1].id,
     remarks: 'Initial payout',
     runningGivenAmount: 100000, runningPendingAmount: 150000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-01-25T10:00:00.000Z',
   },
   {
     id: sid('invtx'), investmentId: investments[1].id, date: '2026-02-10', amount: 150000,
+    paymentMode: 'bank', bankId: banks[1].id,
     remarks: 'Final repayment — principal cleared',
     runningGivenAmount: 250000, runningPendingAmount: 0, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-02-10T14:15:00.000Z',
   },
-  // Investment 2 (Amit 1L) — overpay into profit (scenarios 1/3/4 style)
+  // Investment 2 (Amit 1L) — overpay into profit
   {
     id: sid('invtx'), investmentId: investments[2].id, date: '2025-12-10', amount: 40000,
+    paymentMode: 'cash', bankId: null,
     remarks: 'Partial repayment',
     runningGivenAmount: 40000, runningPendingAmount: 60000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2025-12-10T08:00:00.000Z',
   },
   {
     id: sid('invtx'), investmentId: investments[2].id, date: '2026-01-05', amount: 80000,
+    paymentMode: 'cash', bankId: null,
     remarks: 'Large payout — overflow becomes profit',
     runningGivenAmount: 100000, runningPendingAmount: 0, runningProfitAmount: 20000,
     createdBy: 'Admin', createdAt: '2026-01-05T16:00:00.000Z',
   },
   {
     id: sid('invtx'), investmentId: investments[2].id, date: '2026-01-28', amount: 15000,
+    paymentMode: 'cash', bankId: null,
     remarks: 'Profit distribution installment',
     runningGivenAmount: 100000, runningPendingAmount: 0, runningProfitAmount: 35000,
     createdBy: 'Admin', createdAt: '2026-01-28T12:00:00.000Z',
   },
-  // Investment 3 (Sneha 50k / invst_061) — two partial payments
+  // Investment 3 (Sneha 50k) — two partial payments
   {
     id: sid('invtx'), investmentId: investments[3].id, date: '2026-07-08', amount: 20000,
+    paymentMode: 'cash', bankId: null,
     remarks: 'First installment — cash',
     runningGivenAmount: 20000, runningPendingAmount: 30000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-07-08T10:00:00.000Z',
   },
   {
     id: sid('invtx'), investmentId: investments[3].id, date: '2026-07-12', amount: 15000,
+    paymentMode: 'bank', bankId: banks[0].id,
     remarks: 'Second installment — bank transfer',
     runningGivenAmount: 35000, runningPendingAmount: 15000, runningProfitAmount: 0,
     createdBy: 'Admin', createdAt: '2026-07-12T15:30:00.000Z',
+  },
+]
+
+const loans: Collections['loans'] = [
+  {
+    id: sid('loan'), loanType: 'taken', loanSource: 'bank', bankId: banks[0].id, partyId: null,
+    date: '2026-04-01', referenceNo: 'LN-001', title: 'CC limit draw — HDFC Aurangabad',
+    amount: 150000, description: 'Working capital CC draw', remarks: 'Annual CC facility',
+    paymentMode: 'bank', fundingBankId: banks[0].id,
+    linkedCashEntryId: null, linkedBankEntryId: 'bnk_loan_taken_hdfc',
+    status: 'active', ...base,
+  },
+  {
+    id: sid('loan'), loanType: 'taken', loanSource: 'party', bankId: null, partyId: vendors[0].id,
+    date: '2026-04-10', referenceNo: 'LN-002', title: 'Loan from Shivaji Constructions',
+    amount: 80000, description: 'Short-term party loan', remarks: '',
+    paymentMode: 'bank', fundingBankId: banks[1].id,
+    linkedCashEntryId: null, linkedBankEntryId: 'bnk_loan_taken_party',
+    status: 'active', ...base,
+  },
+  {
+    id: sid('loan'), loanType: 'given', loanSource: null, bankId: null, partyId: vendors[1].id,
+    date: '2026-05-05', referenceNo: 'LN-003', title: 'Advance to Bharat Electricals',
+    amount: 45000, description: 'Contractor advance', remarks: 'Recover from next bill',
+    paymentMode: 'bank', fundingBankId: banks[2].id,
+    linkedCashEntryId: null, linkedBankEntryId: 'bnk_loan_given',
+    status: 'active', ...base,
   },
 ]
 
@@ -301,6 +426,7 @@ export function seedDB(): Collections {
     investors,
     investments,
     investmentTransactions,
+    loans,
     users,
   }
 }

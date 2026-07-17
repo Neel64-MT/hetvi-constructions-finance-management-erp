@@ -80,20 +80,22 @@ export function Field({
 // ---- Radio group -----------------------------------------------------------
 
 export function RadioGroup<T extends string>({
-  value, onChange, options,
+  value, onChange, options, disabled,
 }: {
   value: T
   onChange: (v: T) => void
   options: { value: T; label: string; variant?: 'credit' | 'debit' }[]
+  disabled?: boolean
 }) {
   return (
-    <div className="radio-row">
+    <div className={`radio-row${disabled ? ' radio-row--disabled' : ''}`}>
       {options.map((o) => (
         <button
           type="button"
           key={o.value}
           className={`radio ${value === o.value ? 'active' : ''} ${o.variant ? `radio--${o.variant}` : ''}`}
-          onClick={() => onChange(o.value)}
+          onClick={() => { if (!disabled) onChange(o.value) }}
+          disabled={disabled}
         >
           {o.label}
         </button>

@@ -5,10 +5,10 @@ import {
   IndianRupee, Percent, Wallet, Clock, TrendingUp, PieChart,
   Phone, Mail, UserRound,
 } from 'lucide-react'
-import type { InvestmentTransaction } from '../../types'
+import type { InvestmentTransaction, SettlementMode } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
 import { useAuth } from '../../context/AuthContext'
-import { Field, Badge, EmptyState } from '../../components/ui'
+import { Field, Badge, EmptyState, RadioGroup } from '../../components/ui'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
@@ -30,6 +30,8 @@ import {
 interface PayForm {
   date: string
   amount: number
+  paymentMode: SettlementMode
+  bankId: string | null
   remarks: string
 }
 
@@ -37,17 +39,27 @@ interface HeaderForm {
   investorId: string | null
   investmentAmount: number
   tentativeDealPercent: number
+  fundingMode: SettlementMode
+  bankId: string | null
   notes: string
   date: string
 }
 
-const emptyPay = (): PayForm => ({ date: todayISO(), amount: 0, remarks: '' })
+const emptyPay = (): PayForm => ({
+  date: todayISO(),
+  amount: 0,
+  paymentMode: 'cash',
+  bankId: null,
+  remarks: '',
+})
 
-const PAY_EDIT_KEYS = ['date', 'amount', 'remarks']
+const PAY_EDIT_KEYS = ['date', 'amount', 'paymentMode', 'bankId', 'remarks']
 const HEADER_EDIT_KEYS = [
   'investorId',
   'investmentAmount',
   'tentativeDealPercent',
+  'fundingMode',
+  'bankId',
   'notes',
   'date',
 ]
@@ -60,6 +72,7 @@ function statusLabel(s: string): string {
 export default function InvestmentDetail() {
   const { id } = useParams<{ id: string }>()
   const investments = useCollection('investments')
+  const banks = useCollection('banks')
   const transactions = useCollection('investmentTransactions')
   const lookups = useLookups()
   const navigate = useNavigate()
@@ -68,6 +81,7 @@ export default function InvestmentDetail() {
 
   const investment = investments.find((i) => i.id === id)
   const investorMap = useMemo(() => nameMap(lookups.investors), [lookups.investors])
+  const bankMap = useMemo(() => nameMap(banks), [banks])
   const investor = lookups.investors.find((i) => i.id === investment?.investorId)
 
   const [payOpen, setPayOpen] = useState(false)
@@ -126,6 +140,8 @@ export default function InvestmentDetail() {
     const initial = {
       ...emptyPay(),
       amount: investment.pendingAmount > 0 ? investment.pendingAmount : 0,
+      paymentMode: investment.fundingMode ?? 'cash',
+      bankId: investment.fundingMode === 'bank' ? (investment.bankId ?? null) : null,
     }
     setEditingPay(null)
     setPayForm(initial)
@@ -138,6 +154,8 @@ export default function InvestmentDetail() {
     const initial: PayForm = {
       date: t.date,
       amount: t.amount,
+      paymentMode: t.paymentMode ?? 'cash',
+      bankId: t.bankId ?? null,
       remarks: t.remarks ?? '',
     }
     setEditingPay(t)
@@ -163,10 +181,16 @@ export default function InvestmentDetail() {
       setPayError('Date is required')
       return
     }
+    if (payForm.paymentMode === 'bank' && !payForm.bankId) {
+      setPayError('Select a bank for bank payment')
+      return
+    }
 
     const input: PaymentInput = {
       date: payForm.date,
       amount: payForm.amount,
+      paymentMode: payForm.paymentMode,
+      bankId: payForm.paymentMode === 'bank' ? payForm.bankId : null,
       remarks: payForm.remarks,
       createdBy: user?.name,
     }
@@ -188,6 +212,8 @@ export default function InvestmentDetail() {
       investorId: investment.investorId,
       investmentAmount: investment.investmentAmount,
       tentativeDealPercent: investment.tentativeDealPercent,
+      fundingMode: investment.fundingMode ?? 'cash',
+      bankId: investment.bankId ?? null,
       notes: investment.notes ?? '',
       date: investment.date,
     }
@@ -207,6 +233,7 @@ export default function InvestmentDetail() {
       e.investmentAmount = 'Amount must be > 0'
     }
     if (editForm.tentativeDealPercent < 0) e.tentativeDealPercent = 'Cannot be negative'
+    if (editForm.fundingMode === 'bank' && !editForm.bankId) e.bankId = 'Required'
     setEditErrors(e)
     if (Object.keys(e).length) return
 
@@ -214,6 +241,8 @@ export default function InvestmentDetail() {
       investorId: editForm.investorId!,
       investmentAmount: Number(editForm.investmentAmount),
       tentativeDealPercent: Number(editForm.tentativeDealPercent) || 0,
+      fundingMode: editForm.fundingMode,
+      bankId: editForm.fundingMode === 'bank' ? editForm.bankId : null,
       notes: editForm.notes,
       date: editForm.date,
     }
@@ -281,6 +310,17 @@ export default function InvestmentDetail() {
                 <div>
                   <div className="investor-hero__contact-label">Email</div>
                   <div className="investor-hero__contact-value">{investor?.email || '—'}</div>
+                </div>
+              </div>
+              <div className="investor-hero__contact">
+                <span className="investor-hero__contact-icon"><Wallet size={15} /></span>
+                <div>
+                  <div className="investor-hero__contact-label">Funding Source</div>
+                  <div className="investor-hero__contact-value">
+                    {investment.fundingMode === 'bank'
+                      ? `Bank — ${nameFrom(bankMap, investment.bankId)}`
+                      : 'Cash'}
+                  </div>
                 </div>
               </div>
               <div className="investor-hero__contact">
@@ -465,6 +505,7 @@ export default function InvestmentDetail() {
                 <thead>
                   <tr>
                     <th>Date</th>
+                    <th>Mode</th>
                     <th className="num">Amount Entered</th>
                     <th className="num">Running Given</th>
                     <th className="num">Running Pending</th>
@@ -477,6 +518,11 @@ export default function InvestmentDetail() {
                   {invTxs.map((t) => (
                     <tr key={t.id}>
                       <td className="nowrap cell-muted">{formatDate(t.date)}</td>
+                      <td className="cell-muted">
+                        {t.paymentMode === 'bank'
+                          ? `Bank — ${nameFrom(bankMap, t.bankId)}`
+                          : 'Cash'}
+                      </td>
                       <td className="num amount-pos">{formatCurrency(t.amount)}</td>
                       <td className="num">{formatCurrency(t.runningGivenAmount)}</td>
                       <td className="num">{formatCurrency(t.runningPendingAmount)}</td>
@@ -556,6 +602,22 @@ export default function InvestmentDetail() {
               }}
             />
           </Field>
+          <Field label="Payment Mode" required hint="Cash or bank account used for this payout">
+            <RadioGroup<SettlementMode>
+              value={payForm.paymentMode}
+              onChange={(v) => setPayForm({ ...payForm, paymentMode: v, bankId: v === 'cash' ? null : payForm.bankId })}
+              options={[{ value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]}
+            />
+          </Field>
+          <Field label="Bank" required={payForm.paymentMode === 'bank'} full>
+            <SearchSelect
+              options={toOptions(banks.filter((b) => b.status === 'active'), { selectedId: payForm.bankId })}
+              value={payForm.bankId}
+              onChange={(v) => setPayForm({ ...payForm, bankId: v })}
+              disabled={payForm.paymentMode === 'cash'}
+              placeholder={payForm.paymentMode === 'cash' ? 'Not applicable' : 'Select bank…'}
+            />
+          </Field>
           <Field label="Remarks" full>
             <textarea
               className="textarea"
@@ -567,6 +629,7 @@ export default function InvestmentDetail() {
         </div>
         <div className="faint" style={{ fontSize: 12, marginTop: 10 }}>
           If payment exceeds pending, the overflow is automatically recorded as profit.
+          A linked debit entry will be posted to the {payForm.paymentMode === 'cash' ? 'Cash' : 'Bank'} register.
         </div>
       </Modal>
 
@@ -644,6 +707,22 @@ export default function InvestmentDetail() {
                     }),
                   )
                 }
+              />
+            </Field>
+            <Field label="Funding Source" required hint="Cash or bank account for this investment">
+              <RadioGroup<SettlementMode>
+                value={editForm.fundingMode}
+                onChange={(v) => setEditForm({ ...editForm, fundingMode: v, bankId: v === 'cash' ? null : editForm.bankId })}
+                options={[{ value: 'cash', label: 'Cash' }, { value: 'bank', label: 'Bank' }]}
+              />
+            </Field>
+            <Field label="Bank" required={editForm.fundingMode === 'bank'} error={editErrors.bankId} full>
+              <SearchSelect
+                options={toOptions(banks.filter((b) => b.status === 'active'), { selectedId: editForm.bankId })}
+                value={editForm.bankId}
+                onChange={(v) => setEditForm({ ...editForm, bankId: v })}
+                disabled={editForm.fundingMode === 'cash'}
+                placeholder={editForm.fundingMode === 'cash' ? 'Not applicable' : 'Select bank…'}
               />
             </Field>
             <Field label="Notes" full>
