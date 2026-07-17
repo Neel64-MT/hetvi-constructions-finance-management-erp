@@ -565,6 +565,14 @@ textarea {
   cursor: not-allowed;
 }
 
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spin 0.7s linear infinite;
+}
+
 .btn--primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -1073,6 +1081,20 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .radio:hover {
+  border-color: var(--accent);
+}
+
+.radio:disabled,
+.radio-row--disabled .radio {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.radio-row--disabled .radio:hover {
+  border-color: var(--border-strong);
+}
+
+.radio-row--disabled .radio.active:hover {
   border-color: var(--accent);
 }
 
@@ -1835,6 +1857,273 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 14px;
 }
 
+/* Profit & Loss spreadsheet layout */
+.pnl-sheet {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.pnl-sheet__range {
+  text-align: center;
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.pnl-sheet__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.pnl-sheet__panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+}
+
+.pnl-sheet__panel + .pnl-sheet__panel {
+  border-left: 1px solid var(--border);
+}
+
+.pnl-sheet__panel-head,
+.pnl-sheet__panel-foot,
+.pnl-sheet__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 8px 14px;
+  font-size: 13px;
+  align-items: center;
+}
+
+.pnl-sheet__panel-head {
+  font-weight: 700;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.pnl-sheet__panel-body {
+  flex: 1;
+}
+
+.pnl-sheet__row {
+  border-bottom: 1px solid var(--border);
+}
+
+.pnl-sheet__row--clickable {
+  cursor: pointer;
+}
+
+.pnl-sheet__row--clickable:hover {
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.pnl-sheet__link {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.pnl-sheet__row--clickable:hover .pnl-sheet__link {
+  color: #2563eb;
+}
+
+.pnl-back-wrap {
+  padding: 14px 20px 0;
+}
+
+.pnl-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pnl-back-link:hover {
+  color: #2563eb;
+}
+
+.pnl-sheet__row:last-child {
+  border-bottom: none;
+}
+
+.pnl-sheet__panel-foot {
+  font-weight: 700;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.pnl-sheet__profit {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  border-top: 2px solid var(--border);
+  background: var(--surface-2);
+}
+
+.pnl-sheet__empty {
+  padding: 16px 14px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+/* Dashboard report tabs */
+.report-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-3);
+  border-radius: 10px;
+}
+
+.report-tab {
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.report-tab--active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(24, 30, 55, 0.08);
+}
+
+/* Balance Sheet spreadsheet layout */
+.bs-sheet {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.bs-sheet__warn {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b45309;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+}
+
+.bs-sheet__header {
+  text-align: center;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.bs-sheet__company {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.bs-sheet__title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.bs-sheet__range {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+  color: var(--text-muted);
+}
+
+.bs-sheet__columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.bs-sheet__col + .bs-sheet__col {
+  border-left: 1px solid var(--border);
+}
+
+.bs-sheet__col-head {
+  padding: 10px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.bs-section {
+  border-bottom: 1px solid var(--border);
+}
+
+.bs-section--single {
+  padding: 0;
+}
+
+.bs-section__head,
+.bs-section__row,
+.bs-section__foot,
+.bs-sheet__grand {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  font-size: 13px;
+  align-items: center;
+}
+
+.bs-section__head {
+  font-weight: 700;
+  background: var(--surface-2);
+}
+
+.bs-section__row {
+  border-bottom: 1px solid var(--border);
+}
+
+.bs-section__row:last-child {
+  border-bottom: none;
+}
+
+.bs-section__indent {
+  padding-left: 16px;
+}
+
+.bs-section__row--profit {
+  font-weight: 700;
+}
+
+.bs-section__foot,
+.bs-sheet__grand {
+  font-weight: 700;
+  background: var(--surface-2);
+}
+
+.bs-sheet__grand {
+  border-top: 2px solid var(--border);
+}
+
+.bs-section__empty {
+  padding: 10px 14px 10px 30px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -2063,6 +2352,24 @@ input[type='number']::-webkit-inner-spin-button {
 @media (max-width: 1080px) {
   .dash-grid {
     grid-template-columns: 1fr;
+  }
+
+  .pnl-sheet__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pnl-sheet__panel + .pnl-sheet__panel {
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .bs-sheet__columns {
+    grid-template-columns: 1fr;
+  }
+
+  .bs-sheet__col + .bs-sheet__col {
+    border-left: none;
+    border-top: 1px solid var(--border);
   }
 
   .grid-2,

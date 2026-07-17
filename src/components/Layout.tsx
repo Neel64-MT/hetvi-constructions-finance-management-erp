@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, PanelsTopLeft,
-  Building2, ArrowDownLeft, ArrowUpRight, Handshake,
+  Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from './ConfirmDialog'
@@ -56,6 +56,7 @@ const NAV: NavNode[] = [
       { type: 'leaf', to: '/investors/investments', label: 'Investment' },
     ],
   },
+  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={18} /> },
 ]
 
 function collectPaths(node: NavNode): string[] {
@@ -208,6 +209,7 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/loans'), title: 'Loan', subtitle: 'Loans taken and given', icon: <HandCoins size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]
 

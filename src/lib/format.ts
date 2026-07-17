@@ -38,6 +38,26 @@ export function monthStartISO(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
 }
 
+/** Indian FY start (1 Apr). Month ≥ April → this year; else previous year. */
+export function financialYearStartISO(ref: Date = new Date()): string {
+  const y = ref.getMonth() >= 3 ? ref.getFullYear() : ref.getFullYear() - 1
+  return `${y}-04-01`
+}
+
+/** Indian FY end (31 Mar of the year after FY start). */
+export function financialYearEndISO(ref: Date = new Date()): string {
+  const y = ref.getMonth() >= 3 ? ref.getFullYear() + 1 : ref.getFullYear()
+  return `${y}-03-31`
+}
+
+/** P&L sheet date label, e.g. 2026-04-01 → 1.4.26 */
+export function formatPnlDateShort(iso?: string): string {
+  if (!iso) return '—'
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.slice(0, 10))
+  if (!m) return iso
+  return `${Number(m[3])}.${Number(m[2])}.${m[1].slice(2)}`
+}
+
 export function titleCase(s: string): string {
   return s.replace(/\b\w/g, (c) => c.toUpperCase())
 }

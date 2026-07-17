@@ -56,6 +56,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
       { name: 'ifsc', label: 'IFSC Code', type: 'text', required: true },
       { name: 'branchAddress', label: 'Branch Address', type: 'text', full: true },
       { name: 'openingBalance', label: 'Opening Balance', type: 'number', required: true, default: 0 },
+      { name: 'ccLimit', label: 'CC Limit', type: 'number', default: 0 },
     ],
     referencedBy: [
       { collection: 'bankEntries', fields: ['bankId'], label: 'bank entries' },

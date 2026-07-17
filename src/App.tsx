@@ -10,6 +10,7 @@ import BillDetail from './pages/bills/BillDetail'
 import InvestorList from './pages/investors/InvestorList'
 import InvestmentList from './pages/investors/InvestmentList'
 import InvestmentDetail from './pages/investors/InvestmentDetail'
+import LoanList from './pages/loans/LoanList'
 import Settings from './pages/Settings'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
@@ -49,6 +50,8 @@ export default function App() {
       <Route path="/investors/profiles" element={<Protected><InvestorList /></Protected>} />
       <Route path="/investors/investments" element={<Protected><InvestmentList /></Protected>} />
       <Route path="/investors/investments/:id" element={<Protected><InvestmentDetail /></Protected>} />
+
+      <Route path="/loans" element={<Protected><LoanList /></Protected>} />
 
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
 
