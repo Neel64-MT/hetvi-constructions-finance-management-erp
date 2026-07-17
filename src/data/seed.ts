@@ -92,42 +92,77 @@ const users = [
 
 const bankEntries = [
   {
-    id: sid('bnk'), date: '2026-01-05', title: 'Owner capital deposit', entryType: 'credit' as const,
+    id: sid('bnk'), date: '2026-04-05', title: 'Owner capital deposit', entryType: 'credit' as const,
     amount: 500000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: incomeCategories[4].id, subCategoryId: incomeSubCategories[4].id,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
-    id: sid('bnk'), date: '2026-01-08', title: 'Payment for laying work', entryType: 'debit' as const,
+    id: 'bnk_abd_work_income', date: '2026-05-12', title: 'Aurangabad Zone 1 work income', entryType: 'credit' as const,
+    amount: 10000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, createdAt: '2026-05-12T00:00:00.000Z',
+  },
+  {
+    id: 'bnk_abd_deposit', date: '2026-06-08', title: 'Aurangabad Zone 1 bank deposit', entryType: 'credit' as const,
+    amount: 5000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, createdAt: '2026-06-08T00:00:00.000Z',
+  },
+  {
+    id: 'bnk_abd_commission', date: '2026-07-02', title: 'Aurangabad Zone 1 commission', entryType: 'credit' as const,
+    amount: 3000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
+    flowType: 'income' as const, categoryId: incomeCategories[2].id, subCategoryId: incomeSubCategories[3].id,
+    vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
+    source: 'manual' as const, createdAt: '2026-07-02T00:00:00.000Z',
+  },
+  {
+    id: sid('bnk'), date: '2026-04-18', title: 'Payment for laying work', entryType: 'debit' as const,
     amount: 180000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'capex' as const,
     flowType: 'expense' as const, categoryId: expenseCategories[0].id, subCategoryId: expenseSubCategories[0].id,
     vendorId: vendors[0].id, siteId: sites[0].id, paymentByEmployeeId: null, paidByEmployeeId: employees[2].id,
     source: 'manual' as const, ...base,
   },
   {
-    id: sid('bnk'), date: '2026-01-12', title: 'Light bill payment', entryType: 'debit' as const,
+    id: 'bnk_abd_light_bill', date: '2026-05-20', title: 'Aurangabad Zone 1 light bill', entryType: 'debit' as const,
+    amount: 200, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'opex' as const,
+    flowType: 'expense' as const, categoryId: expenseCategories[2].id, subCategoryId: null,
+    vendorId: null, siteId: sites[0].id, paymentByEmployeeId: null, paidByEmployeeId: employees[1].id,
+    source: 'manual' as const, createdAt: '2026-05-20T00:00:00.000Z',
+  },
+  {
+    id: 'bnk_abd_house_rent', date: '2026-06-01', title: 'Aurangabad Zone 1 house rent', entryType: 'debit' as const,
+    amount: 180, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'opex' as const,
+    flowType: 'expense' as const, categoryId: expenseCategories[3].id, subCategoryId: expenseSubCategories[3].id,
+    vendorId: null, siteId: sites[0].id, paymentByEmployeeId: null, paidByEmployeeId: employees[1].id,
+    source: 'manual' as const, createdAt: '2026-06-01T00:00:00.000Z',
+  },
+  {
+    id: sid('bnk'), date: '2026-05-12', title: 'Light bill payment', entryType: 'debit' as const,
     amount: 24000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'opex' as const,
     flowType: 'expense' as const, categoryId: expenseCategories[2].id, subCategoryId: null,
     vendorId: null, siteId: sites[1].id, paymentByEmployeeId: null, paidByEmployeeId: employees[1].id,
     source: 'manual' as const, ...base,
   },
   {
-    id: sid('bnk'), date: '2026-02-03', title: 'Beed site work income', entryType: 'credit' as const,
+    id: sid('bnk'), date: '2026-05-03', title: 'Beed site work income', entryType: 'credit' as const,
     amount: 200000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
     vendorId: null, siteId: sites[1].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
-    id: sid('bnk'), date: '2026-02-18', title: 'Jalna pipeline receipt', entryType: 'credit' as const,
+    id: sid('bnk'), date: '2026-06-18', title: 'Jalna pipeline receipt', entryType: 'credit' as const,
     amount: 150000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
     vendorId: null, siteId: sites[2].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
-    id: sid('bnk'), date: '2026-03-05', title: 'Latur camp deposit', entryType: 'credit' as const,
+    id: sid('bnk'), date: '2026-07-05', title: 'Latur camp deposit', entryType: 'credit' as const,
     amount: 80000, paymentMode: 'bank' as const, bankId: banks[3].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
     vendorId: null, siteId: sites[3].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
@@ -158,16 +193,34 @@ const bankEntries = [
 
 const cashEntries = [
   {
-    id: sid('csh'), date: '2026-01-06', title: 'Cash received from site owner', entryType: 'credit' as const,
+    id: sid('csh'), date: '2026-04-06', title: 'Cash received from site owner', entryType: 'credit' as const,
     amount: 50000, flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
     capexOpex: 'other' as const, source: 'manual' as const, ...base,
   },
   {
-    id: sid('csh'), date: '2026-01-10', title: 'Staff salary paid in cash', entryType: 'debit' as const,
+    id: 'csh_abd_consultancy', date: '2026-07-10', title: 'Aurangabad Zone 1 consultancy', entryType: 'credit' as const,
+    amount: 2000, flowType: 'income' as const, categoryId: incomeCategories[3].id, subCategoryId: null,
+    vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
+    capexOpex: 'other' as const, source: 'manual' as const, createdAt: '2026-07-10T00:00:00.000Z',
+  },
+  {
+    id: sid('csh'), date: '2026-04-10', title: 'Staff salary paid in cash', entryType: 'debit' as const,
     amount: 32000, flowType: 'expense' as const, categoryId: expenseCategories[1].id, subCategoryId: expenseSubCategories[2].id,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[2].id, paymentByEmployeeId: employees[1].id,
     capexOpex: 'opex' as const, source: 'manual' as const, ...base,
+  },
+  {
+    id: 'csh_abd_work_expense', date: '2026-05-15', title: 'Aurangabad Zone 1 site work expense', entryType: 'debit' as const,
+    amount: 800, flowType: 'expense' as const, categoryId: expenseCategories[0].id, subCategoryId: expenseSubCategories[0].id,
+    vendorId: vendors[0].id, siteId: sites[0].id, receiverEmployeeId: employees[2].id, paymentByEmployeeId: employees[1].id,
+    capexOpex: 'opex' as const, source: 'manual' as const, createdAt: '2026-05-15T00:00:00.000Z',
+  },
+  {
+    id: 'csh_abd_salary', date: '2026-06-05', title: 'Aurangabad Zone 1 staff salary', entryType: 'debit' as const,
+    amount: 500, flowType: 'expense' as const, categoryId: expenseCategories[1].id, subCategoryId: expenseSubCategories[2].id,
+    vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[2].id, paymentByEmployeeId: employees[1].id,
+    capexOpex: 'opex' as const, source: 'manual' as const, createdAt: '2026-06-05T00:00:00.000Z',
   },
 ]
 

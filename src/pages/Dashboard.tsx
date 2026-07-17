@@ -42,6 +42,7 @@ export default function Dashboard() {
   const [pnlTo, setPnlTo] = useState(financialYearEndISO)
   const [pnlSiteId, setPnlSiteId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
 
   const refreshDashboard = () => {
     if (refreshing) return
@@ -50,6 +51,8 @@ export default function Dashboard() {
     setPnlFrom(financialYearStartISO())
     setPnlTo(financialYearEndISO())
     setPnlSiteId(null)
+    // Remount KPI counters so unchanged values animate again after refresh.
+    setRefreshAnimationKey((key) => key + 1)
     toast('Dashboard data refreshed')
     window.setTimeout(() => setRefreshing(false), 400)
   }
@@ -212,7 +215,16 @@ export default function Dashboard() {
         {kpis.map((k) => (
           <Link to={k.to} className="kpi" key={k.label} style={{ textDecoration: 'none', cursor: 'pointer' }}>
             <div className="kpi__top">
-              <div><div className="kpi__label">{k.label}</div><div className="kpi__value"><CountUp value={k.num} format={formatCurrency} /></div></div>
+              <div>
+                <div className="kpi__label">{k.label}</div>
+                <div className="kpi__value">
+                  <CountUp
+                    value={k.num}
+                    format={formatCurrency}
+                    replayKey={refreshAnimationKey}
+                  />
+                </div>
+              </div>
               <div className="kpi__icon" style={{ background: k.color }}>{k.icon}</div>
             </div>
             <div className="kpi__foot row row--between"><span>{k.foot}</span><ChevronRight size={14} /></div>
@@ -407,7 +419,7 @@ export default function Dashboard() {
   )
 }
 
-type PnlIncomeRow = { name: string; value: number; siteId?: string }
+type PnlIncomeRow = { name: string; value: number; siteId?: string; categoryId?: string }
 
 function PnlSheet({
   from,
@@ -421,7 +433,7 @@ function PnlSheet({
 }: {
   from: string
   to: string
-  expenseRows: Array<{ name: string; value: number }>
+  expenseRows: PnlIncomeRow[]
   incomeRows: PnlIncomeRow[]
   totalExpense: number
   totalIncome: number
@@ -483,7 +495,7 @@ function PnlPanel({
         ) : (
           rows.map((row) => (
             <div
-              key={row.siteId ?? row.name}
+              key={row.siteId ?? row.categoryId ?? row.name}
               className={`pnl-sheet__row${onRowClick && row.siteId ? ' pnl-sheet__row--clickable' : ''}`}
               role={onRowClick && row.siteId ? 'button' : undefined}
               tabIndex={onRowClick && row.siteId ? 0 : undefined}
