@@ -1,18 +1,10 @@
 import type { BalanceSheetData, BalanceSheetSection } from '../lib/calc'
-import { formatNumber } from '../lib/format'
+import { formatNumber, formatPnlDateShort } from '../lib/format'
 
 interface BalanceSheetProps {
   from: string
   to: string
   data: BalanceSheetData
-}
-
-/** YYYY-MM-DD → DD/MM/YYYY */
-function formatDateSlash(iso?: string): string {
-  if (!iso) return '—'
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.slice(0, 10))
-  if (m) return `${m[3]}/${m[2]}/${m[1]}`
-  return iso
 }
 
 function SectionBlock({
@@ -72,9 +64,8 @@ export default function BalanceSheet({ from, to, data }: BalanceSheetProps) {
       ) : null}
 
       <div className="bs-sheet__header">
-        <div className="bs-sheet__title">Balance Sheet</div>
         <div className="bs-sheet__range">
-          {formatDateSlash(from)} to {formatDateSlash(to)}
+          {formatPnlDateShort(from)} to {formatPnlDateShort(to)}
         </div>
       </div>
 

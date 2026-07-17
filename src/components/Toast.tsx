@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, X, Info } from 'lucide-react'
 
 type ToastKind = 'success' | 'error' | 'info'
@@ -13,11 +13,21 @@ const Ctx = createContext<ToastCtx | null>(null)
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([])
   const counter = useRef(0)
+  const dismissTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const toast = useCallback((msg: string, kind: ToastKind = 'success') => {
     const id = ++counter.current
-    setItems((prev) => [...prev, { id, kind, msg }])
-    setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 3200)
+    if (dismissTimer.current) clearTimeout(dismissTimer.current)
+    // Only one toast is visible. A newer message immediately replaces the old one.
+    setItems([{ id, kind, msg }])
+    dismissTimer.current = setTimeout(() => {
+      setItems([])
+      dismissTimer.current = null
+    }, 3200)
+  }, [])
+
+  useEffect(() => () => {
+    if (dismissTimer.current) clearTimeout(dismissTimer.current)
   }, [])
 
   return (

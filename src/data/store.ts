@@ -370,85 +370,442 @@ function ensureInvestmentTxsHavePaymentMode(db: Collections): boolean {
   return changed
 }
 
-/** Insert sample multi-site income entries if missing (for existing local DBs). */
+/** Insert sample multi-site income/expense entries for FY 2026-27 (existing local DBs). */
 function ensureSampleSiteIncomeEntries(db: Collections): boolean {
-  const entries = db.bankEntries ?? []
   const sites = db.sites ?? []
   const banks = db.banks ?? []
   const incomeCats = db.incomeCategories ?? []
   const incomeSubs = db.incomeSubCategories ?? []
+  const expenseCats = db.expenseCategories ?? []
+  const expenseSubs = db.expenseSubCategories ?? []
   const employees = db.employees ?? []
+  const vendors = db.vendors ?? []
 
+  const aurangabad = sites.find((s) => /aurangabad/i.test(s.name) || s.district === 'Aurangabad')
   const beed = sites.find((s) => /beed/i.test(s.name) || s.district === 'Beed')
   const jalna = sites.find((s) => /jalna/i.test(s.name) || s.district === 'Jalna')
   const latur = sites.find((s) => /latur/i.test(s.name) || s.district === 'Latur')
 
   const incomeCat = incomeCats.find((c) => c.name === 'Income') ?? incomeCats[1]
   const depositCat = incomeCats.find((c) => c.name === 'Deposit') ?? incomeCats[0]
+  const commissionCat = incomeCats.find((c) => c.name === 'Commission') ?? incomeCats[2]
+  const consultancyCat = incomeCats.find((c) => c.name === 'Consultancy') ?? incomeCats[3]
+  const capitalCat = incomeCats.find((c) => c.name === 'Capital') ?? incomeCats[4]
+  const workExp = expenseCats.find((c) => c.name === 'Work') ?? expenseCats[0]
+  const salaryExp = expenseCats.find((c) => c.name === 'Salary') ?? expenseCats[1]
+  const lightExp = expenseCats.find((c) => c.name === 'Light Bill') ?? expenseCats[2]
+  const rentExp = expenseCats.find((c) => c.name === 'House Rent') ?? expenseCats[3]
+
   const workSub = incomeSubs.find((s) => s.name === 'Work Income') ?? incomeSubs.find((s) => s.categoryId === incomeCat?.id)
   const bankDepositSub = incomeSubs.find((s) => s.name === 'Bank Deposit') ?? incomeSubs.find((s) => s.categoryId === depositCat?.id)
+  const commissionSub = incomeSubs.find((s) => s.name === 'Bill Commission') ?? incomeSubs.find((s) => s.categoryId === commissionCat?.id)
+  const capitalSub = incomeSubs.find((s) => s.name === 'Owner Capital') ?? incomeSubs.find((s) => s.categoryId === capitalCat?.id)
+  const layingSub = expenseSubs.find((s) => /laying/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === workExp?.id)
+  const salarySub = expenseSubs.find((s) => /salary/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === salaryExp?.id)
+  const rentSub = expenseSubs.find((s) => /camp house/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === rentExp?.id)
   const empId = employees[0]?.id ?? null
+  const paidById = employees[2]?.id ?? employees[1]?.id ?? null
+  const cashHandlerId = employees[1]?.id ?? null
 
-  const samples = [
+  let changed = false
+  const bankNext = [...(db.bankEntries ?? [])]
+  const cashNext = [...(db.cashEntries ?? [])]
+
+  // Move legacy sample rows into the current FY so P&L filters include them.
+  const dateFixes: Array<{ title: string; date: string }> = [
+    { title: 'Owner capital deposit', date: '2026-04-05' },
+    { title: 'Payment for laying work', date: '2026-04-18' },
+    { title: 'Light bill payment', date: '2026-05-12' },
+    { title: 'Beed site work income', date: '2026-05-03' },
+    { title: 'Jalna pipeline receipt', date: '2026-06-18' },
+    { title: 'Latur camp deposit', date: '2026-07-05' },
+    { title: 'Cash received from site owner', date: '2026-04-06' },
+    { title: 'Staff salary paid in cash', date: '2026-04-10' },
+  ]
+  for (const fix of dateFixes) {
+    for (const list of [bankNext, cashNext]) {
+      const idx = list.findIndex((e) => e.title === fix.title && e.date < '2026-04-01')
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], date: fix.date }
+        changed = true
+      }
+    }
+  }
+
+  // Convert uncategorized Aurangabad FY income into categorized demo rows.
+  if (aurangabad && incomeCat) {
+    const isAbdFyUncategorizedIncome = (e: {
+      id?: string
+      siteId?: string | null
+      flowType?: string
+      entryType?: string
+      categoryId?: string | null
+      date?: string
+      title?: string
+    }) => (
+      e.siteId === aurangabad.id
+      && e.flowType === 'income'
+      && e.entryType === 'credit'
+      && !e.categoryId
+      && (e.date ?? '') >= '2026-04-01'
+      && (e.date ?? '') <= '2027-03-31'
+      && !String(e.id ?? '').startsWith('bnk_abd_')
+      && !String(e.id ?? '').startsWith('csh_abd_')
+    )
+
+    const hasAbdDemoIncome = bankNext.some((e) => e.id === 'bnk_abd_work_income')
+      || cashNext.some((e) => e.id === 'csh_abd_consultancy')
+
+    if (!hasAbdDemoIncome) {
+      let converted = false
+      for (const list of [bankNext, cashNext]) {
+        for (let i = 0; i < list.length; i++) {
+          if (!isAbdFyUncategorizedIncome(list[i])) continue
+          if (!converted) {
+            // Keep the first uncategorized row as Work Income (part of the 20k demo split).
+            list[i] = {
+              ...list[i],
+              id: list === bankNext ? 'bnk_abd_work_income' : list[i].id,
+              title: 'Aurangabad Zone 1 work income',
+              date: '2026-05-12',
+              amount: 10000,
+              categoryId: incomeCat.id,
+              subCategoryId: workSub?.id ?? null,
+            }
+            converted = true
+            changed = true
+          } else {
+            // Drop extra uncategorized FY income so demo totals stay clean.
+            list.splice(i, 1)
+            i--
+            changed = true
+          }
+        }
+      }
+    } else {
+      // Demo rows already exist — just categorize leftover uncategorized site income.
+      for (const list of [bankNext, cashNext]) {
+        for (let i = 0; i < list.length; i++) {
+          if (!isAbdFyUncategorizedIncome(list[i])) continue
+          list[i] = {
+            ...list[i],
+            categoryId: incomeCat.id,
+            subCategoryId: workSub?.id ?? null,
+          }
+          changed = true
+        }
+      }
+    }
+  }
+
+  const bankSamples = [
+    {
+      id: 'bnk_abd_work_income',
+      title: 'Aurangabad Zone 1 work income',
+      date: '2026-05-12',
+      amount: 10000,
+      site: aurangabad,
+      bank: banks[0],
+      categoryId: incomeCat?.id ?? null,
+      subCategoryId: workSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
+    },
+    {
+      id: 'bnk_abd_deposit',
+      title: 'Aurangabad Zone 1 bank deposit',
+      date: '2026-06-08',
+      amount: 5000,
+      site: aurangabad,
+      bank: banks[0],
+      categoryId: depositCat?.id ?? null,
+      subCategoryId: bankDepositSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
+    },
+    {
+      id: 'bnk_abd_commission',
+      title: 'Aurangabad Zone 1 commission',
+      date: '2026-07-02',
+      amount: 3000,
+      site: aurangabad,
+      bank: banks[0],
+      categoryId: commissionCat?.id ?? null,
+      subCategoryId: commissionSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
+    },
+    {
+      id: 'bnk_abd_light_bill',
+      title: 'Aurangabad Zone 1 light bill',
+      date: '2026-05-20',
+      amount: 200,
+      site: aurangabad,
+      bank: banks[0],
+      categoryId: lightExp?.id ?? null,
+      subCategoryId: null,
+      entryType: 'debit' as const,
+      flowType: 'expense' as const,
+      capexOpex: 'opex' as const,
+    },
+    {
+      id: 'bnk_abd_house_rent',
+      title: 'Aurangabad Zone 1 house rent',
+      date: '2026-06-01',
+      amount: 180,
+      site: aurangabad,
+      bank: banks[0],
+      categoryId: rentExp?.id ?? null,
+      subCategoryId: rentSub?.id ?? null,
+      entryType: 'debit' as const,
+      flowType: 'expense' as const,
+      capexOpex: 'opex' as const,
+    },
     {
       id: 'bnk_site_income_beed',
       title: 'Beed site work income',
-      date: '2026-02-03',
+      date: '2026-05-03',
       amount: 200000,
       site: beed,
       bank: banks[1] ?? banks[0],
       categoryId: incomeCat?.id ?? null,
       subCategoryId: workSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
     },
     {
       id: 'bnk_site_income_jalna',
       title: 'Jalna pipeline receipt',
-      date: '2026-02-18',
+      date: '2026-06-18',
       amount: 150000,
       site: jalna,
       bank: banks[2] ?? banks[0],
       categoryId: incomeCat?.id ?? null,
       subCategoryId: workSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
     },
     {
       id: 'bnk_site_income_latur',
       title: 'Latur camp deposit',
-      date: '2026-03-05',
+      date: '2026-07-05',
       amount: 80000,
       site: latur,
       bank: banks[3] ?? banks[0],
       categoryId: depositCat?.id ?? null,
       subCategoryId: bankDepositSub?.id ?? null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
     },
   ]
 
-  let changed = false
-  const next = [...entries]
-  for (const s of samples) {
-    if (!s.site || !s.bank) continue
-    if (next.some((e) => e.id === s.id || e.title === s.title)) continue
-    next.push({
+  for (const s of bankSamples) {
+    if (!s.site || !s.bank || !s.categoryId) continue
+    const existsInBank = bankNext.some((e) => e.id === s.id || e.title === s.title)
+    const existsInCash = s.flowType === 'income'
+      && cashNext.some((e) => e.title === s.title)
+    if (existsInBank || existsInCash) {
+      // Ensure existing sample rows keep FY dates + categories.
+      const idx = bankNext.findIndex((e) => e.id === s.id || e.title === s.title)
+      if (idx >= 0) {
+        const cur = bankNext[idx]
+        if (cur.date !== s.date || cur.categoryId !== s.categoryId || cur.siteId !== s.site.id) {
+          bankNext[idx] = {
+            ...cur,
+            date: s.date,
+            categoryId: s.categoryId,
+            subCategoryId: s.subCategoryId,
+            siteId: s.site.id,
+            amount: s.amount,
+            entryType: s.entryType,
+            flowType: s.flowType,
+          }
+          changed = true
+        }
+      } else if (existsInCash) {
+        const cidx = cashNext.findIndex((e) => e.title === s.title)
+        if (cidx >= 0) {
+          const cur = cashNext[cidx]
+          if (cur.date !== s.date || cur.categoryId !== s.categoryId || cur.amount !== s.amount) {
+            cashNext[cidx] = {
+              ...cur,
+              date: s.date,
+              categoryId: s.categoryId,
+              subCategoryId: s.subCategoryId,
+              siteId: s.site.id,
+              amount: s.amount,
+              entryType: s.entryType,
+              flowType: s.flowType,
+            }
+            changed = true
+          }
+        }
+      }
+      continue
+    }
+    bankNext.push({
       id: s.id,
       date: s.date,
       title: s.title,
-      entryType: 'credit',
+      entryType: s.entryType,
       amount: s.amount,
       paymentMode: 'bank',
       bankId: s.bank.id,
-      capexOpex: 'other',
-      flowType: 'income',
+      capexOpex: s.capexOpex,
+      flowType: s.flowType,
       categoryId: s.categoryId,
       subCategoryId: s.subCategoryId,
-      vendorId: null,
+      vendorId: s.flowType === 'expense' ? (vendors[0]?.id ?? null) : null,
       siteId: s.site.id,
-      paymentByEmployeeId: empId,
-      paidByEmployeeId: null,
+      paymentByEmployeeId: s.entryType === 'credit' ? empId : null,
+      paidByEmployeeId: s.entryType === 'debit' ? paidById : null,
       source: 'manual',
       createdAt: `${s.date}T00:00:00.000Z`,
     })
     changed = true
   }
-  if (changed) db.bankEntries = next
+
+  const cashSamples = [
+    {
+      id: 'csh_abd_consultancy',
+      title: 'Aurangabad Zone 1 consultancy',
+      date: '2026-07-10',
+      amount: 2000,
+      site: aurangabad,
+      categoryId: consultancyCat?.id ?? null,
+      subCategoryId: null,
+      entryType: 'credit' as const,
+      flowType: 'income' as const,
+      capexOpex: 'other' as const,
+    },
+    {
+      id: 'csh_abd_work_expense',
+      title: 'Aurangabad Zone 1 site work expense',
+      date: '2026-05-15',
+      amount: 800,
+      site: aurangabad,
+      categoryId: workExp?.id ?? null,
+      subCategoryId: layingSub?.id ?? null,
+      entryType: 'debit' as const,
+      flowType: 'expense' as const,
+      capexOpex: 'opex' as const,
+    },
+    {
+      id: 'csh_abd_salary',
+      title: 'Aurangabad Zone 1 staff salary',
+      date: '2026-06-05',
+      amount: 500,
+      site: aurangabad,
+      categoryId: salaryExp?.id ?? null,
+      subCategoryId: salarySub?.id ?? null,
+      entryType: 'debit' as const,
+      flowType: 'expense' as const,
+      capexOpex: 'opex' as const,
+    },
+  ]
+
+  for (const s of cashSamples) {
+    if (!s.site || !s.categoryId) continue
+    if (cashNext.some((e) => e.id === s.id || e.title === s.title)) {
+      const idx = cashNext.findIndex((e) => e.id === s.id || e.title === s.title)
+      if (idx >= 0) {
+        const cur = cashNext[idx]
+        if (cur.date !== s.date || cur.categoryId !== s.categoryId || cur.siteId !== s.site.id) {
+          cashNext[idx] = {
+            ...cur,
+            date: s.date,
+            categoryId: s.categoryId,
+            subCategoryId: s.subCategoryId,
+            siteId: s.site.id,
+            amount: s.amount,
+            entryType: s.entryType,
+            flowType: s.flowType,
+          }
+          changed = true
+        }
+      }
+      continue
+    }
+    cashNext.push({
+      id: s.id,
+      date: s.date,
+      title: s.title,
+      entryType: s.entryType,
+      amount: s.amount,
+      flowType: s.flowType,
+      categoryId: s.categoryId,
+      subCategoryId: s.subCategoryId,
+      vendorId: s.flowType === 'expense' ? (vendors[0]?.id ?? null) : null,
+      siteId: s.site.id,
+      receiverEmployeeId: cashHandlerId,
+      paymentByEmployeeId: empId,
+      capexOpex: s.capexOpex,
+      source: 'manual',
+      createdAt: `${s.date}T00:00:00.000Z`,
+    })
+    changed = true
+  }
+
+  // Ensure owner capital / laying / cash seed rows for Aurangabad exist with categories in FY.
+  if (aurangabad && banks[0] && capitalCat) {
+    const capitalTitle = 'Owner capital deposit'
+    if (!bankNext.some((e) => e.title === capitalTitle)) {
+      bankNext.push({
+        id: 'bnk_abd_owner_capital',
+        date: '2026-04-05',
+        title: capitalTitle,
+        entryType: 'credit',
+        amount: 500000,
+        paymentMode: 'bank',
+        bankId: banks[0].id,
+        capexOpex: 'other',
+        flowType: 'income',
+        categoryId: capitalCat.id,
+        subCategoryId: capitalSub?.id ?? null,
+        vendorId: null,
+        siteId: aurangabad.id,
+        paymentByEmployeeId: empId,
+        paidByEmployeeId: null,
+        source: 'manual',
+        createdAt: '2026-04-05T00:00:00.000Z',
+      })
+      changed = true
+    }
+  }
+
+  // Categorize any remaining site-linked entries that still lack a category.
+  const assignCategory = <T extends {
+    siteId?: string | null
+    flowType?: string
+    entryType?: string
+    categoryId?: string | null
+    subCategoryId?: string | null
+  }>(list: T[]) => {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]
+      if (!e.siteId || e.categoryId) continue
+      if (e.flowType === 'income' && e.entryType === 'credit' && incomeCat) {
+        list[i] = { ...e, categoryId: incomeCat.id, subCategoryId: workSub?.id ?? null }
+        changed = true
+      } else if (e.flowType === 'expense' && e.entryType === 'debit' && workExp) {
+        list[i] = { ...e, categoryId: workExp.id, subCategoryId: layingSub?.id ?? null }
+        changed = true
+      }
+    }
+  }
+  assignCategory(bankNext)
+  assignCategory(cashNext)
+
+  if (changed) {
+    db.bankEntries = bankNext
+    db.cashEntries = cashNext
+  }
   return changed
 }
 

@@ -268,11 +268,72 @@ export function openBillTotal(bills: Bill[], direction: 'inward' | 'outward'): n
 
 // ---- P&L (Dashboard) -------------------------------------------------------
 
+export const PNL_UNCATEGORIZED_INCOME_ID = '__pnl_uncategorized_income__'
+export const PNL_UNCATEGORIZED_EXPENSE_ID = '__pnl_uncategorized_expense__'
+export const PNL_UNCATEGORIZED_INCOME_NAME = 'Uncategorized Income'
+export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
+
 export interface PnlNamedTotal {
   name: string
   value: number
   /** Present on site-wise income rows for drill-down. */
   siteId?: string
+  /** Stable key for category rows (income/expense drill-down and top-level expense). */
+  categoryId?: string
+}
+
+type PnlCategoryBucket = { id: string; name: string }
+
+function resolveIncomeCategoryBucket(
+  categoryId: string | null | undefined,
+  incomeCategoryNames: Record<string, string>,
+): PnlCategoryBucket {
+  if (!categoryId) {
+    return { id: PNL_UNCATEGORIZED_INCOME_ID, name: PNL_UNCATEGORIZED_INCOME_NAME }
+  }
+  const name = incomeCategoryNames[categoryId]
+  if (!name) {
+    return { id: PNL_UNCATEGORIZED_INCOME_ID, name: PNL_UNCATEGORIZED_INCOME_NAME }
+  }
+  return { id: categoryId, name }
+}
+
+function resolveExpenseCategoryBucket(
+  categoryId: string | null | undefined,
+  expenseCategoryNames: Record<string, string>,
+): PnlCategoryBucket {
+  if (!categoryId) {
+    return { id: PNL_UNCATEGORIZED_EXPENSE_ID, name: PNL_UNCATEGORIZED_EXPENSE_NAME }
+  }
+  const name = expenseCategoryNames[categoryId]
+  if (!name) {
+    return { id: PNL_UNCATEGORIZED_EXPENSE_ID, name: PNL_UNCATEGORIZED_EXPENSE_NAME }
+  }
+  return { id: categoryId, name }
+}
+
+function addCategoryTotal(
+  totals: Record<string, { name: string; value: number }>,
+  bucket: PnlCategoryBucket,
+  amount: number,
+) {
+  const row = totals[bucket.id] ?? { name: bucket.name, value: 0 }
+  row.value += amount
+  totals[bucket.id] = row
+}
+
+function categoryTotalsToRows(
+  totals: Record<string, { name: string; value: number }>,
+): PnlNamedTotal[] {
+  const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
+  return Object.entries(totals)
+    .map(([categoryId, row]) => ({
+      categoryId,
+      name: row.name,
+      value: round2(row.value),
+    }))
+    .filter((row) => row.value !== 0)
+    .sort(sortDesc)
 }
 
 export interface PnlSummary {
@@ -300,6 +361,13 @@ type PnlEntry = {
   flowType: 'income' | 'expense'
   siteId?: string | null
   categoryId?: string | null
+  /** loan / investment register posts are financing, not operating P&L. */
+  source?: string | null
+}
+
+function isOperatingPnlEntry(e: PnlEntry): boolean {
+  const source = e.source ?? 'manual'
+  return source !== 'loan' && source !== 'investment'
 }
 
 type PnlSite = { id: string; name: string; status?: string }
@@ -307,7 +375,8 @@ type PnlSite = { id: string; name: string; status?: string }
 /**
  * Single-pass P&L over bank + cash entries for a date range.
  * Income: income + credit, grouped by site (every site listed).
- * Expense: expense + debit, grouped by expense category name.
+ * Expense: expense + debit linked to a site, grouped by expense category.
+ * Loan/investment register posts are excluded so site drill-downs roll up cleanly.
  */
 export function pnlBySiteAndCategory(
   bankEntries: PnlEntry[],
@@ -324,7 +393,7 @@ export function pnlBySiteAndCategory(
     if (s.status !== 'inactive') incomeTotals[s.id] = 0
   }
 
-  const expenseTotals: Record<string, number> = {}
+  const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
 
@@ -336,6 +405,7 @@ export function pnlBySiteAndCategory(
 
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
+    if (!isOperatingPnlEntry(e)) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
     if (e.flowType === 'income' && e.entryType === 'credit') {
       if (!e.siteId) return
@@ -347,10 +417,10 @@ export function pnlBySiteAndCategory(
       incomeTotals[e.siteId] = (incomeTotals[e.siteId] ?? 0) + amt
       totalIncome += amt
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
-      if (!e.categoryId) return
-      const name = expenseCategoryNames[e.categoryId]
-      if (!name) return
-      expenseTotals[name] = (expenseTotals[name] ?? 0) + amt
+      // Same site scope as income / drill-down so totals roll up.
+      if (!e.siteId) return
+      const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
+      addCategoryTotal(expenseTotals, bucket, amt)
       totalExpense += amt
     }
   }
@@ -366,9 +436,7 @@ export function pnlBySiteAndCategory(
       value: round2(value),
     }))
     .sort(sortDesc)
-  const expenseByCategory = Object.entries(expenseTotals)
-    .map(([name, value]) => ({ name, value: round2(value) }))
-    .sort(sortDesc)
+  const expenseByCategory = categoryTotalsToRows(expenseTotals)
 
   totalIncome = round2(totalIncome)
   totalExpense = round2(totalExpense)
@@ -394,8 +462,8 @@ export function pnlForSite(
   from: string,
   to: string,
 ): PnlSheetData {
-  const incomeTotals: Record<string, number> = {}
-  const expenseTotals: Record<string, number> = {}
+  const incomeTotals: Record<string, { name: string; value: number }> = {}
+  const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
 
@@ -407,19 +475,16 @@ export function pnlForSite(
 
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
+    if (!isOperatingPnlEntry(e)) return
     if (e.siteId !== siteId) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
     if (e.flowType === 'income' && e.entryType === 'credit') {
-      if (!e.categoryId) return
-      const name = incomeCategoryNames[e.categoryId]
-      if (!name) return
-      incomeTotals[name] = (incomeTotals[name] ?? 0) + amt
+      const bucket = resolveIncomeCategoryBucket(e.categoryId, incomeCategoryNames)
+      addCategoryTotal(incomeTotals, bucket, amt)
       totalIncome += amt
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
-      if (!e.categoryId) return
-      const name = expenseCategoryNames[e.categoryId]
-      if (!name) return
-      expenseTotals[name] = (expenseTotals[name] ?? 0) + amt
+      const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
+      addCategoryTotal(expenseTotals, bucket, amt)
       totalExpense += amt
     }
   }
@@ -427,13 +492,8 @@ export function pnlForSite(
   for (const e of bankEntries) visit(e)
   for (const e of cashEntries) visit(e)
 
-  const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
-  const incomeByCategory = Object.entries(incomeTotals)
-    .map(([name, value]) => ({ name, value: round2(value) }))
-    .sort(sortDesc)
-  const expenseByCategory = Object.entries(expenseTotals)
-    .map(([name, value]) => ({ name, value: round2(value) }))
-    .sort(sortDesc)
+  const incomeByCategory = categoryTotalsToRows(incomeTotals)
+  const expenseByCategory = categoryTotalsToRows(expenseTotals)
 
   totalIncome = round2(totalIncome)
   totalExpense = round2(totalExpense)
