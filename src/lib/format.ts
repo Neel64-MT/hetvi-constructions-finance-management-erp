@@ -50,12 +50,12 @@ export function financialYearEndISO(ref: Date = new Date()): string {
   return `${y}-03-31`
 }
 
-/** P&L sheet date label, e.g. 2026-04-01 → 1.4.26 */
+/** P&L / Balance Sheet date label, e.g. 2026-04-01 → 01/04/2026 */
 export function formatPnlDateShort(iso?: string): string {
   if (!iso) return '—'
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.slice(0, 10))
   if (!m) return iso
-  return `${Number(m[3])}.${Number(m[2])}.${m[1].slice(2)}`
+  return `${m[3]}/${m[2]}/${m[1]}`
 }
 
 export function titleCase(s: string): string {
