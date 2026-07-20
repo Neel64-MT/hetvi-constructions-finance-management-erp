@@ -48,10 +48,10 @@ const expenseSubCategories = [
 ]
 
 const sites = [
-  { id: sid('site'), name: 'Aurangabad Zone 1', district: 'Aurangabad', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Beed Rural Cluster', district: 'Beed', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Jalna Pipeline', district: 'Jalna', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Latur Camp', district: 'Latur', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Aurangabad Zone 1', district: 'district_seed_1', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Beed Rural Cluster', district: 'district_seed_2', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Jalna Pipeline', district: 'district_seed_3', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Latur Camp', district: 'district_seed_4', status: 'active' as const, ...base },
 ]
 
 const employeeCategories = [
@@ -460,8 +460,41 @@ const loans: Collections['loans'] = [
 ]
 
 export function seedDB(): Collections {
+  const districtRows = [
+    'Aurangabad', 'Beed', 'Jalna', 'Latur', 'Osmanabad', 'Nanded', 'Parbhani', 'Hingoli',
+    'Ahmednagar', 'Nashik', 'Dhule', 'Jalgaon', 'Buldhana', 'Akola', 'Amravati', 'Solapur',
+    'Pune', 'Nagpur',
+  ].map((name, i) => ({
+    id: `district_seed_${i + 1}`,
+    name,
+    status: 'active' as const,
+    createdAt: now,
+  }))
+
+  const categories = [
+    { id: sid('cat'), name: 'General', status: 'active' as const, ...base },
+  ]
+
+  const subCategories = [
+    { id: sid('subcat'), name: 'Default', categoryId: categories[0].id, status: 'active' as const, ...base },
+  ]
+
+  const agencies = [
+    { id: sid('agency'), name: 'HQ Agency', districtId: districtRows[0].id, districtName: districtRows[0].name, status: 'active' as const, ...base },
+  ]
+
+  const roles = [
+    { id: sid('role'), code: 'admin', name: 'Administrator', isSystem: true, isActive: true, ...base },
+    { id: sid('role'), code: 'user', name: 'User', isSystem: true, isActive: true, ...base },
+  ]
+
   return {
     banks,
+    districts: districtRows,
+    categories,
+    subCategories,
+    agencies,
+    roles,
     incomeCategories,
     incomeSubCategories,
     expenseCategories,

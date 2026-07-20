@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
@@ -7,6 +7,8 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { extendedModulesEnabled } from '../config/features'
+import { isApiEnabled } from '../config/env'
+import { canReadMasters, hasPermission } from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
 
 type NavNode =
@@ -69,7 +71,32 @@ function filterNav(nodes: NavNode[]): NavNode[] {
   })
 }
 
-const NAV_VISIBLE = filterNav(NAV)
+function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
+  if (!isApiEnabled()) return nodes
+  const next = nodes.map((n) => {
+    if (n.type !== 'group' || n.label !== 'Masters' || !canReadMasters(user)) return n
+    const phase2: NavNode[] = [
+      { type: 'leaf', to: '/masters/districts', label: 'District' },
+      { type: 'leaf', to: '/masters/agencies', label: 'Agency' },
+      { type: 'leaf', to: '/masters/categories', label: 'Category' },
+      { type: 'leaf', to: '/masters/sub-categories', label: 'Sub Category' },
+    ]
+    return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
+  })
+  if (!hasPermission(user, 'auth:manage')) return next
+  const adminGroup: NavNode = {
+    type: 'group',
+    label: 'Admin',
+    icon: <Building2 size={18} />,
+    children: [
+      { type: 'leaf', to: '/masters/roles', label: 'Roles' },
+      { type: 'leaf', to: '/admin/users', label: 'Users' },
+    ],
+  }
+  const mastersIdx = next.findIndex((n) => n.type === 'group' && n.label === 'Masters')
+  if (mastersIdx < 0) return [...next, adminGroup]
+  return [...next.slice(0, mastersIdx + 1), adminGroup, ...next.slice(mastersIdx + 1)]
+}
 
 function collectPaths(node: NavNode): string[] {
   return node.type === 'leaf' ? [node.to] : node.children.flatMap(collectPaths)
@@ -154,7 +181,9 @@ function Sidebar({
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => activeGroups(NAV_VISIBLE, location.pathname))
+  const navVisible = useMemo(() => withApiNav(filterNav(NAV), user), [user])
+
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => activeGroups(navVisible, location.pathname))
   const [logoutOpen, setLogoutOpen] = useState(false)
   const toggle = (label: string) => setExpanded((e) => ({ ...e, [label]: !e[label] }))
 
@@ -183,7 +212,7 @@ function Sidebar({
 
       <nav className="sidebar__nav">
         <NavTree
-          nodes={NAV_VISIBLE} depth={0} expanded={expanded} toggle={toggle} pathname={location.pathname}
+          nodes={navVisible} depth={0} expanded={expanded} toggle={toggle} pathname={location.pathname}
           onNavigate={onNavigate} collapsed={collapsed}
           onGroupClickCollapsed={(label) => { onExpandForGroup(label); setExpanded((e) => ({ ...e, [label]: true })) }}
         />
@@ -229,6 +258,7 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/cash'), title: 'Manage Cash', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
   { match: (p) => p.startsWith('/bills/outward'), title: 'Bill Outward', subtitle: 'Bills given — track payable & settlements', icon: <ArrowUpRight size={18} /> },
+  { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },

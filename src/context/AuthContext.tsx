@@ -1,14 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { getCollection, insert } from '../data/store'
 import { isApiEnabled } from '../config/env'
-import { apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
-import { syncBanksFromApi } from '../data/banksSync'
+import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
+import { syncMasterLookups } from '../data/masterLookupsSync'
 
 interface AuthUser {
   id: string
   name: string
   email: string
   role: string
+  permissions?: string[]
 }
 
 interface AuthContextValue {
@@ -51,12 +52,23 @@ function clearStoredUser() {
 }
 
 function toAuthUser(u: AuthUserPayload): AuthUser {
-  return { id: u.id, name: u.name, email: u.email, role: u.role }
+  return { id: u.id, name: u.name, email: u.email, role: u.role, permissions: u.permissions }
+}
+
+async function hydrateUserFromApi(base: AuthUser): Promise<AuthUser> {
+  try {
+    const me = await apiFetchMe()
+    return toAuthUser(me)
+  } catch {
+    return base
+  }
 }
 
 async function afterApiLogin(user: AuthUser, rememberMe: boolean) {
-  persistUser(user, rememberMe)
-  await syncBanksFromApi()
+  const hydrated = await hydrateUserFromApi(user)
+  persistUser(hydrated, rememberMe)
+  await syncMasterLookups()
+  return hydrated
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -71,10 +83,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const restored = await tryRestoreSession()
       if (cancelled) return
       if (restored) {
-        const authUser = toAuthUser(restored)
+        let authUser = toAuthUser(restored)
+        authUser = await hydrateUserFromApi(authUser)
         setUser(authUser)
         persistUser(authUser, true)
-        await syncBanksFromApi()
+        await syncMasterLookups()
       }
       setBootstrapping(false)
     })()
@@ -87,9 +100,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (apiMode) {
       try {
         const data = await apiLogin(email, password)
-        const authUser = toAuthUser(data.user)
+        let authUser = toAuthUser(data.user)
+        authUser = await afterApiLogin(authUser, rememberMe)
         setUser(authUser)
-        await afterApiLogin(authUser, rememberMe)
         return { ok: true }
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Invalid email or password.'
@@ -110,9 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (apiMode) {
       try {
         const data = await apiSignup({ name, email, password })
-        const authUser = toAuthUser(data.user)
+        let authUser = toAuthUser(data.user)
+        authUser = await afterApiLogin(authUser, true)
         setUser(authUser)
-        await afterApiLogin(authUser, true)
         return { ok: true }
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'Signup failed.'

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Plus, Pencil, Trash2, Power } from 'lucide-react'
 import type { MasterConfig, MasterFieldConfig } from './masterConfigs'
-import { useCollection, useLookups, type Lookups } from '../../data/hooks'
-import { getCollection, insert, update, remove } from '../../data/store'
+import { useLookups, type Lookups } from '../../data/hooks'
 import { PageHeader, StatusBadge, Field, Badge } from '../../components/ui'
 import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
@@ -13,48 +12,84 @@ import { formatCurrency } from '../../lib/format'
 import { isDirty } from '../../lib/dirty'
 import { useToast } from '../../components/Toast'
 import { blockNegativeNumberKeys, parseNonNegativeInput } from '../../lib/numbers'
-import { isApiEnabled } from '../../config/env'
+import { useServerMaster } from './useServerMaster'
+import { ApiError } from '../../api/client'
+import { useAuth } from '../../context/AuthContext'
+import { canWriteMasters } from '../../lib/permissions'
 import { syncBanksFromApi } from '../../data/banksSync'
-import * as banksApi from '../../api/resources/banks'
+import { syncMasterLookups } from '../../data/masterLookupsSync'
 import type { Status } from '../../types'
 
 type Row = Record<string, any>
 
+function isRowActive(row: Row, statusField: 'status' | 'isActive'): boolean {
+  if (statusField === 'isActive') return row.isActive !== false
+  return row.status !== 'inactive'
+}
+
+function statusForBadge(row: Row, statusField: 'status' | 'isActive'): Status {
+  return isRowActive(row, statusField) ? 'active' : 'inactive'
+}
+
 export default function MasterPage({ config }: { config: MasterConfig }) {
-  const rows = useCollection(config.collection) as unknown as Row[]
-  const apiMaster = config.apiResource === 'banks' && isApiEnabled()
+  const master = useServerMaster(config)
   const lookups = useLookups()
   const { toast } = useToast()
-
-  useEffect(() => {
-    if (!apiMaster) return
-    syncBanksFromApi().catch(() => toast('Failed to load banks from API', 'error'))
-  }, [apiMaster, toast])
+  const { user, logout } = useAuth()
+  const canWrite = canWriteMasters(user)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
   const [form, setForm] = useState<Row>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null)
-  const [filterValue, setFilterValue] = useState<string | null>(null)
+  const [editLoading, setEditLoading] = useState(false)
 
   const filterField = config.fields.find((f) => f.filterable)
+  const statusField = config.statusField ?? 'status'
+
+  const handleAuthError = async (e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) {
+      await logout()
+      return
+    }
+    if (e instanceof ApiError && e.status === 403) {
+      toast('You do not have permission for this action', 'error')
+      return
+    }
+    const { fields, message } = master.handleApiError(e)
+    if (Object.keys(fields).length) setErrors((prev) => ({ ...prev, ...fields }))
+    toast(message, 'error')
+  }
 
   const openCreate = () => {
     const initial: Row = {}
     for (const f of config.fields) initial[f.name] = f.default ?? (f.type === 'number' ? 0 : '')
-    if (filterField && filterValue) initial[filterField.name] = filterValue
+    if (filterField && master.parentFilter) initial[filterField.name] = master.parentFilter
     setForm(initial)
     setEditing(null)
     setErrors({})
     setModalOpen(true)
   }
 
-  const openEdit = (row: Row) => {
-    setForm({ ...row })
-    setEditing(row)
+  const openEdit = async (row: Row) => {
     setErrors({})
     setModalOpen(true)
+    setEditing(row)
+    setForm({ ...row })
+    if (master.apiMode) {
+      setEditLoading(true)
+      try {
+        const fresh = await master.fetchById(row.id)
+        setForm({ ...fresh })
+        setEditing(fresh)
+      } catch (e) {
+        await handleAuthError(e)
+        setModalOpen(false)
+      } finally {
+        setEditLoading(false)
+      }
+    }
   }
 
   const setField = (name: string, value: any) => setForm((f) => ({ ...f, [name]: value }))
@@ -70,14 +105,15 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         e[f.name] = 'Required'
       }
     }
-    // duplicate name guard
-    const name = String(form.name ?? '').trim().toLowerCase()
-    if (name) {
-      const dup = rows.some(
-        (r) => r.id !== editing?.id && String(r.name).trim().toLowerCase() === name &&
-          (!filterField || r[filterField.name] === form[filterField.name]),
-      )
-      if (dup) e.name = 'A record with this name already exists'
+    if (!master.apiMode) {
+      const name = String(form.name ?? '').trim().toLowerCase()
+      if (name) {
+        const dup = master.allRowsForCounts.some(
+          (r) => r.id !== editing?.id && String(r.name).trim().toLowerCase() === name &&
+            (!filterField || r[filterField.name] === form[filterField.name]),
+        )
+        if (dup) e.name = 'A record with this name already exists'
+      }
     }
     setErrors(e)
     return Object.keys(e).length === 0
@@ -87,100 +123,97 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     const editKeys = config.fields.map((f) => f.name)
     if (editing && !isDirty(form, editing, editKeys)) return
     if (!validate()) return
-    const payload: Row = { status: editing?.status ?? 'active' }
+    const payload: Row = {}
+    if (statusField === 'status') payload.status = editing?.status ?? 'active'
+    else if (!editing) payload.isActive = true
     for (const f of config.fields) {
       let v = form[f.name]
       if (f.type === 'number') v = Number(v) || 0
       payload[f.name] = v
     }
-    if (apiMaster && config.apiResource === 'banks') {
-      try {
-        if (editing) {
-          await banksApi.updateBank(editing.id, payload)
-          toast(`${config.singular} updated`)
-        } else {
-          await banksApi.createBank(payload as Parameters<typeof banksApi.createBank>[0])
-          toast(`${config.singular} created`)
-        }
-        await syncBanksFromApi()
-        setModalOpen(false)
-      } catch (e) {
-        toast(e instanceof Error ? e.message : 'Save failed', 'error')
+    try {
+      if (editing) {
+        await master.updateRow(editing.id, payload)
+        toast(`${config.singular} updated`)
+      } else {
+        await master.createRow(payload)
+        toast(`${config.singular} created`)
       }
-      return
+      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
+      if (master.apiMode) await syncMasterLookups()
+      setModalOpen(false)
+    } catch (e) {
+      await handleAuthError(e)
     }
-    if (editing) {
-      update(config.collection, editing.id, payload)
-      toast(`${config.singular} updated`)
-    } else {
-      insert(config.collection, payload as any)
-      toast(`${config.singular} created`)
-    }
-    setModalOpen(false)
   }
 
   const toggleStatus = async (row: Row) => {
-    const next = row.status === 'active' ? 'inactive' : 'active'
-    if (apiMaster && config.apiResource === 'banks') {
-      try {
-        await banksApi.setBankStatus(row.id, next as Status)
-        await syncBanksFromApi()
-        toast(`${config.singular} ${next === 'active' ? 'activated' : 'deactivated'}`, 'info')
-      } catch (e) {
-        toast(e instanceof Error ? e.message : 'Status update failed', 'error')
-      }
+    if (config.apiResource === 'roles' && row.isSystem) {
+      toast('System roles cannot be deactivated', 'error')
       return
     }
-    update(config.collection, row.id, { status: next } as any)
-    toast(`${config.singular} ${next === 'active' ? 'activated' : 'deactivated'}`, 'info')
-  }
-
-  const countReferences = (row: Row): { count: number; label: string } => {
-    let count = 0
-    const labels: string[] = []
-    for (const ref of config.referencedBy) {
-      const coll = getCollection(ref.collection) as unknown as Row[]
-      const n = coll.filter((r) => ref.fields.some((f) => r[f] === row.id)).length
-      if (n > 0) { count += n; labels.push(`${n} ${ref.label}`) }
+    try {
+      await master.toggleRowStatus(row)
+      const active = isRowActive(row, statusField)
+      toast(`${config.singular} ${active ? 'deactivated' : 'activated'}`, 'info')
+      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
+      if (master.apiMode) await syncMasterLookups()
+    } catch (e) {
+      await handleAuthError(e)
     }
-    return { count, label: labels.join(', ') }
   }
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
-    const { count, label } = countReferences(deleteTarget)
+    const { count, label } = master.countReferences(deleteTarget)
     if (count > 0) {
       toast(`Cannot delete — referenced by ${label}. Deactivate instead.`, 'error')
       setDeleteTarget(null)
       return
     }
-    if (apiMaster && config.apiResource === 'banks') {
-      try {
-        await banksApi.deleteBank(deleteTarget.id)
-        await syncBanksFromApi()
-        toast(`${config.singular} deleted`, 'info')
-        setDeleteTarget(null)
-      } catch (e) {
-        toast(e instanceof Error ? e.message : 'Delete failed', 'error')
-      }
+    if (config.apiResource === 'roles' && deleteTarget.isSystem) {
+      toast('System roles cannot be deleted', 'error')
+      setDeleteTarget(null)
       return
     }
-    remove(config.collection, deleteTarget.id)
-    toast(`${config.singular} deleted`, 'info')
-    setDeleteTarget(null)
+    try {
+      await master.deleteRow(deleteTarget.id)
+      toast(`${config.singular} deleted`, 'info')
+      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
+      if (master.apiMode) await syncMasterLookups()
+      setDeleteTarget(null)
+    } catch (e) {
+      await handleAuthError(e)
+    }
   }
-
-  // ---- Columns -------------------------------------------------------------
 
   const selectFields = config.fields.filter((f) => f.type === 'select')
   const lookupMaps = useMemo(() => {
     const m: Record<string, Record<string, string>> = {}
-    for (const f of selectFields) if (f.lookup) m[f.name] = nameMap(lookups[f.lookup] as any)
+    for (const f of selectFields) {
+      if (f.lookup) m[f.name] = nameMap(lookups[f.lookup] as any)
+    }
     return m
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookups])
 
   const displayFields = config.fields.filter((f) => f.type !== 'textarea')
+
+  const extraColumns: Column<Row>[] = []
+  if (config.key === 'agencies') {
+    extraColumns.push({
+      key: 'districtName',
+      header: 'District',
+      render: (r) => <span className="cell-muted">{r.districtName || lookupMaps.districtId?.[r.districtId] || '—'}</span>,
+    })
+  }
+  if (config.key === 'roles') {
+    extraColumns.push({
+      key: 'code',
+      header: 'Code',
+      render: (r) => <span className="chip">{r.code}</span>,
+    })
+  }
 
   const columns: Column<Row>[] = [
     ...displayFields.map<Column<Row>>((f) => ({
@@ -197,53 +230,73 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         return r[f.name] ? String(r[f.name]) : <span className="faint">—</span>
       },
     })),
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    ...extraColumns,
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => <StatusBadge status={statusForBadge(r, statusField)} />,
+    },
     {
       key: 'actions',
       header: '',
       align: 'right',
       render: (r) => (
         <span className="row-actions">
-          <button className="icon-btn" title="Edit" onClick={() => openEdit(r)}><Pencil size={15} /></button>
-          <button className="icon-btn" title={r.status === 'active' ? 'Deactivate' : 'Activate'} onClick={() => toggleStatus(r)}>
-            <Power size={15} />
+          <button className="icon-btn" title="Edit" onClick={() => openEdit(r)} disabled={!canWrite && master.apiMode}>
+            <Pencil size={15} />
           </button>
-          <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(r)}><Trash2 size={15} /></button>
+          {canWrite && (
+            <>
+              <button
+                className="icon-btn"
+                title={isRowActive(r, statusField) ? 'Deactivate' : 'Activate'}
+                onClick={() => toggleStatus(r)}
+                disabled={config.key === 'roles' && r.isSystem}
+              >
+                <Power size={15} />
+              </button>
+              <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(r)} disabled={config.key === 'roles' && r.isSystem}>
+                <Trash2 size={15} />
+              </button>
+            </>
+          )}
         </span>
       ),
     },
   ]
 
-  const visibleRows = useMemo(() => {
-    if (!filterField || !filterValue) return rows
-    return rows.filter((r) => r[filterField.name] === filterValue)
-  }, [rows, filterField, filterValue])
+  const countRows = master.allRowsForCounts
+  const activeCount = countRows.filter((r) => isRowActive(r, statusField)).length
 
-  const activeCount = rows.filter((r) => r.status === 'active').length
   const editKeys = config.fields.map((f) => f.name)
   const canSaveEdit = !editing || isDirty(form, editing, editKeys)
+  const nameDisabled = config.key === 'roles' && editing?.isSystem
 
   return (
     <div>
       <PageHeader
         title={config.title}
         desc={config.desc}
-        actions={<button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add {config.singular}</button>}
+        actions={
+          canWrite ? (
+            <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add {config.singular}</button>
+          ) : undefined
+        }
       />
 
       <div className="row" style={{ gap: 8, marginBottom: 16 }}>
         <Badge kind="active">{activeCount} active</Badge>
-        <Badge kind="inactive">{rows.length - activeCount} inactive</Badge>
-        <span className="chip">{rows.length} total</span>
+        <Badge kind="inactive">{countRows.length - activeCount} inactive</Badge>
+        <span className="chip">{master.apiMode ? master.total : countRows.length} total</span>
       </div>
 
       {filterField && (
         <div style={{ maxWidth: 320, marginBottom: 16 }}>
           <Field label={`Filter by ${filterField.label}`}>
             <SearchSelect
-              options={toOptions(lookups[filterField.lookup!] as any, { selectedId: filterValue })}
-              value={filterValue}
-              onChange={setFilterValue}
+              options={toOptions(lookups[filterField.lookup!] as any, { selectedId: master.parentFilter })}
+              value={master.parentFilter}
+              onChange={(v) => { master.setParentFilter(v); master.setPage(1) }}
               placeholder="All"
             />
           </Field>
@@ -252,9 +305,17 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
 
       <DataTable
         columns={columns}
-        rows={visibleRows}
+        rows={master.rows}
         rowKey={(r) => r.id}
         searchText={(r) => String(r.name ?? '')}
+        searchQuery={master.search}
+        onSearchChange={(q) => { master.setSearch(q); master.setPage(1) }}
+        serverSide={master.apiMode}
+        total={master.total}
+        page={master.page}
+        pageSize={master.limit}
+        onPageChange={master.setPage}
+        loading={master.loading}
         searchPlaceholder={`Search ${config.singular.toLowerCase()}…`}
         emptyTitle={`No ${config.singular.toLowerCase()} records`}
         emptyDesc={`Click "Add ${config.singular}" to create the first one.`}
@@ -268,17 +329,29 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         footer={
           <>
             <button className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" onClick={save} disabled={!canSaveEdit}>
-              {editing ? 'Save changes' : `Create ${config.singular}`}
+            <button className="btn btn--primary" onClick={save} disabled={!canSaveEdit || master.saving || editLoading || !canWrite}>
+              {master.saving ? 'Saving…' : editing ? 'Save changes' : `Create ${config.singular}`}
             </button>
           </>
         }
       >
-        <div className="form-grid">
-          {config.fields.map((f) => (
-            <FieldInput key={f.name} field={f} value={form[f.name]} error={errors[f.name]} lookups={lookups} onChange={(v) => setField(f.name, v)} />
-          ))}
-        </div>
+        {editLoading ? (
+          <p className="muted">Loading…</p>
+        ) : (
+          <div className="form-grid">
+            {config.fields.map((f) => (
+              <FieldInput
+                key={f.name}
+                field={f}
+                value={form[f.name]}
+                error={errors[f.name]}
+                lookups={lookups}
+                disabled={nameDisabled && f.name === 'name'}
+                onChange={(v) => setField(f.name, v)}
+              />
+            ))}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog
@@ -295,18 +368,19 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
 }
 
 function FieldInput({
-  field, value, error, lookups, onChange,
+  field, value, error, lookups, disabled, onChange,
 }: {
   field: MasterFieldConfig
   value: any
   error?: string
   lookups: Lookups
+  disabled?: boolean
   onChange: (v: any) => void
 }) {
   return (
     <Field label={field.label} required={field.required} hint={field.hint} error={error} full={field.full}>
       {field.type === 'text' && (
-        <input className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+        <input className="input" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       )}
       {field.type === 'number' && (
         <input

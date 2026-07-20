@@ -13,6 +13,7 @@ import InvestmentList from './pages/investors/InvestmentList'
 import InvestmentDetail from './pages/investors/InvestmentDetail'
 import LoanList from './pages/loans/LoanList'
 import Settings from './pages/Settings'
+import UsersPage from './pages/admin/UsersPage'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
 import { EmptyState } from './components/ui'
@@ -62,6 +63,8 @@ export default function App() {
       <Route path="/investors/investments/:id" element={<Protected><ExtendedModuleRoute><InvestmentDetail /></ExtendedModuleRoute></Protected>} />
 
       <Route path="/loans" element={<Protected><ExtendedModuleRoute><LoanList /></ExtendedModuleRoute></Protected>} />
+
+      <Route path="/admin/users" element={<Protected><UsersPage /></Protected>} />
 
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
 

@@ -3,6 +3,14 @@ import type { Lookups } from '../../data/hooks'
 
 export type MasterFieldType = 'text' | 'number' | 'textarea' | 'select'
 
+export type ApiResource =
+  | 'banks'
+  | 'districts'
+  | 'categories'
+  | 'subCategories'
+  | 'agencies'
+  | 'roles'
+
 export interface MasterFieldConfig {
   name: string
   label: string
@@ -36,7 +44,8 @@ export interface MasterConfig {
   key: string
   collection: CollectionName
   /** When set and API mode is on, CRUD goes through REST instead of local store. */
-  apiResource?: 'banks'
+  apiResource?: ApiResource
+  statusField?: 'status' | 'isActive'
   title: string
   singular: string
   desc: string
@@ -55,16 +64,83 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     desc: '',
     fields: [
       { name: 'name', label: 'Bank Name', type: 'text', required: true, hint: 'e.g. HDFC Aurangabad' },
+      { name: 'accountName', label: 'Account Holder Name', type: 'text' },
       { name: 'accountNumber', label: 'Account Number', type: 'text', required: true },
       { name: 'ifsc', label: 'IFSC Code', type: 'text', required: true },
       { name: 'branchAddress', label: 'Branch Address', type: 'text', full: true },
       { name: 'openingBalance', label: 'Opening Balance', type: 'number', required: true, default: 0 },
       { name: 'ccLimit', label: 'CC Limit', type: 'number', default: 0 },
+      { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
     referencedBy: [
       { collection: 'bankEntries', fields: ['bankId'], label: 'bank entries' },
       { collection: 'billSettlements', fields: ['bankId'], label: 'bill settlements' },
     ],
+  },
+
+  districts: {
+    key: 'districts',
+    collection: 'districts',
+    apiResource: 'districts',
+    title: 'District Master',
+    singular: 'District',
+    desc: 'Districts used for sites, agencies, and user assignments.',
+    fields: [{ name: 'name', label: 'District Name', type: 'text', required: true }],
+    referencedBy: [{ collection: 'agencies', fields: ['districtId'], label: 'agencies' }],
+  },
+
+  categories: {
+    key: 'categories',
+    collection: 'categories',
+    apiResource: 'categories',
+    title: 'Category Master',
+    singular: 'Category',
+    desc: 'Unified categories (Phase 2 API). Income/expense category masters remain separate for transactions.',
+    fields: [{ name: 'name', label: 'Category Name', type: 'text', required: true }],
+    referencedBy: [{ collection: 'subCategories', fields: ['categoryId'], label: 'sub categories' }],
+  },
+
+  'sub-categories': {
+    key: 'sub-categories',
+    collection: 'subCategories',
+    apiResource: 'subCategories',
+    title: 'Sub Category Master',
+    singular: 'Sub Category',
+    desc: 'Dependent on a parent category. Filter the list by parent below.',
+    fields: [
+      { name: 'categoryId', label: 'Category', type: 'select', lookup: 'categories', required: true, filterable: true },
+      { name: 'name', label: 'Sub Category Name', type: 'text', required: true },
+    ],
+    referencedBy: [],
+  },
+
+  agencies: {
+    key: 'agencies',
+    collection: 'agencies',
+    apiResource: 'agencies',
+    title: 'Agency Master',
+    singular: 'Agency',
+    desc: 'Agencies belong to a district.',
+    fields: [
+      { name: 'districtId', label: 'District', type: 'select', lookup: 'districts', required: true, filterable: true },
+      { name: 'name', label: 'Agency Name', type: 'text', required: true },
+    ],
+    referencedBy: [],
+  },
+
+  roles: {
+    key: 'roles',
+    collection: 'roles',
+    apiResource: 'roles',
+    statusField: 'isActive',
+    title: 'Role Master',
+    singular: 'Role',
+    desc: 'Application roles. System roles cannot be renamed or deactivated.',
+    fields: [
+      { name: 'name', label: 'Role Name', type: 'text', required: true },
+      { name: 'description', label: 'Description', type: 'textarea', full: true },
+    ],
+    referencedBy: [],
   },
 
   'income-categories': {
@@ -143,7 +219,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     desc: '',
     fields: [
       { name: 'name', label: 'Site Name', type: 'text', required: true },
-      { name: 'district', label: 'District', type: 'select', options: DISTRICTS, hint: '18 districts in scope' },
+      { name: 'district', label: 'District', type: 'select', lookup: 'districts', hint: 'Districts from master' },
       { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
     referencedBy: [

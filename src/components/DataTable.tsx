@@ -32,15 +32,21 @@ interface DataTableProps<T> {
   toolbarRight?: ReactNode
   rowKey?: (row: T) => string
   exportConfig?: ExportConfig<T>
+  serverSide?: boolean
+  total?: number
+  page?: number
+  onPageChange?: (page: number) => void
+  loading?: boolean
 }
 
 export default function DataTable<T>({
   columns, rows, searchText, searchPlaceholder = 'Search…',
   searchQuery: controlledQuery, onSearchChange, pageSize = 10,
   emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
+  serverSide, total: serverTotal, page: serverPage, onPageChange, loading,
 }: DataTableProps<T>) {
   const [internalQuery, setInternalQuery] = useState('')
-  const [page, setPage] = useState(1)
+  const [internalPage, setInternalPage] = useState(1)
   const isControlled = controlledQuery !== undefined && !!onSearchChange
   const query = isControlled ? controlledQuery : internalQuery
   const setQuery = (q: string) => {
@@ -49,18 +55,27 @@ export default function DataTable<T>({
   }
 
   const filtered = useMemo(() => {
+    if (serverSide) return rows
     const q = query.trim().toLowerCase()
     if (!q || !searchText) return rows
     return rows.filter((r) => searchText(r).toLowerCase().includes(q))
-  }, [rows, query, searchText])
+  }, [rows, query, searchText, serverSide])
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
-  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const totalCount = serverSide ? (serverTotal ?? rows.length) : filtered.length
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+  const currentPage = serverSide ? Math.min(serverPage ?? 1, totalPages) : Math.min(internalPage, totalPages)
+  const pageRows = serverSide
+    ? rows
+    : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const goPage = (p: number) => {
+    if (serverSide && onPageChange) onPageChange(p)
+    else setInternalPage(p)
+  }
 
   const handleExport = () => {
     if (!exportConfig) return
-    const mapped = filtered.map(exportConfig.mapRow)
+    const mapped = (serverSide ? rows : filtered).map(exportConfig.mapRow)
     downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
   }
 
@@ -76,14 +91,14 @@ export default function DataTable<T>({
               <input
                 value={query}
                 placeholder={searchPlaceholder}
-                onChange={(e) => { setQuery(e.target.value); setPage(1) }}
+                onChange={(e) => { setQuery(e.target.value); if (!serverSide) goPage(1); else onPageChange?.(1) }}
               />
             </div>
           ) : <span />}
           <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
             {toolbarRight}
             {exportConfig && (
-              <button type="button" className="btn" onClick={handleExport} disabled={filtered.length === 0}>
+              <button type="button" className="btn" onClick={handleExport} disabled={totalCount === 0}>
                 <FileDown size={16} /> Export
               </button>
             )}
@@ -91,7 +106,11 @@ export default function DataTable<T>({
         </div>
       )}
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="table-wrap">
+          <p className="muted" style={{ padding: 24 }}>Loading…</p>
+        </div>
+      ) : totalCount === 0 ? (
         <div className="table-wrap">
           <EmptyState title={emptyTitle ?? 'No records'} desc={emptyDesc ?? 'Try adjusting your search or filters.'} />
         </div>
@@ -123,14 +142,14 @@ export default function DataTable<T>({
           {totalPages > 1 && (
             <div className="pagination">
               <span className="pagination__info">
-                Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length}
+                Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount}
               </span>
               <div className="pagination__controls">
-                <button className="icon-btn" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>
+                <button className="icon-btn" disabled={currentPage === 1} onClick={() => goPage(currentPage - 1)}>
                   <ChevronLeft size={16} />
                 </button>
                 <span className="chip">{currentPage} / {totalPages}</span>
-                <button className="icon-btn" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}>
+                <button className="icon-btn" disabled={currentPage === totalPages} onClick={() => goPage(currentPage + 1)}>
                   <ChevronRight size={16} />
                 </button>
               </div>

@@ -108,8 +108,12 @@ export default function Dashboard() {
   // District summary (from sites on cash+bank entries)
   const districtSummary = useMemo(() => {
     if (!SHOW_DASHBOARD_CHARTS) return [] as Array<{ name: string; value: number }>
+    const districtNames = nameMap(lookups.districts)
     const siteDistrict: Record<string, string> = {}
-    lookups.sites.forEach((s) => { siteDistrict[s.id] = s.district || 'Unassigned' })
+    lookups.sites.forEach((s) => {
+      const d = s.district || 'Unassigned'
+      siteDistrict[s.id] = districtNames[d] ?? d
+    })
     const totals: Record<string, number> = {}
     const add = (siteId: string | null | undefined, amt: number) => {
       if (!siteId) return

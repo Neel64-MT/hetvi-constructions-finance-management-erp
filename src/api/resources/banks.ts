@@ -1,16 +1,23 @@
 import { apiRequest } from '../client'
+import { buildQuery, type MasterListParams } from '../listParams'
 import type { Paginated } from '../types'
 import type { Bank, Status } from '../../types'
 
 export type BankInput = Omit<Bank, 'id' | 'createdAt' | 'status'> & { status?: Status }
 
-export async function listBanks(params?: { page?: number; limit?: number; search?: string; status?: Status }) {
-  const q = new URLSearchParams()
-  q.set('page', String(params?.page ?? 1))
-  q.set('limit', String(params?.limit ?? 100))
-  if (params?.search) q.set('search', params.search)
-  if (params?.status) q.set('status', params.status)
-  return apiRequest<Paginated<Bank>>(`/banks?${q.toString()}`)
+export async function listBanks(params?: MasterListParams) {
+  return apiRequest<Paginated<Bank>>(`/banks${buildQuery({
+    page: params?.page ?? 1,
+    limit: params?.limit ?? 20,
+    search: params?.search,
+    status: params?.status,
+    sortBy: params?.sortBy,
+    sortOrder: params?.sortOrder,
+  })}`)
+}
+
+export async function getBank(id: string): Promise<Bank> {
+  return apiRequest<Bank>(`/banks/${id}`)
 }
 
 export async function createBank(input: BankInput): Promise<Bank> {

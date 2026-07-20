@@ -25,6 +25,7 @@ export interface BaseRow {
 
 export interface Bank extends BaseRow {
   name: string
+  accountName?: string
   accountNumber: string
   ifsc: string
   branchAddress: string
@@ -100,6 +101,66 @@ export interface Item extends BaseRow {
   unit?: string
   notes?: string
   status: Status
+}
+
+/** Phase 2 unified masters (API-backed). */
+export interface District extends BaseRow {
+  name: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Category extends BaseRow {
+  name: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface SubCategory extends BaseRow {
+  name: string
+  categoryId: ID
+  categoryName?: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Agency extends BaseRow {
+  name: string
+  districtId: ID
+  districtName?: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Role extends BaseRow {
+  code: string
+  name: string
+  description?: string
+  isSystem: boolean
+  isActive: boolean
+  updatedAt?: string
+}
+
+export interface RoleDetail extends Role {
+  permissionIds: string[]
+}
+
+/** Admin user list/detail from API (no password). */
+export interface AdminUser extends BaseRow {
+  name: string
+  email: string
+  phone?: string
+  isActive: boolean
+  roleId: string
+  roleCode: string
+  roles: string[]
+  displayRole: string
+  districtId?: string
+  districtName?: string
+  agencyId?: string
+  agencyName?: string
+  updatedAt?: string
+  lastLoginAt?: string
 }
 
 // ---- Transactions ---------------------------------------------------------
@@ -263,10 +324,39 @@ export interface Settings {
   companyName: string
 }
 
+export interface ApiSettings {
+  company: {
+    companyName: string
+    address?: string
+    gstin?: string
+    openingCashBalance?: number
+  }
+  application: {
+    appName: string
+    locale: string
+  }
+  financialYear: {
+    startMonth: number
+    endMonth: number
+    label?: string
+  }
+  preferences: {
+    dateFormat: string
+    currency: string
+    timeZone: string
+    theme: string | null
+  }
+}
+
 // ---- DB shape -------------------------------------------------------------
 
 export interface Collections {
   banks: Bank[]
+  districts: District[]
+  categories: Category[]
+  subCategories: SubCategory[]
+  agencies: Agency[]
+  roles: Role[]
   incomeCategories: IncomeCategory[]
   incomeSubCategories: IncomeSubCategory[]
   expenseCategories: ExpenseCategory[]

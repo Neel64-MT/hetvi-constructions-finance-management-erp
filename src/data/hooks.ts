@@ -20,6 +20,11 @@ export function useSettings(): Settings {
 export function useLookups() {
   return {
     banks: useCollection('banks'),
+    districts: useCollection('districts'),
+    categories: useCollection('categories'),
+    subCategories: useCollection('subCategories'),
+    agencies: useCollection('agencies'),
+    roles: useCollection('roles'),
     incomeCategories: useCollection('incomeCategories'),
     incomeSubCategories: useCollection('incomeSubCategories'),
     expenseCategories: useCollection('expenseCategories'),

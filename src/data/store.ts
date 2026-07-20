@@ -809,6 +809,17 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
   return changed
 }
 
+function ensurePhase2MasterCollections(db: Collections): boolean {
+  let changed = false
+  const seeded = seedDB()
+  if (!Array.isArray(db.districts)) { db.districts = seeded.districts; changed = true }
+  if (!Array.isArray(db.categories)) { db.categories = seeded.categories; changed = true }
+  if (!Array.isArray(db.subCategories)) { db.subCategories = seeded.subCategories; changed = true }
+  if (!Array.isArray(db.agencies)) { db.agencies = seeded.agencies; changed = true }
+  if (!Array.isArray(db.roles)) { db.roles = seeded.roles; changed = true }
+  return changed
+}
+
 function loadDB(): Collections {
   if (cache) return cache
   try {
@@ -816,6 +827,7 @@ function loadDB(): Collections {
     if (raw) {
       cache = JSON.parse(raw) as Collections
       let changed = false
+      if (ensurePhase2MasterCollections(cache)) changed = true
       if (ensureInvestorCollections(cache)) changed = true
       if (ensureLoansCollection(cache)) changed = true
       if (ensureSampleLoans(cache)) changed = true
@@ -953,7 +965,8 @@ export function resetToSeed(): void {
 
 export function clearAll(): void {
   cache = {
-    banks: [], incomeCategories: [], incomeSubCategories: [], expenseCategories: [],
+    banks: [], districts: [], categories: [], subCategories: [], agencies: [], roles: [],
+    incomeCategories: [], incomeSubCategories: [], expenseCategories: [],
     expenseSubCategories: [], sites: [], employeeCategories: [], employees: [],
     vendorCategories: [], vendors: [], items: [], bankEntries: [], cashEntries: [],
     bills: [], billSettlements: [],
