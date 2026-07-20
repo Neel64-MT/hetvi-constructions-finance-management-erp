@@ -16,6 +16,7 @@ import { useToast } from '../components/Toast'
 import { formatCurrency, formatNumber, formatPnlDateShort, financialYearStartISO, financialYearEndISO } from '../lib/format'
 import { bankBalance, cashBalance, openBillTotal, pnlBySiteAndCategory, pnlForSite, buildBalanceSheet } from '../lib/calc'
 import { nameMap, nameFrom } from '../lib/refs'
+import { extendedReportsEnabled } from '../config/features'
 
 const CHART_COLORS = ['#f97316', '#ef4444', '#eab308', '#84cc16', '#3b82f6', '#8b5cf6', '#f59e0b', '#16a34a']
 
@@ -25,6 +26,7 @@ const SHOW_DASHBOARD_CHARTS = false
 type ReportTab = 'pnl' | 'balance-sheet'
 
 export default function Dashboard() {
+  const extendedReports = extendedReportsEnabled()
   const banks = useCollection('banks')
   const bankEntries = useCollection('bankEntries')
   const cashEntries = useCollection('cashEntries')
@@ -329,7 +331,7 @@ export default function Dashboard() {
       </div>
       )}
 
-      {/* Profit & Loss / Balance Sheet — date-filtered; KPI cards / charts above are unchanged */}
+      {extendedReports ? (
       <div className="card" style={{ marginTop: 14 }}>
         {reportTab === 'pnl' && pnlSiteId ? (
           <div className="pnl-back-wrap">
@@ -415,6 +417,7 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+      ) : null}
     </div>
   )
 }

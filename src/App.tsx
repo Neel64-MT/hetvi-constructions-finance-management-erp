@@ -16,6 +16,7 @@ import Settings from './pages/Settings'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
 import { EmptyState } from './components/ui'
+import ExtendedModuleRoute from './components/ExtendedModuleRoute'
 
 function MasterRoute() {
   const { key = '' } = useParams<{ key: string }>()
@@ -25,7 +26,14 @@ function MasterRoute() {
 }
 
 function Protected({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth()
+  const { user, bootstrapping } = useAuth()
+  if (bootstrapping) {
+    return (
+      <div className="page" style={{ padding: 24 }}>
+        <p className="muted">Loading session…</p>
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/login" replace />
   return <Layout>{children}</Layout>
 }
@@ -48,12 +56,12 @@ export default function App() {
 
       <Route path="/masters/:key" element={<Protected><MasterRoute /></Protected>} />
 
-      <Route path="/investors" element={<Protected><Navigate to="/investors/profiles" replace /></Protected>} />
-      <Route path="/investors/profiles" element={<Protected><InvestorList /></Protected>} />
-      <Route path="/investors/investments" element={<Protected><InvestmentList /></Protected>} />
-      <Route path="/investors/investments/:id" element={<Protected><InvestmentDetail /></Protected>} />
+      <Route path="/investors" element={<Protected><ExtendedModuleRoute><Navigate to="/investors/profiles" replace /></ExtendedModuleRoute></Protected>} />
+      <Route path="/investors/profiles" element={<Protected><ExtendedModuleRoute><InvestorList /></ExtendedModuleRoute></Protected>} />
+      <Route path="/investors/investments" element={<Protected><ExtendedModuleRoute><InvestmentList /></ExtendedModuleRoute></Protected>} />
+      <Route path="/investors/investments/:id" element={<Protected><ExtendedModuleRoute><InvestmentDetail /></ExtendedModuleRoute></Protected>} />
 
-      <Route path="/loans" element={<Protected><LoanList /></Protected>} />
+      <Route path="/loans" element={<Protected><ExtendedModuleRoute><LoanList /></ExtendedModuleRoute></Protected>} />
 
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
 

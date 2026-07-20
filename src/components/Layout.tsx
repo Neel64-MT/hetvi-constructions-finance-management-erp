@@ -6,6 +6,7 @@ import {
   Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { extendedModulesEnabled } from '../config/features'
 import ConfirmDialog from './ConfirmDialog'
 
 type NavNode =
@@ -58,6 +59,17 @@ const NAV: NavNode[] = [
   },
   { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={18} /> },
 ]
+
+function filterNav(nodes: NavNode[]): NavNode[] {
+  if (extendedModulesEnabled()) return nodes
+  return nodes.filter((n) => {
+    if (n.type === 'leaf') return n.to !== '/loans'
+    if (n.label === 'Investor') return false
+    return true
+  })
+}
+
+const NAV_VISIBLE = filterNav(NAV)
 
 function collectPaths(node: NavNode): string[] {
   return node.type === 'leaf' ? [node.to] : node.children.flatMap(collectPaths)
@@ -142,11 +154,14 @@ function Sidebar({
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => activeGroups(NAV, location.pathname))
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => activeGroups(NAV_VISIBLE, location.pathname))
   const [logoutOpen, setLogoutOpen] = useState(false)
   const toggle = (label: string) => setExpanded((e) => ({ ...e, [label]: !e[label] }))
 
-  const doLogout = () => { setLogoutOpen(false); logout(); navigate('/login') }
+  const doLogout = () => {
+    setLogoutOpen(false)
+    void logout().finally(() => navigate('/login'))
+  }
 
   return (
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
@@ -168,7 +183,7 @@ function Sidebar({
 
       <nav className="sidebar__nav">
         <NavTree
-          nodes={NAV} depth={0} expanded={expanded} toggle={toggle} pathname={location.pathname}
+          nodes={NAV_VISIBLE} depth={0} expanded={expanded} toggle={toggle} pathname={location.pathname}
           onNavigate={onNavigate} collapsed={collapsed}
           onGroupClickCollapsed={(label) => { onExpandForGroup(label); setExpanded((e) => ({ ...e, [label]: true })) }}
         />

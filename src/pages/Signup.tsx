@@ -54,7 +54,7 @@ export default function Signup() {
     return e
   }
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const nextErrors = validate(form)
     setErrors(nextErrors)
@@ -63,7 +63,7 @@ export default function Signup() {
 
     setSubmitting(true)
     try {
-      const res = signup({
+      const res = await signup({
         name: form.name,
         email: form.email,
         password: form.password,

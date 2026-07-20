@@ -13,13 +13,13 @@ export default function Login() {
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState('')
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim() || !password) {
       setError('Email and password are required.')
       return
     }
-    const res = login(email, password, rememberMe)
+    const res = await login(email, password, rememberMe)
     if (res.ok) navigate('/')
     else setError(res.error ?? 'Login failed')
   }

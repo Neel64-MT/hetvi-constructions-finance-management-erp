@@ -35,6 +35,8 @@ export interface ReferenceCheck {
 export interface MasterConfig {
   key: string
   collection: CollectionName
+  /** When set and API mode is on, CRUD goes through REST instead of local store. */
+  apiResource?: 'banks'
   title: string
   singular: string
   desc: string
@@ -47,6 +49,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
   banks: {
     key: 'banks',
     collection: 'banks',
+    apiResource: 'banks',
     title: 'Bank Master',
     singular: 'Bank',
     desc: '',

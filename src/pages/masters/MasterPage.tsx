@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Pencil, Trash2, Power } from 'lucide-react'
 import type { MasterConfig, MasterFieldConfig } from './masterConfigs'
 import { useCollection, useLookups, type Lookups } from '../../data/hooks'
@@ -13,13 +13,23 @@ import { formatCurrency } from '../../lib/format'
 import { isDirty } from '../../lib/dirty'
 import { useToast } from '../../components/Toast'
 import { blockNegativeNumberKeys, parseNonNegativeInput } from '../../lib/numbers'
+import { isApiEnabled } from '../../config/env'
+import { syncBanksFromApi } from '../../data/banksSync'
+import * as banksApi from '../../api/resources/banks'
+import type { Status } from '../../types'
 
 type Row = Record<string, any>
 
 export default function MasterPage({ config }: { config: MasterConfig }) {
   const rows = useCollection(config.collection) as unknown as Row[]
+  const apiMaster = config.apiResource === 'banks' && isApiEnabled()
   const lookups = useLookups()
   const { toast } = useToast()
+
+  useEffect(() => {
+    if (!apiMaster) return
+    syncBanksFromApi().catch(() => toast('Failed to load banks from API', 'error'))
+  }, [apiMaster, toast])
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
@@ -73,7 +83,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     return Object.keys(e).length === 0
   }
 
-  const save = () => {
+  const save = async () => {
     const editKeys = config.fields.map((f) => f.name)
     if (editing && !isDirty(form, editing, editKeys)) return
     if (!validate()) return
@@ -82,6 +92,22 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
       let v = form[f.name]
       if (f.type === 'number') v = Number(v) || 0
       payload[f.name] = v
+    }
+    if (apiMaster && config.apiResource === 'banks') {
+      try {
+        if (editing) {
+          await banksApi.updateBank(editing.id, payload)
+          toast(`${config.singular} updated`)
+        } else {
+          await banksApi.createBank(payload as Parameters<typeof banksApi.createBank>[0])
+          toast(`${config.singular} created`)
+        }
+        await syncBanksFromApi()
+        setModalOpen(false)
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Save failed', 'error')
+      }
+      return
     }
     if (editing) {
       update(config.collection, editing.id, payload)
@@ -93,8 +119,18 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     setModalOpen(false)
   }
 
-  const toggleStatus = (row: Row) => {
+  const toggleStatus = async (row: Row) => {
     const next = row.status === 'active' ? 'inactive' : 'active'
+    if (apiMaster && config.apiResource === 'banks') {
+      try {
+        await banksApi.setBankStatus(row.id, next as Status)
+        await syncBanksFromApi()
+        toast(`${config.singular} ${next === 'active' ? 'activated' : 'deactivated'}`, 'info')
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Status update failed', 'error')
+      }
+      return
+    }
     update(config.collection, row.id, { status: next } as any)
     toast(`${config.singular} ${next === 'active' ? 'activated' : 'deactivated'}`, 'info')
   }
@@ -110,12 +146,23 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     return { count, label: labels.join(', ') }
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return
     const { count, label } = countReferences(deleteTarget)
     if (count > 0) {
       toast(`Cannot delete — referenced by ${label}. Deactivate instead.`, 'error')
       setDeleteTarget(null)
+      return
+    }
+    if (apiMaster && config.apiResource === 'banks') {
+      try {
+        await banksApi.deleteBank(deleteTarget.id)
+        await syncBanksFromApi()
+        toast(`${config.singular} deleted`, 'info')
+        setDeleteTarget(null)
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Delete failed', 'error')
+      }
       return
     }
     remove(config.collection, deleteTarget.id)

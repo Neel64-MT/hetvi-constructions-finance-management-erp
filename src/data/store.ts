@@ -862,6 +862,14 @@ export function getCollection<K extends CollectionName>(name: K): Collections[K]
   return loadDB()[name]
 }
 
+/** Replace a collection snapshot (e.g. after API sync) and notify subscribers. */
+export function replaceCollection<K extends CollectionName>(name: K, rows: Collections[K]): void {
+  const db = loadDB()
+  db[name] = rows
+  persist()
+  emit()
+}
+
 export function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
   return 'id_' + Math.random().toString(36).slice(2) + Date.now().toString(36)

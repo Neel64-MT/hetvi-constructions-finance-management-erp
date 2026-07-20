@@ -1,7 +1,9 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { getCollection, insert } from '../data/store'
+import { isApiEnabled } from '../config/env'
+import { apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
+import { syncBanksFromApi } from '../data/banksSync'
 
-// Placeholder auth only (Section 0 / 14 — real roles are TBD).
 interface AuthUser {
   id: string
   name: string
@@ -11,9 +13,10 @@ interface AuthUser {
 
 interface AuthContextValue {
   user: AuthUser | null
-  login: (email: string, password: string, rememberMe?: boolean) => { ok: boolean; error?: string }
-  signup: (input: { name: string; email: string; password: string }) => { ok: boolean; error?: string }
-  logout: () => void
+  bootstrapping: boolean
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<{ ok: boolean; error?: string }>
+  signup: (input: { name: string; email: string; password: string }) => Promise<{ ok: boolean; error?: string }>
+  logout: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -47,10 +50,52 @@ function clearStoredUser() {
   sessionStorage.removeItem(STORAGE_KEY)
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(() => readStoredUser())
+function toAuthUser(u: AuthUserPayload): AuthUser {
+  return { id: u.id, name: u.name, email: u.email, role: u.role }
+}
 
-  const login: AuthContextValue['login'] = (email, password, rememberMe = true) => {
+async function afterApiLogin(user: AuthUser, rememberMe: boolean) {
+  persistUser(user, rememberMe)
+  await syncBanksFromApi()
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const apiMode = isApiEnabled()
+  const [user, setUser] = useState<AuthUser | null>(() => (apiMode ? null : readStoredUser()))
+  const [bootstrapping, setBootstrapping] = useState(apiMode)
+
+  useEffect(() => {
+    if (!apiMode) return
+    let cancelled = false
+    ;(async () => {
+      const restored = await tryRestoreSession()
+      if (cancelled) return
+      if (restored) {
+        const authUser = toAuthUser(restored)
+        setUser(authUser)
+        persistUser(authUser, true)
+        await syncBanksFromApi()
+      }
+      setBootstrapping(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [apiMode])
+
+  const login: AuthContextValue['login'] = async (email, password, rememberMe = true) => {
+    if (apiMode) {
+      try {
+        const data = await apiLogin(email, password)
+        const authUser = toAuthUser(data.user)
+        setUser(authUser)
+        await afterApiLogin(authUser, rememberMe)
+        return { ok: true }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Invalid email or password.'
+        return { ok: false, error: msg }
+      }
+    }
     const match = getCollection('users').find(
       (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password,
     )
@@ -61,7 +106,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { ok: true }
   }
 
-  const signup: AuthContextValue['signup'] = ({ name, email, password }) => {
+  const signup: AuthContextValue['signup'] = async ({ name, email, password }) => {
+    if (apiMode) {
+      try {
+        const data = await apiSignup({ name, email, password })
+        const authUser = toAuthUser(data.user)
+        setUser(authUser)
+        await afterApiLogin(authUser, true)
+        return { ok: true }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Signup failed.'
+        return { ok: false, error: msg }
+      }
+    }
     const trimmedEmail = email.trim().toLowerCase()
     const exists = getCollection('users').some((u) => u.email.toLowerCase() === trimmedEmail)
     if (exists) return { ok: false, error: 'An account with this email already exists.' }
@@ -84,12 +141,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { ok: true }
   }
 
-  const logout = () => {
+  const logout: AuthContextValue['logout'] = async () => {
+    if (apiMode) await apiLogout()
     setUser(null)
     clearStoredUser()
   }
 
-  return <AuthContext.Provider value={{ user, login, signup, logout }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={{ user, bootstrapping, login, signup, logout }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth(): AuthContextValue {
