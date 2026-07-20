@@ -14,6 +14,13 @@ export function fieldErrorsFromApi(err: unknown): Record<string, string> {
 
 export function messageFromApi(err: unknown, fallback = 'Request failed'): string {
   if (err instanceof ApiError) return err.message || fallback
-  if (err instanceof Error) return err.message
+  if (err instanceof Error) {
+    const msg = err.message || fallback
+    // Never surface raw JSON/HTML parse noise to the user
+    if (/Unexpected token|is not valid JSON|<!DOCTYPE/i.test(msg)) {
+      return 'Unable to reach the API. Check that the backend is running on port 3000.'
+    }
+    return msg
+  }
   return fallback
 }

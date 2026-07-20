@@ -6,7 +6,6 @@ import {
   Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { extendedModulesEnabled } from '../config/features'
 import { isApiEnabled } from '../config/env'
 import { canReadMasters, hasPermission } from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
@@ -61,15 +60,6 @@ const NAV: NavNode[] = [
   },
   { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={18} /> },
 ]
-
-function filterNav(nodes: NavNode[]): NavNode[] {
-  if (extendedModulesEnabled()) return nodes
-  return nodes.filter((n) => {
-    if (n.type === 'leaf') return n.to !== '/loans'
-    if (n.label === 'Investor') return false
-    return true
-  })
-}
 
 function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
   if (!isApiEnabled()) return nodes
@@ -181,7 +171,7 @@ function Sidebar({
   const navigate = useNavigate()
   const location = useLocation()
 
-  const navVisible = useMemo(() => withApiNav(filterNav(NAV), user), [user])
+  const navVisible = useMemo(() => withApiNav(NAV, user), [user])
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => activeGroups(navVisible, location.pathname))
   const [logoutOpen, setLogoutOpen] = useState(false)

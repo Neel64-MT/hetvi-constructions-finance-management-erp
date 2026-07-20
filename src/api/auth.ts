@@ -17,21 +17,37 @@ interface LoginData {
   user: AuthUserPayload
 }
 
-export async function apiLogin(email: string, password: string): Promise<LoginData> {
+export interface ForgotPasswordResult {
+  message: string
+  devToken?: string
+}
+
+export async function apiLogin(
+  email: string,
+  password: string,
+  rememberMe = true,
+): Promise<LoginData> {
   const data = await apiRequest<LoginData>('/auth/login', {
     method: 'POST',
-    body: { email, password },
+    body: { email, password, rememberMe },
     auth: false,
+    credentialsMode: 'include',
   })
   setAccessToken(data.accessToken)
   return data
 }
 
-export async function apiSignup(input: { name: string; email: string; password: string }): Promise<LoginData> {
+export async function apiSignup(input: {
+  name: string
+  email: string
+  password: string
+  confirmPassword: string
+}): Promise<LoginData> {
   const data = await apiRequest<LoginData>('/auth/signup', {
     method: 'POST',
     body: input,
     auth: false,
+    credentialsMode: 'include',
   })
   setAccessToken(data.accessToken)
   return data
@@ -53,4 +69,24 @@ export async function tryRestoreSession(): Promise<AuthUserPayload | null> {
   } catch {
     return null
   }
+}
+
+export async function apiForgotPassword(email: string): Promise<ForgotPasswordResult> {
+  return apiRequest<ForgotPasswordResult>('/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+    auth: false,
+  })
+}
+
+export async function apiResetPassword(input: {
+  token: string
+  password: string
+  confirmPassword: string
+}): Promise<null> {
+  return apiRequest<null>('/auth/reset-password', {
+    method: 'POST',
+    body: input,
+    auth: false,
+  })
 }

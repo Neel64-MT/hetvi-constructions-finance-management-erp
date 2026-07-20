@@ -21,7 +21,35 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
 }
 
 async function parseEnvelope<T>(res: Response): Promise<ApiEnvelope<T>> {
-  const json = (await res.json()) as ApiEnvelope<T>
+  const contentType = res.headers.get('content-type') ?? ''
+  const raw = await res.text()
+
+  if (!raw.trim()) {
+    throw new ApiError(
+      res.ok ? 'Empty response from server' : `Request failed (${res.status})`,
+      res.status,
+    )
+  }
+
+  if (!contentType.includes('application/json') && raw.trimStart().startsWith('<')) {
+    throw new ApiError(
+      res.status >= 500
+        ? 'Server error. Please try again later.'
+        : 'Unable to reach the API. Check that the backend is running on port 3000.',
+      res.status || 0,
+    )
+  }
+
+  let json: ApiEnvelope<T>
+  try {
+    json = JSON.parse(raw) as ApiEnvelope<T>
+  } catch {
+    throw new ApiError(
+      'Unable to reach the API. Check that the backend is running on port 3000.',
+      res.status || 0,
+    )
+  }
+
   if (!json.success) {
     throw new ApiError(json.message || 'Request failed', res.status, json.errors)
   }
@@ -73,7 +101,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   }
 
-  let res = await fetch(url, init)
+  let res: Response
+  try {
+    res = await fetch(url, init)
+  } catch {
+    throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+  }
 
   if (res.status === 401 && useAuth && !path.includes('/auth/refresh')) {
     const refreshed = await refreshAccessToken()
@@ -81,7 +114,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       const retryHeaders = new Headers(init.headers)
       const token = getAccessToken()
       if (token) retryHeaders.set('Authorization', `Bearer ${token}`)
-      res = await fetch(url, { ...init, headers: retryHeaders })
+      try {
+        res = await fetch(url, { ...init, headers: retryHeaders })
+      } catch {
+        throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+      }
     }
   }
 

@@ -3,6 +3,8 @@ import Layout from './components/Layout'
 import { useAuth } from './context/AuthContext'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 import Dashboard from './pages/Dashboard'
 import ManageBank from './pages/bank/ManageBank'
 import ManageCash from './pages/cash/ManageCash'
@@ -17,7 +19,6 @@ import UsersPage from './pages/admin/UsersPage'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
 import { EmptyState } from './components/ui'
-import ExtendedModuleRoute from './components/ExtendedModuleRoute'
 
 function MasterRoute() {
   const { key = '' } = useParams<{ key: string }>()
@@ -45,6 +46,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/signup" element={user ? <Navigate to="/" replace /> : <Signup />} />
+      <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotPassword />} />
+      <Route path="/reset-password" element={user ? <Navigate to="/" replace /> : <ResetPassword />} />
 
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/bank" element={<Protected><ManageBank /></Protected>} />
@@ -57,12 +60,12 @@ export default function App() {
 
       <Route path="/masters/:key" element={<Protected><MasterRoute /></Protected>} />
 
-      <Route path="/investors" element={<Protected><ExtendedModuleRoute><Navigate to="/investors/profiles" replace /></ExtendedModuleRoute></Protected>} />
-      <Route path="/investors/profiles" element={<Protected><ExtendedModuleRoute><InvestorList /></ExtendedModuleRoute></Protected>} />
-      <Route path="/investors/investments" element={<Protected><ExtendedModuleRoute><InvestmentList /></ExtendedModuleRoute></Protected>} />
-      <Route path="/investors/investments/:id" element={<Protected><ExtendedModuleRoute><InvestmentDetail /></ExtendedModuleRoute></Protected>} />
+      <Route path="/investors" element={<Protected><Navigate to="/investors/profiles" replace /></Protected>} />
+      <Route path="/investors/profiles" element={<Protected><InvestorList /></Protected>} />
+      <Route path="/investors/investments" element={<Protected><InvestmentList /></Protected>} />
+      <Route path="/investors/investments/:id" element={<Protected><InvestmentDetail /></Protected>} />
 
-      <Route path="/loans" element={<Protected><ExtendedModuleRoute><LoanList /></ExtendedModuleRoute></Protected>} />
+      <Route path="/loans" element={<Protected><LoanList /></Protected>} />
 
       <Route path="/admin/users" element={<Protected><UsersPage /></Protected>} />
 

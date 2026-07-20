@@ -1087,6 +1087,38 @@ input[type='number']::-webkit-inner-spin-button {
   font-weight: 700;
 }
 
+.password-input {
+  position: relative;
+  width: 100%;
+}
+
+.password-input__field {
+  padding-right: 42px;
+}
+
+.password-input__toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.password-input__toggle:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
 .radio-row {
   display: flex;
   gap: 8px;
@@ -1881,6 +1913,18 @@ input[type='number']::-webkit-inner-spin-button {
   height: 15px;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+.login-forgot {
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.login-forgot:hover {
+  text-decoration: underline;
 }
 
 .login-switch {

@@ -3,6 +3,7 @@ import { getCollection, insert } from '../data/store'
 import { isApiEnabled } from '../config/env'
 import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
 import { syncMasterLookups } from '../data/masterLookupsSync'
+import { messageFromApi } from '../lib/apiErrors'
 
 interface AuthUser {
   id: string
@@ -16,7 +17,12 @@ interface AuthContextValue {
   user: AuthUser | null
   bootstrapping: boolean
   login: (email: string, password: string, rememberMe?: boolean) => Promise<{ ok: boolean; error?: string }>
-  signup: (input: { name: string; email: string; password: string }) => Promise<{ ok: boolean; error?: string }>
+  signup: (input: {
+    name: string
+    email: string
+    password: string
+    confirmPassword: string
+  }) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
 }
 
@@ -99,14 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login: AuthContextValue['login'] = async (email, password, rememberMe = true) => {
     if (apiMode) {
       try {
-        const data = await apiLogin(email, password)
+        const data = await apiLogin(email, password, rememberMe)
         let authUser = toAuthUser(data.user)
         authUser = await afterApiLogin(authUser, rememberMe)
         setUser(authUser)
         return { ok: true }
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'Invalid email or password.'
-        return { ok: false, error: msg }
+        return { ok: false, error: messageFromApi(e, 'Invalid email or password.') }
       }
     }
     const match = getCollection('users').find(
@@ -119,17 +124,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { ok: true }
   }
 
-  const signup: AuthContextValue['signup'] = async ({ name, email, password }) => {
+  const signup: AuthContextValue['signup'] = async ({ name, email, password, confirmPassword }) => {
     if (apiMode) {
       try {
-        const data = await apiSignup({ name, email, password })
+        const data = await apiSignup({ name, email, password, confirmPassword })
         let authUser = toAuthUser(data.user)
         authUser = await afterApiLogin(authUser, true)
         setUser(authUser)
         return { ok: true }
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'Signup failed.'
-        return { ok: false, error: msg }
+        return { ok: false, error: messageFromApi(e, 'Signup failed.') }
       }
     }
     const trimmedEmail = email.trim().toLowerCase()
