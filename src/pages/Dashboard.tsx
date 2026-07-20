@@ -338,8 +338,8 @@ export default function Dashboard() {
             </button>
           </div>
         ) : null}
-        <div className="card__head">
-          <div>
+        <div className="card__head card__head--report">
+          <div className="card__head-main">
             <div className="report-tabs">
               <button
                 type="button"
@@ -371,7 +371,7 @@ export default function Dashboard() {
                   : 'Expense by category, income by site'}
             </div>
           </div>
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          <div className="card__head-filters">
             <Field label="From date">
               <input className="input" type="date" value={pnlFrom} onChange={(e) => setPnlFrom(e.target.value)} />
             </Field>

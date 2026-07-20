@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './context/AuthContext'
 import Login from './pages/Login'
+import Signup from './pages/Signup'
 import Dashboard from './pages/Dashboard'
 import ManageBank from './pages/bank/ManageBank'
 import ManageCash from './pages/cash/ManageCash'
@@ -34,6 +35,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+      <Route path="/signup" element={user ? <Navigate to="/" replace /> : <Signup />} />
 
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/bank" element={<Protected><ManageBank /></Protected>} />
