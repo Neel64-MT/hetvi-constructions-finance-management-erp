@@ -44,7 +44,15 @@ const EXPORT_HEADERS = [
   'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Bank', 'Category', 'Vendor', 'Site', 'Class', 'Reference', 'Notes',
 ]
 
+import { isApiEnabled } from '../../config/env'
+import ManageBankApi from '../finance/ManageBankApi'
+
 export default function ManageBank() {
+  if (isApiEnabled()) return <ManageBankApi />
+  return <ManageBankLocal />
+}
+
+function ManageBankLocal() {
   const entries = useCollection('bankEntries')
   const banks = useCollection('banks')
   const lookups = useLookups()

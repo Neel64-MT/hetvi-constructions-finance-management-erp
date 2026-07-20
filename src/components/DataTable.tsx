@@ -43,7 +43,7 @@ export default function DataTable<T>({
   columns, rows, searchText, searchPlaceholder = 'Search…',
   searchQuery: controlledQuery, onSearchChange, pageSize = 10,
   emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
-  serverSide, total: serverTotal, page: serverPage, onPageChange, loading,
+  serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
 }: DataTableProps<T>) {
   const [internalQuery, setInternalQuery] = useState('')
   const [internalPage, setInternalPage] = useState(1)
@@ -106,11 +106,7 @@ export default function DataTable<T>({
         </div>
       )}
 
-      {loading ? (
-        <div className="table-wrap">
-          <p className="muted" style={{ padding: 24 }}>Loading…</p>
-        </div>
-      ) : totalCount === 0 ? (
+      {totalCount === 0 ? (
         <div className="table-wrap">
           <EmptyState title={emptyTitle ?? 'No records'} desc={emptyDesc ?? 'Try adjusting your search or filters.'} />
         </div>

@@ -18,7 +18,9 @@ import { useAuth } from '../../context/AuthContext'
 import { canWriteMasters } from '../../lib/permissions'
 import { syncBanksFromApi } from '../../data/banksSync'
 import { syncMasterLookups } from '../../data/masterLookupsSync'
+import * as openingBalancesApi from '../../api/resources/openingBalances'
 import type { Status } from '../../types'
+import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 type Row = Record<string, any>
 
@@ -44,6 +46,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null)
   const [editLoading, setEditLoading] = useState(false)
+  useSyncPageLoading(master.apiMode && (master.loading || editLoading))
 
   const filterField = config.fields.find((f) => f.filterable)
   const statusField = config.statusField ?? 'status'
@@ -132,7 +135,16 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
       payload[f.name] = v
     }
     try {
-      if (editing) {
+      if (master.apiMode && config.apiResource === 'banks' && editing) {
+        const newOpening = Number(payload.openingBalance)
+        const oldOpening = Number(editing.openingBalance)
+        if (newOpening !== oldOpening) {
+          await openingBalancesApi.patchBankOpeningBalance(editing.id, newOpening)
+        }
+        const { openingBalance: _omit, ...rest } = payload
+        await master.updateRow(editing.id, rest)
+        toast(`${config.singular} updated`)
+      } else if (editing) {
         await master.updateRow(editing.id, payload)
         toast(`${config.singular} updated`)
       } else {
@@ -315,7 +327,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         page={master.page}
         pageSize={master.limit}
         onPageChange={master.setPage}
-        loading={master.loading}
+        loading={false}
         searchPlaceholder={`Search ${config.singular.toLowerCase()}…`}
         emptyTitle={`No ${config.singular.toLowerCase()} records`}
         emptyDesc={`Click "Add ${config.singular}" to create the first one.`}
@@ -335,23 +347,19 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           </>
         }
       >
-        {editLoading ? (
-          <p className="muted">Loading…</p>
-        ) : (
-          <div className="form-grid">
-            {config.fields.map((f) => (
-              <FieldInput
-                key={f.name}
-                field={f}
-                value={form[f.name]}
-                error={errors[f.name]}
-                lookups={lookups}
-                disabled={nameDisabled && f.name === 'name'}
-                onChange={(v) => setField(f.name, v)}
-              />
-            ))}
-          </div>
-        )}
+        <div className="form-grid">
+          {config.fields.map((f) => (
+            <FieldInput
+              key={f.name}
+              field={f}
+              value={form[f.name]}
+              error={errors[f.name]}
+              lookups={lookups}
+              disabled={nameDisabled && f.name === 'name'}
+              onChange={(v) => setField(f.name, v)}
+            />
+          ))}
+        </div>
       </Modal>
 
       <ConfirmDialog

@@ -4,6 +4,7 @@ import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
+import { isApiEnabled } from '../../config/env'
 
 export type CashForm = Partial<CashEntry>
 
@@ -16,8 +17,17 @@ interface Props {
 
 export default function CashEntryForm({ value, errors, lookups, onChange }: Props) {
   const flow: FlowType = value.flowType ?? 'expense'
-  const categories = flow === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-  const subCategories = flow === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
+  const apiMode = isApiEnabled()
+  const categories = apiMode
+    ? lookups.categories
+    : flow === 'income'
+      ? lookups.incomeCategories
+      : lookups.expenseCategories
+  const subCategories = apiMode
+    ? lookups.subCategories
+    : flow === 'income'
+      ? lookups.incomeSubCategories
+      : lookups.expenseSubCategories
   const subOptions = subCategories.filter((s) => s.categoryId === value.categoryId)
   const set = (patch: CashForm) => onChange(patch)
 

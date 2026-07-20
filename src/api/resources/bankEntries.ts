@@ -1,0 +1,49 @@
+import { apiRequest } from '../client'
+import { buildQuery } from '../listParams'
+import type {
+  CreateBankEntryBody,
+  FinanceListParams,
+  FinanceListResult,
+  LedgerEntryDto,
+  UpdateBankEntryBody,
+} from '../financeTypes'
+
+function listQuery(params?: FinanceListParams) {
+  return buildQuery({
+    page: params?.page ?? 1,
+    limit: params?.limit ?? 20,
+    search: params?.search,
+    fromDate: params?.fromDate,
+    toDate: params?.toDate,
+    bankId: params?.bankId,
+    flowType: params?.flowType,
+    entryType: params?.entryType,
+    categoryId: params?.categoryId,
+    subCategoryId: params?.subCategoryId,
+    agencyId: params?.agencyId,
+    districtId: params?.districtId,
+    entryClass: params?.entryClass,
+    sortBy: params?.sortBy ?? 'date',
+    sortOrder: params?.sortOrder ?? 'desc',
+  })
+}
+
+export async function listBankEntries(params?: FinanceListParams): Promise<FinanceListResult> {
+  return apiRequest<FinanceListResult>(`/bank-entries${listQuery(params)}`)
+}
+
+export async function getBankEntry(id: string): Promise<LedgerEntryDto> {
+  return apiRequest<LedgerEntryDto>(`/bank-entries/${id}`)
+}
+
+export async function createBankEntry(body: CreateBankEntryBody): Promise<LedgerEntryDto> {
+  return apiRequest<LedgerEntryDto>('/bank-entries', { method: 'POST', body })
+}
+
+export async function updateBankEntry(id: string, body: UpdateBankEntryBody): Promise<LedgerEntryDto> {
+  return apiRequest<LedgerEntryDto>(`/bank-entries/${id}`, { method: 'PATCH', body })
+}
+
+export async function deleteBankEntry(id: string): Promise<void> {
+  await apiRequest<null>(`/bank-entries/${id}`, { method: 'DELETE' })
+}

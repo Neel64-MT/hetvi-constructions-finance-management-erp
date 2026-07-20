@@ -1,0 +1,160 @@
+import type {
+  BankOperation,
+  CashOperation,
+  CreateBankEntryBody,
+  CreateCashEntryBody,
+  LedgerEntryDto,
+  UpdateBankEntryBody,
+  UpdateCashEntryBody,
+} from '../api/financeTypes'
+import type { BankEntry, CapexOpex, CashEntry, EntrySource, FlowType } from '../types'
+
+/** Row used in register tables when API mode attaches server balance. */
+export type BankEntryRow = BankEntry & { balanceAfter?: number }
+export type CashEntryRow = CashEntry & { balanceAfter?: number }
+
+function flowToBankOperation(flowType: FlowType): BankOperation {
+  return flowType === 'income' ? 'income' : 'expense'
+}
+
+function flowToCashOperation(flowType: FlowType): CashOperation {
+  return flowType === 'income' ? 'income' : 'expense'
+}
+
+export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
+  const flowType = form.flowType ?? 'expense'
+  return {
+    operation: flowToBankOperation(flowType),
+    date: form.date!,
+    title: (form.title ?? '').trim() || 'Entry',
+    amount: Number(form.amount),
+    bankId: form.bankId!,
+    categoryId: form.categoryId ?? undefined,
+    subCategoryId: form.subCategoryId ?? undefined,
+    reference: form.reference?.trim() || undefined,
+    notes: form.notes?.trim() || undefined,
+    capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
+  }
+}
+
+export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
+  const base = bankFormToCreateBody(form)
+  return {
+    operation: base.operation,
+    date: base.date,
+    title: base.title,
+    amount: base.amount,
+    bankId: base.bankId,
+    categoryId: base.categoryId,
+    subCategoryId: base.subCategoryId,
+    reference: base.reference,
+    notes: base.notes,
+    capexOpex: base.capexOpex,
+  }
+}
+
+export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
+  const flowType = form.flowType ?? 'expense'
+  return {
+    operation: flowToCashOperation(flowType),
+    date: form.date!,
+    title: (form.title ?? '').trim() || 'Entry',
+    amount: Number(form.amount),
+    categoryId: form.categoryId ?? undefined,
+    subCategoryId: form.subCategoryId ?? undefined,
+    notes: form.notes?.trim() || undefined,
+    capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
+  }
+}
+
+export function cashFormToUpdateBody(form: CashFormLike): UpdateCashEntryBody {
+  const base = cashFormToCreateBody(form)
+  return {
+    operation: base.operation,
+    date: base.date,
+    title: base.title,
+    amount: base.amount,
+    categoryId: base.categoryId,
+    subCategoryId: base.subCategoryId,
+    notes: base.notes,
+    capexOpex: base.capexOpex,
+  }
+}
+
+export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
+  const flowType: FlowType =
+    dto.flowType === 'income' || dto.flowType === 'expense' ? dto.flowType : 'expense'
+  return {
+    id: dto.id,
+    createdAt: dto.createdAt,
+    date: dto.date,
+    title: dto.title,
+    entryType: dto.entryType,
+    amount: dto.amount,
+    paymentMode: 'bank',
+    bankId: dto.bankId ?? null,
+    capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
+    flowType,
+    categoryId: dto.categoryId ?? null,
+    subCategoryId: dto.subCategoryId ?? null,
+    vendorId: null,
+    siteId: null,
+    paymentByEmployeeId: null,
+    paidByEmployeeId: null,
+    reference: dto.reference ?? '',
+    notes: dto.notes ?? '',
+    source: (dto.source as EntrySource) ?? 'manual',
+    billId: null,
+    balanceAfter: dto.balanceAfter,
+  }
+}
+
+export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
+  const flowType: FlowType =
+    dto.flowType === 'income' || dto.flowType === 'expense' ? dto.flowType : 'expense'
+  return {
+    id: dto.id,
+    createdAt: dto.createdAt,
+    date: dto.date,
+    title: dto.title,
+    entryType: dto.entryType,
+    amount: dto.amount,
+    flowType,
+    categoryId: dto.categoryId ?? null,
+    subCategoryId: dto.subCategoryId ?? null,
+    vendorId: null,
+    siteId: null,
+    receiverEmployeeId: null,
+    paymentByEmployeeId: null,
+    capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
+    notes: dto.notes ?? '',
+    source: (dto.source as EntrySource) ?? 'manual',
+    billId: null,
+    balanceAfter: dto.balanceAfter,
+  }
+}
+
+/** Minimal shape for bank/cash forms */
+export interface BankFormLike {
+  date?: string
+  title?: string
+  amount?: number
+  bankId?: string | null
+  flowType?: FlowType
+  categoryId?: string | null
+  subCategoryId?: string | null
+  reference?: string
+  notes?: string
+  capexOpex?: CapexOpex
+}
+
+export interface CashFormLike {
+  date?: string
+  title?: string
+  amount?: number
+  flowType?: FlowType
+  categoryId?: string | null
+  subCategoryId?: string | null
+  notes?: string
+  capexOpex?: CapexOpex
+}

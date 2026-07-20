@@ -10,8 +10,10 @@ import { isApiEnabled } from '../config/env'
 import * as settingsApi from '../api/resources/settings'
 import { ApiError } from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import { hasPermission } from '../lib/permissions'
+import { hasPermission, canWriteFinance } from '../lib/permissions'
 import { fieldErrorsFromApi, messageFromApi } from '../lib/apiErrors'
+import * as openingBalancesApi from '../api/resources/openingBalances'
+import { useSyncPageLoading } from '../context/PageLoadingContext'
 
 export default function Settings() {
   const settings = useSettings()
@@ -19,6 +21,7 @@ export default function Settings() {
   const { user, logout } = useAuth()
   const apiMode = isApiEnabled()
   const canWrite = hasPermission(user, 'settings:write')
+  const canWriteCashOpening = canWriteFinance(user) || canWrite
 
   const [companyName, setCompanyName] = useState(settings.companyName)
   const [openingCash, setOpeningCash] = useState(String(settings.openingCashBalance))
@@ -26,6 +29,7 @@ export default function Settings() {
   const [loading, setLoading] = useState(apiMode)
   const [saving, setSaving] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  useSyncPageLoading(apiMode && loading)
 
   useEffect(() => {
     if (!apiMode) return
@@ -34,9 +38,10 @@ export default function Settings() {
       setLoading(true)
       try {
         const data = await settingsApi.getSettings()
+        const ob = await openingBalancesApi.getOpeningBalances().catch(() => null)
         if (cancelled) return
         setCompanyName(data.company?.companyName ?? '')
-        setOpeningCash(String(data.company?.openingCashBalance ?? 0))
+        setOpeningCash(String(ob?.openingCashBalance ?? data.company?.openingCashBalance ?? 0))
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
           await logout()
@@ -55,12 +60,12 @@ export default function Settings() {
       setSaving(true)
       setFieldErrors({})
       try {
-        await settingsApi.patchSettings({
-          company: {
-            companyName,
-            openingCashBalance: Number(openingCash) || 0,
-          },
-        })
+        if (canWrite) {
+          await settingsApi.patchSettings({ company: { companyName } })
+        }
+        if (canWriteCashOpening) {
+          await openingBalancesApi.patchCashOpeningBalance(Number(openingCash) || 0)
+        }
         saveSettings({ companyName, openingCashBalance: Number(openingCash) || 0 })
         toast('Settings saved')
       } catch (e) {
@@ -70,6 +75,10 @@ export default function Settings() {
         }
         if (e instanceof ApiError && e.status === 403) {
           toast('You do not have permission to save settings', 'error')
+          return
+        }
+        if (e instanceof ApiError && e.status === 409) {
+          toast(messageFromApi(e, 'Opening cash balance cannot be changed after transactions exist'), 'error')
           return
         }
         setFieldErrors(fieldErrorsFromApi(e))
@@ -91,9 +100,6 @@ export default function Settings() {
         <div className="card">
           <div className="card__head"><div className="card__title">General</div></div>
           <div className="card__body">
-            {loading ? (
-              <p className="muted">Loading settings…</p>
-            ) : (
               <div className="stack" style={{ gap: 15 }}>
                 <Field label="Company Name" error={fieldErrors.companyName}>
                   <input className="input" value={companyName} disabled={apiMode && !canWrite} onChange={(e) => setCompanyName(e.target.value)} />
@@ -104,7 +110,7 @@ export default function Settings() {
                     type="number"
                     min={0}
                     step="any"
-                    disabled={apiMode && !canWrite}
+                    disabled={apiMode && !canWriteCashOpening}
                     value={openingCash}
                     onKeyDown={blockNegativeNumberKeys}
                     onChange={(e) => {
@@ -117,12 +123,11 @@ export default function Settings() {
                   />
                 </Field>
                 <div>
-                  <button className="btn btn--primary" onClick={save} disabled={saving || (apiMode && !canWrite)}>
+                  <button className="btn btn--primary" onClick={save} disabled={saving || (apiMode && !canWrite && !canWriteCashOpening)}>
                     <Save size={16} /> {saving ? 'Saving…' : 'Save settings'}
                   </button>
                 </div>
               </div>
-            )}
           </div>
         </div>
 

@@ -1,0 +1,115 @@
+import type { Paginated } from './types'
+import type { CapexOpex, EntrySource, EntryType, FlowType } from '../types'
+
+export type RegisterType = 'bank' | 'cash'
+export type BankOperation = 'deposit' | 'withdrawal' | 'income' | 'expense'
+export type CashOperation = 'income' | 'expense' | 'adjustment'
+
+export interface LedgerEntryDto {
+  id: string
+  registerType: RegisterType
+  date: string
+  title: string
+  entryType: EntryType
+  amount: number
+  entryClass: string
+  flowType: FlowType | null
+  source: EntrySource | string
+  bankId?: string
+  bankName?: string
+  categoryId?: string
+  categoryName?: string
+  subCategoryId?: string
+  subCategoryName?: string
+  agencyId?: string
+  agencyName?: string
+  districtId?: string
+  districtName?: string
+  reference?: string
+  notes?: string
+  capexOpex?: CapexOpex | string
+  attachmentKey?: string
+  previousBalance: number
+  balanceAfter: number
+  transferId?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FinanceListSummary {
+  currentBalance?: number
+}
+
+export type FinanceListResult = Paginated<LedgerEntryDto> & {
+  summary?: FinanceListSummary
+}
+
+export interface FinanceListParams {
+  page?: number
+  limit?: number
+  search?: string
+  fromDate?: string
+  toDate?: string
+  bankId?: string
+  flowType?: FlowType
+  entryType?: EntryType
+  categoryId?: string
+  subCategoryId?: string
+  agencyId?: string
+  districtId?: string
+  entryClass?: string
+  sortBy?: string
+  sortOrder?: 'asc' | 'desc'
+}
+
+export interface CreateBankEntryBody {
+  operation: BankOperation
+  date: string
+  title: string
+  amount: number
+  bankId: string
+  categoryId?: string
+  subCategoryId?: string
+  agencyId?: string
+  districtId?: string
+  reference?: string
+  notes?: string
+  capexOpex?: CapexOpex
+  attachmentKey?: string
+}
+
+export type UpdateBankEntryBody = Partial<Omit<CreateBankEntryBody, 'operation'>> & {
+  operation?: BankOperation
+}
+
+export interface CreateCashEntryBody {
+  operation: CashOperation
+  entryType?: EntryType
+  date: string
+  title: string
+  amount: number
+  categoryId?: string
+  subCategoryId?: string
+  agencyId?: string
+  districtId?: string
+  reference?: string
+  notes?: string
+  capexOpex?: CapexOpex
+  attachmentKey?: string
+}
+
+export type UpdateCashEntryBody = Partial<Omit<CreateCashEntryBody, 'operation'>> & {
+  operation?: CashOperation
+}
+
+export interface OpeningBalancesSummary {
+  openingCashBalance: number
+  currentCashBalance: number
+  cashLedgerFromDate: string | null
+  banks: {
+    bankId: string
+    bankName: string
+    openingBalance: number
+    currentBalance: number
+  }[]
+}

@@ -1,0 +1,357 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown } from 'lucide-react'
+import type { BankEntry } from '../../types'
+import { useCollection, useLookups } from '../../data/hooks'
+import { PageHeader, Field, Badge } from '../../components/ui'
+import DataTable, { type Column } from '../../components/DataTable'
+import Modal from '../../components/Modal'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import SearchSelect from '../../components/SearchSelect'
+import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
+import CountUp from '../../components/CountUp'
+import { useToast } from '../../components/Toast'
+import { toOptions, nameMap, nameFrom } from '../../lib/refs'
+import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { incomeAmount, expenseAmount } from '../../lib/calc'
+import { isDirty } from '../../lib/dirty'
+import BankEntryForm, { type BankForm } from '../bank/BankEntryForm'
+import { useServerRegister, type BankRegisterFilters } from './useServerRegister'
+import type { BankEntryRow } from '../../lib/financeMappers'
+import * as openingBalancesApi from '../../api/resources/openingBalances'
+import { useAuth } from '../../context/AuthContext'
+import { canWriteFinance } from '../../lib/permissions'
+import { useSyncPageLoading } from '../../context/PageLoadingContext'
+
+const emptyForm = (): BankForm => ({
+  date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
+  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
+  vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
+  reference: '', notes: '', source: 'manual',
+})
+
+const BANK_EDIT_KEYS = [
+  'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
+  'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
+  'reference', 'notes',
+]
+
+const EXPORT_HEADERS = [
+  'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Bank', 'Category', 'Vendor', 'Site', 'Class', 'Reference', 'Notes',
+]
+
+export default function ManageBankApi() {
+  const banks = useCollection('banks')
+  const lookups = useLookups()
+  const { toast } = useToast()
+  const { user, logout } = useAuth()
+  const canWrite = canWriteFinance(user)
+  const register = useServerRegister('bank')
+  useSyncPageLoading(register.loading)
+
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editing, setEditing] = useState<BankEntryRow | null>(null)
+  const [form, setForm] = useState<BankForm>(emptyForm())
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [deleteTarget, setDeleteTarget] = useState<BankEntryRow | null>(null)
+  const [allBanksBalance, setAllBanksBalance] = useState<number | null>(null)
+  const [periodOpening, setPeriodOpening] = useState(0)
+
+  const [filters, setFilters] = useState({
+    bankId: null as string | null, siteId: null as string | null, vendorId: null as string | null,
+    entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
+    from: monthStartISO(), to: todayISO(),
+  })
+
+  const apiFilters: BankRegisterFilters = useMemo(() => ({
+    bankId: filters.bankId,
+    entryType: filters.entryType,
+    from: filters.from,
+    to: filters.to,
+  }), [filters.bankId, filters.entryType, filters.from, filters.to])
+
+  useEffect(() => {
+    register.setPage(1)
+  }, [filters.bankId, filters.entryType, filters.from, filters.to, register.setPage])
+
+  useEffect(() => {
+    void register.refresh(apiFilters)
+  }, [apiFilters, register.page, register.debouncedSearch, register.refresh])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const ob = await openingBalancesApi.getOpeningBalances()
+        if (cancelled) return
+        if (filters.bankId) {
+          const row = ob.banks.find((b) => b.bankId === filters.bankId)
+          setPeriodOpening(row?.openingBalance ?? 0)
+        } else {
+          setPeriodOpening(ob.banks.reduce((s, b) => s + b.openingBalance, 0))
+        }
+        setAllBanksBalance(ob.banks.reduce((s, b) => s + b.currentBalance, 0))
+      } catch {
+        /* KPI fallback uses list summary */
+      }
+    })()
+    return () => { cancelled = true }
+  }, [filters.bankId, register.items.length])
+
+  const handleAuthError = async (e: unknown) => {
+    const { fieldErrors, message, status } = register.parseApiError(e)
+    if (status === 401) {
+      await logout()
+      return
+    }
+    if (status === 403) {
+      toast('You do not have permission for this action', 'error')
+      return
+    }
+    setErrors(fieldErrors)
+    toast(message, 'error')
+  }
+
+  const maps = useMemo(() => ({
+    bank: nameMap(banks), site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
+    cat: nameMap(lookups.categories), sub: nameMap(lookups.subCategories),
+  }), [banks, lookups])
+
+  const catName = (e: BankEntry) => nameFrom(maps.cat, e.categoryId)
+
+  const rows = register.items as BankEntryRow[]
+
+  const totalBalance = useMemo(() => {
+    if (filters.bankId && register.summary?.currentBalance != null) {
+      return register.summary.currentBalance
+    }
+    if (allBanksBalance != null) return allBanksBalance
+    return register.summary?.currentBalance ?? 0
+  }, [filters.bankId, register.summary, allBanksBalance])
+
+  const totals = useMemo(() => ({
+    totalIncome: register.periodTotals.totalIncome,
+    totalExpense: register.periodTotals.totalExpense,
+    totalBalance,
+    incomeCount: register.periodTotals.incomeCount,
+    expenseCount: register.periodTotals.expenseCount,
+  }), [register.periodTotals, totalBalance])
+
+  const activeFilterCount = [
+    filters.bankId, filters.siteId, filters.vendorId, filters.entryType, filters.capexOpex,
+    filters.from !== monthStartISO() ? filters.from : null,
+    filters.to !== todayISO() ? filters.to : null,
+  ].filter(Boolean).length
+
+  const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
+  const openEdit = (e: BankEntryRow) => {
+    if (e.source !== 'manual') {
+      toast('This entry is linked to a bill or transfer and cannot be edited here', 'error')
+      return
+    }
+    setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true)
+  }
+
+  const validate = (f: BankForm): Record<string, string> => {
+    const e: Record<string, string> = {}
+    if (!f.date) e.date = 'Required'
+    if (!f.entryType) e.entryType = 'Required'
+    if (!f.amount || Number(f.amount) <= 0) e.amount = 'Amount must be greater than 0'
+    if (!f.bankId) e.bankId = 'Bank required'
+    if (!f.capexOpex) e.capexOpex = 'Required'
+    if (!f.title?.trim()) e.title = 'Required'
+    return e
+  }
+
+  const save = async () => {
+    if (editing && !isDirty(form, editing, BANK_EDIT_KEYS)) return
+    const e = validate(form)
+    setErrors(e)
+    if (Object.keys(e).length) return
+    try {
+      if (editing) {
+        await register.updateEntry(editing.id, form)
+        toast('Bank entry updated')
+      } else {
+        await register.createEntry(form)
+        toast('Bank entry added')
+      }
+      setModalOpen(false)
+      await register.refresh(apiFilters)
+    } catch (err) {
+      await handleAuthError(err)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    if (deleteTarget.source !== 'manual') {
+      toast('This entry is linked to a bill or transfer and cannot be deleted here', 'error')
+      setDeleteTarget(null)
+      return
+    }
+    try {
+      await register.removeEntry(deleteTarget.id)
+      toast('Bank entry deleted', 'info')
+      setDeleteTarget(null)
+      await register.refresh(apiFilters)
+    } catch (err) {
+      await handleAuthError(err)
+    }
+  }
+
+  const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
+
+  const columns: Column<BankEntryRow>[] = [
+    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
+    { key: 'title', header: 'Particular', render: (e) => {
+      const sub = e.subCategoryId ? nameFrom(maps.sub, e.subCategoryId) : ''
+      const subLabel = sub && sub !== '—' ? sub : ''
+      return (
+        <div>
+          <div className="cell-strong">{e.title || '—'}</div>
+          {subLabel && <div className="faint" style={{ fontSize: 11 }}>{subLabel}</div>}
+        </div>
+      )
+    } },
+    { key: 'income', header: 'Income', align: 'right', render: (e) => {
+      const v = incomeAmount(e.entryType, e.amount)
+      return v == null ? <span className="faint">—</span> : <span className="amount-pos">{formatCurrency(v)}</span>
+    } },
+    { key: 'expense', header: 'Expense', align: 'right', render: (e) => {
+      const v = expenseAmount(e.entryType, e.amount)
+      return v == null ? <span className="faint">—</span> : <span className="amount-neg">{formatCurrency(v)}</span>
+    } },
+    { key: 'balance', header: 'Balance', align: 'right', render: (e) => (
+      <span className="mono cell-strong">{formatCurrency(e.balanceAfter ?? 0)}</span>
+    ) },
+    { key: 'bank', header: 'Bank', render: (e) => <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
+    { key: 'cat', header: 'Category', render: (e) => <span className="cell-muted">{catName(e)}</span> },
+    { key: 'vendor', header: 'Vendor', render: (e) => <span className="cell-muted">{nameFrom(maps.vendor, e.vendorId)}</span> },
+    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
+    { key: 'actions', header: '', align: 'right', render: (e) => (
+      <span className="row-actions">
+        {canWrite && (
+          <>
+            <button className="icon-btn" title="Edit" onClick={() => openEdit(e)} disabled={e.source !== 'manual'}><Pencil size={15} /></button>
+            <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)} disabled={e.source !== 'manual'}><Trash2 size={15} /></button>
+          </>
+        )}
+      </span>
+    ) },
+  ]
+
+  const onImportClick = () => toast('Excel import is not available when connected to the API', 'info')
+
+  return (
+    <div>
+      <PageHeader
+        title="Bank Register"
+        actions={
+          <>
+            <button className="btn" onClick={onImportClick} disabled={!canWrite}><FileUp size={16} /> Excel Import</button>
+            {canWrite && (
+              <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add Entry</button>
+            )}
+          </>
+        }
+      />
+
+      <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
+        <div className="filters">
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
+          <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
+          <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
+          <Field label="Type">
+            <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as '' | 'credit' | 'debit' })}>
+              <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
+            </select>
+          </Field>
+          <Field label="Class">
+            <select className="select" value={filters.capexOpex} onChange={(e) => setFilters({ ...filters, capexOpex: e.target.value as '' | 'capex' | 'opex' | 'other' })}>
+              <option value="">All</option><option value="capex">CapEx</option><option value="opex">OpEx</option><option value="other">Other</option>
+            </select>
+          </Field>
+          <div style={{ display: 'flex', alignItems: 'end' }}>
+            {activeFilterCount > 0 && (
+              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+            )}
+          </div>
+        </div>
+      </CollapsibleFilterPanel>
+
+      <div className="kpi-grid">
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Income</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={totals.totalIncome} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--green)' }}><TrendingUp size={20} /></div>
+          </div>
+          <div className="kpi__foot">{totals.incomeCount} credit entries</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Expense</div><div className="kpi__value" style={{ fontSize: 22 }}><CountUp value={totals.totalExpense} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--red)' }}><TrendingDown size={20} /></div>
+          </div>
+          <div className="kpi__foot">{totals.expenseCount} debit entries</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi__top">
+            <div><div className="kpi__label">Total Balance</div><div className="kpi__value"><CountUp value={totals.totalBalance} format={formatCurrency} /></div></div>
+            <div className="kpi__icon" style={{ background: 'var(--orange)' }}><Wallet size={20} /></div>
+          </div>
+          <div className="kpi__foot">Opening {formatCurrency(periodOpening)}</div>
+        </div>
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={rows}
+        rowKey={(e) => e.id}
+        searchPlaceholder="Search particular / reference…"
+        searchQuery={register.search}
+        onSearchChange={register.setSearch}
+        emptyTitle="No bank entries"
+        emptyDesc="Add an entry or adjust filters."
+        pageSize={register.limit}
+        serverSide
+        total={register.total}
+        page={register.page}
+        onPageChange={register.setPage}
+        loading={false}
+        exportConfig={undefined}
+      />
+
+      <Modal
+        open={modalOpen}
+        title={editing ? 'Edit Bank Entry' : 'Add Bank Entry'}
+        subtitle="Bank Register"
+        size="lg"
+        onClose={() => setModalOpen(false)}
+        footer={<>
+          <button className="btn" onClick={() => setModalOpen(false)} disabled={register.saving}>Cancel</button>
+          <button
+            className="btn btn--primary"
+            onClick={() => void save()}
+            disabled={register.saving || (!!editing && !isDirty(form, editing, BANK_EDIT_KEYS))}
+          >
+            {register.saving ? 'Saving…' : editing ? 'Save changes' : 'Add entry'}
+          </button>
+        </>}
+      >
+        <BankEntryForm value={form} errors={errors} lookups={lookups} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />
+      </Modal>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete bank entry?"
+        message={`This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
+        confirmLabel="Delete" danger
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  )
+}

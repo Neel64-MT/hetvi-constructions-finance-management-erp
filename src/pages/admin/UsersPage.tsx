@@ -15,6 +15,7 @@ import { hasPermission } from '../../lib/permissions'
 import { fieldErrorsFromApi, messageFromApi } from '../../lib/apiErrors'
 import { isApiEnabled } from '../../config/env'
 import type { AdminUser } from '../../types'
+import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 type Row = AdminUser
 
@@ -39,6 +40,7 @@ function UsersPageContent() {
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [loading, setLoading] = useState(false)
+  useSyncPageLoading(loading)
   const [filterRole, setFilterRole] = useState<string | null>(null)
   const [filterDistrict, setFilterDistrict] = useState<string | null>(null)
   const [filterAgency, setFilterAgency] = useState<string | null>(null)
@@ -293,7 +295,7 @@ function UsersPageContent() {
         page={page}
         pageSize={10}
         onPageChange={setPage}
-        loading={loading}
+        loading={false}
         emptyTitle="No users"
         emptyDesc="Add a user to get started."
       />

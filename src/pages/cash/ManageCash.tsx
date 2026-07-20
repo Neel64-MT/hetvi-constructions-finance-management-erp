@@ -42,7 +42,15 @@ const EXPORT_HEADERS = [
   'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Site', 'Party', 'Class', 'Notes',
 ]
 
+import { isApiEnabled } from '../../config/env'
+import ManageCashApi from '../finance/ManageCashApi'
+
 export default function ManageCash() {
+  if (isApiEnabled()) return <ManageCashApi />
+  return <ManageCashLocal />
+}
+
+function ManageCashLocal() {
   const entries = useCollection('cashEntries')
   const lookups = useLookups()
   const settings = useSettings()

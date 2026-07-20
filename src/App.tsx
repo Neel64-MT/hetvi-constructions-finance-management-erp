@@ -19,6 +19,7 @@ import UsersPage from './pages/admin/UsersPage'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
 import { EmptyState } from './components/ui'
+import PageLoadingInset from './components/PageLoadingInset'
 
 function MasterRoute() {
   const { key = '' } = useParams<{ key: string }>()
@@ -30,11 +31,7 @@ function MasterRoute() {
 function Protected({ children }: { children: React.ReactNode }) {
   const { user, bootstrapping } = useAuth()
   if (bootstrapping) {
-    return (
-      <div className="page" style={{ padding: 24 }}>
-        <p className="muted">Loading session…</p>
-      </div>
-    )
+    return <PageLoadingInset fullscreen />
   }
   if (!user) return <Navigate to="/login" replace />
   return <Layout>{children}</Layout>

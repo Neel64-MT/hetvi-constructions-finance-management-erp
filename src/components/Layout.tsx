@@ -9,6 +9,8 @@ import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
 import { canReadMasters, hasPermission } from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
+import PageLoadingInset from './PageLoadingInset'
+import { usePageLoading } from '../context/PageLoadingContext'
 
 type NavNode =
   | { type: 'leaf'; to: string; label: string; icon?: ReactNode; end?: boolean }
@@ -288,6 +290,7 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
 const COLLAPSE_KEY = 'finerp_sidebar_collapsed'
 
 export default function Layout({ children }: { children: ReactNode }) {
+  const { pageLoading } = usePageLoading()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [isMobile, setIsMobile] = useState(() =>
@@ -326,6 +329,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <Topbar onMenu={handleMenu} open={menuOpen} />
         <div className="content">{children}</div>
       </div>
+      {pageLoading && <PageLoadingInset fullscreen />}
     </div>
   )
 }
