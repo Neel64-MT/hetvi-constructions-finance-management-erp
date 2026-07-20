@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
-  LogOut, Settings as SettingsIcon, PanelsTopLeft,
+  LogOut, Settings as SettingsIcon, X,
   Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -130,12 +130,13 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
 }
 
 function Sidebar({
-  open, collapsed, onNavigate, onExpandForGroup,
+  open, collapsed, onNavigate, onExpandForGroup, onClose,
 }: {
   open: boolean
   collapsed: boolean
   onNavigate: () => void
   onExpandForGroup: (label: string) => void
+  onClose: () => void
 }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -155,6 +156,14 @@ function Sidebar({
           <div className="brand__name">Fin<span>ERP</span></div>
           <div className="brand__subtitle">Hetvi Constructions Ltd.</div>
         </div>
+        <button
+          type="button"
+          className="icon-btn-dark sidebar__close"
+          onClick={onClose}
+          aria-label="Close sidebar"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       <nav className="sidebar__nav">
@@ -273,9 +282,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <Sidebar
         open={mobileOpen}
-        collapsed={collapsed}
+        collapsed={isMobile ? false : collapsed}
         onNavigate={() => setMobileOpen(false)}
         onExpandForGroup={() => setCollapsed(false)}
+        onClose={() => setMobileOpen(false)}
       />
       <div className="main">
         <Topbar onMenu={handleMenu} open={menuOpen} />
