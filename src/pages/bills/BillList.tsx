@@ -18,7 +18,9 @@ import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
 import { billDashboardTotals } from '../../lib/calc'
 import { createBill, deleteBillCascade, type BillInput } from '../../lib/bills'
+import { isApiEnabled } from '../../config/env'
 import BillForm, { type BillFormState } from './BillForm'
+import BillListApi from './BillListApi'
 
 const emptyForm = (direction: BillDirection): BillFormState => ({
   direction, date: todayISO(), billNumber: '', reference: '', vendorId: null, siteId: null, itemId: null,
@@ -37,7 +39,7 @@ const emptyFilters = () => ({
 
 type BillFilters = ReturnType<typeof emptyFilters>
 
-export default function BillList({ direction }: { direction: BillDirection }) {
+function BillListDemo({ direction }: { direction: BillDirection }) {
   const bills = useCollection('bills')
   const settlements = useCollection('billSettlements')
   const lookups = useLookups()
@@ -49,7 +51,6 @@ export default function BillList({ direction }: { direction: BillDirection }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Bill | null>(null)
 
-  // Separate filter + search state per direction (Inward ≠ Outward)
   const [filtersByDir, setFiltersByDir] = useState<Record<BillDirection, BillFilters>>({
     inward: emptyFilters(),
     outward: emptyFilters(),
@@ -97,7 +98,7 @@ export default function BillList({ direction }: { direction: BillDirection }) {
     const q = searchQuery.trim().toLowerCase()
     if (!q) return rows
     return rows.filter((b) => billSearchText(b).toLowerCase().includes(q))
-  }, [rows, searchQuery])
+  }, [rows, searchQuery, billSearchText])
 
   const dash = useMemo(
     () => billDashboardTotals(searchedRows, settlements, direction),
@@ -288,4 +289,9 @@ export default function BillList({ direction }: { direction: BillDirection }) {
       />
     </div>
   )
+}
+
+export default function BillList({ direction }: { direction: BillDirection }) {
+  if (isApiEnabled()) return <BillListApi direction={direction} />
+  return <BillListDemo direction={direction} />
 }

@@ -48,11 +48,6 @@ export default function ForgotPassword() {
   return (
     <AuthShell>
       <form className="login-card" onSubmit={submit} noValidate>
-        <div className="login-lockup" aria-label="Hetvi Construction Limited">
-          <img className="login-lockup__mark" src="/brand-mark.svg" alt="" />
-          <div className="login-lockup__text">Hetvi Construction Limited</div>
-        </div>
-
         <h2>Forgot password</h2>
         <p className="muted">Enter your email and we&apos;ll send reset instructions.</p>
 

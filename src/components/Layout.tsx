@@ -10,6 +10,7 @@ import { isApiEnabled } from '../config/env'
 import { canReadMasters, hasPermission } from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
 import PageLoadingInset from './PageLoadingInset'
+import BrandMark from './BrandMark'
 import { usePageLoading } from '../context/PageLoadingContext'
 
 type NavNode =
@@ -20,13 +21,7 @@ const NAV: NavNode[] = [
   { type: 'leaf', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={18} />, end: true },
   { type: 'leaf', to: '/bank', label: 'Manage Bank', icon: <Landmark size={18} /> },
   { type: 'leaf', to: '/cash', label: 'Manage Cash', icon: <Wallet size={18} /> },
-  {
-    type: 'group', label: 'Bill Management', icon: <ReceiptText size={18} />,
-    children: [
-      { type: 'leaf', to: '/bills/inward', label: 'Bill Inward' },
-      { type: 'leaf', to: '/bills/outward', label: 'Bill Outward' },
-    ],
-  },
+  { type: 'leaf', to: '/bills/inward', label: 'Bill Inward', icon: <ReceiptText size={18} /> },
   {
     type: 'group', label: 'Masters', icon: <Database size={18} />,
     children: [
@@ -148,7 +143,7 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               <span className="nav-item__label">{node.label}</span>
               <ChevronRight size={isTop ? 15 : 13} className={`nav-caret ${open ? 'open' : ''}`} />
             </button>
-            {open && !collapsed && (
+            {open && (
               <div className="nav-group__children">
                 <NavTree nodes={node.children} depth={depth + 1} expanded={expanded} toggle={toggle} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} onGroupClickCollapsed={onGroupClickCollapsed} />
               </div>
@@ -187,10 +182,9 @@ function Sidebar({
   return (
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
       <div className="sidebar__brand">
-        <img className="brand__mark" src="/brand-logo.svg" alt="FinERP" />
+        <BrandMark className="brand__mark" />
         <div className="brand__text">
           <div className="brand__name">Fin<span>ERP</span></div>
-          <div className="brand__subtitle">Hetvi Constructions Ltd.</div>
         </div>
         <button
           type="button"
@@ -220,12 +214,10 @@ function Sidebar({
 
         <div className="user-chip">
           <div className="user-chip__avatar">{(user?.name ?? 'A').slice(0, 1).toUpperCase()}</div>
-          {!collapsed && (
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="user-chip__name">{user?.name ?? 'Admin'}</div>
-              <div className="user-chip__role">{user?.role ?? 'admin'}</div>
-            </div>
-          )}
+          <div className="user-chip__meta">
+            <div className="user-chip__name">{user?.name ?? 'Admin'}</div>
+            <div className="user-chip__role">{user?.role ?? 'admin'}</div>
+          </div>
           <button className="icon-btn-dark" title="Logout" onClick={() => setLogoutOpen(true)}>
             <LogOut size={16} />
           </button>

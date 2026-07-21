@@ -63,10 +63,6 @@ export default function ResetPassword() {
     return (
       <AuthShell>
         <div className="login-card">
-          <div className="login-lockup" aria-label="Hetvi Construction Limited">
-            <img className="login-lockup__mark" src="/brand-mark.svg" alt="" />
-            <div className="login-lockup__text">Hetvi Construction Limited</div>
-          </div>
           <h2>Reset password</h2>
           <p className="muted">This reset link is missing or invalid.</p>
           <p className="login-switch">
@@ -82,11 +78,6 @@ export default function ResetPassword() {
   return (
     <AuthShell>
       <form className="login-card" onSubmit={submit} noValidate>
-        <div className="login-lockup" aria-label="Hetvi Construction Limited">
-          <img className="login-lockup__mark" src="/brand-mark.svg" alt="" />
-          <div className="login-lockup__text">Hetvi Construction Limited</div>
-        </div>
-
         <h2>Reset password</h2>
         <p className="muted">Choose a new password for your account.</p>
 

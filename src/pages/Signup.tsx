@@ -80,11 +80,6 @@ export default function Signup() {
   return (
     <AuthShell>
       <form className="login-card" onSubmit={submit} noValidate>
-        <div className="login-lockup" aria-label="Hetvi Construction Limited">
-          <img className="login-lockup__mark" src="/brand-mark.svg" alt="" />
-          <div className="login-lockup__text">Hetvi Construction Limited</div>
-        </div>
-
         <h2>Create account</h2>
         <p className="muted">Sign up for your finance workspace.</p>
 

@@ -8,7 +8,11 @@ import { formatCurrency } from '../../lib/format'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import type { BillInput } from '../../lib/bills'
 
-export type BillFormState = BillInput
+/** Demo uses vendor/site/item FKs; API mode uses vendorId as agencyId + siteName/itemName. */
+export type BillFormState = BillInput & {
+  siteName?: string
+  itemName?: string
+}
 
 interface Props {
   direction: BillDirection
@@ -18,12 +22,18 @@ interface Props {
   onChange: (patch: Partial<BillFormState>) => void
   /** When true, date cannot be changed (used on Edit Bill). */
   disableDate?: boolean
+  /** API mode: agencies for party; Site/Item use master dropdowns (names sent to API). */
+  apiMode?: boolean
 }
 
-export default function BillForm({ direction, value, errors, lookups, onChange, disableDate = false }: Props) {
+export default function BillForm({
+  direction, value, errors, lookups, onChange, disableDate = false, apiMode = false,
+}: Props) {
   const math = computeBill(value)
   const dueLabel = direction === 'inward' ? 'Receivable (cash back)' : 'Payable (cash to give)'
   const set = (patch: Partial<BillFormState>) => onChange(patch)
+
+  const partyError = errors.vendorId || errors.agencyId
 
   return (
     <div>
@@ -44,14 +54,37 @@ export default function BillForm({ direction, value, errors, lookups, onChange, 
           <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
         </Field>
 
-        <Field label="Party / Vendor" error={errors.vendorId}>
-          <SearchSelect options={toOptions(lookups.vendors, { selectedId: value.vendorId })} value={value.vendorId ?? null} onChange={(v) => set({ vendorId: v })} placeholder="Select party…" />
+        <Field label="Party / Vendor" error={partyError}>
+          <SearchSelect
+            options={apiMode
+              ? toOptions(lookups.agencies, { selectedId: value.vendorId })
+              : toOptions(lookups.vendors, { selectedId: value.vendorId })}
+            value={value.vendorId ?? null}
+            onChange={(v) => set({ vendorId: v })}
+            placeholder="Select party…"
+          />
         </Field>
-        <Field label="Site" error={errors.siteId}>
-          <SearchSelect options={toOptions(lookups.sites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })} value={value.siteId ?? null} onChange={(v) => set({ siteId: v })} placeholder="Select site…" />
+        <Field label="Site" error={errors.siteId || errors.siteName}>
+          <SearchSelect
+            options={toOptions(lookups.sites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })}
+            value={value.siteId ?? null}
+            onChange={(v) => {
+              const site = lookups.sites.find((s) => s.id === v)
+              set({ siteId: v, siteName: site?.name ?? '' })
+            }}
+            placeholder="Select site…"
+          />
         </Field>
-        <Field label="Item" error={errors.itemId}>
-          <SearchSelect options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })} value={value.itemId ?? null} onChange={(v) => set({ itemId: v })} placeholder="Select item…" />
+        <Field label="Item" error={errors.itemId || errors.itemName}>
+          <SearchSelect
+            options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })}
+            value={value.itemId ?? null}
+            onChange={(v) => {
+              const item = lookups.items.find((it) => it.id === v)
+              set({ itemId: v, itemName: item?.name ?? '' })
+            }}
+            placeholder="Select item…"
+          />
         </Field>
 
         <Field label="Bill Type" required hint="TDS applies to service bills only">
@@ -113,7 +146,6 @@ export default function BillForm({ direction, value, errors, lookups, onChange, 
         </Field>
       </div>
 
-      {/* Live calculation preview */}
       <div className="summary-box" style={{ marginTop: 18 }}>
         <div className="row row--between" style={{ marginBottom: 8 }}>
           <strong>Calculation</strong>

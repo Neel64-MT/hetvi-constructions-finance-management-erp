@@ -16,7 +16,9 @@ import {
   type BillInput, type SettlementInput,
 } from '../../lib/bills'
 import { isDirty } from '../../lib/dirty'
+import { isApiEnabled } from '../../config/env'
 import BillForm, { type BillFormState } from './BillForm'
+import BillDetailApi from './BillDetailApi'
 
 interface SettleForm { date: string; title: string; amount: number; mode: SettlementMode; bankId: string | null; notes: string }
 
@@ -32,6 +34,11 @@ const emptySettle = (): SettleForm => ({
 })
 
 export default function BillDetail({ direction }: { direction: BillDirection }) {
+  if (isApiEnabled()) return <BillDetailApi direction={direction} />
+  return <BillDetailDemo direction={direction} />
+}
+
+function BillDetailDemo({ direction }: { direction: BillDirection }) {
   const { id } = useParams<{ id: string }>()
   const bills = useCollection('bills')
   const settlements = useCollection('billSettlements')

@@ -31,7 +31,17 @@ async function parseEnvelope<T>(res: Response): Promise<ApiEnvelope<T>> {
     )
   }
 
-  if (!contentType.includes('application/json') && raw.trimStart().startsWith('<')) {
+  const trimmed = raw.trimStart()
+  if (!contentType.includes('application/json') && trimmed.startsWith('<')) {
+    // Express default HTML error pages (when error middleware is miswired)
+    const conflictMatch = raw.match(/ConflictError:\s*([^\n<]+)/i)
+    if (conflictMatch?.[1] || res.status === 409) {
+      throw new ApiError(
+        conflictMatch?.[1]?.trim() || 'Conflict',
+        res.status || 409,
+        { code: 'CONFLICT' },
+      )
+    }
     throw new ApiError(
       res.status >= 500
         ? 'Server error. Please try again later.'
@@ -44,6 +54,14 @@ async function parseEnvelope<T>(res: Response): Promise<ApiEnvelope<T>> {
   try {
     json = JSON.parse(raw) as ApiEnvelope<T>
   } catch {
+    const conflictMatch = raw.match(/ConflictError:\s*([^\n<]+)/i)
+    if (conflictMatch?.[1] || res.status === 409) {
+      throw new ApiError(
+        conflictMatch?.[1]?.trim() || 'Conflict',
+        res.status || 409,
+        { code: 'CONFLICT' },
+      )
+    }
     throw new ApiError(
       'Unable to reach the API. Check that the backend is running on port 3000.',
       res.status || 0,
