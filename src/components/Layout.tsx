@@ -125,7 +125,7 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               className={({ isActive }) => `${isTop ? 'nav-item' : 'nav-sub'} ${isActive ? 'active' : ''}`}
             >
               {isTop ? node.icon : <span className="dot" />}
-              <span className="nav-item__label">{node.label}</span>
+              {!collapsed ? <span className="nav-item__label">{node.label}</span> : null}
             </NavLink>
           )
         }
@@ -140,8 +140,10 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               title={collapsed ? node.label : undefined}
             >
               {isTop ? node.icon : <span className="dot" />}
-              <span className="nav-item__label">{node.label}</span>
-              <ChevronRight size={isTop ? 15 : 13} className={`nav-caret ${open ? 'open' : ''}`} />
+              {!collapsed ? <span className="nav-item__label">{node.label}</span> : null}
+              {!collapsed ? (
+                <ChevronRight size={isTop ? 15 : 13} className={`nav-caret ${open ? 'open' : ''}`} />
+              ) : null}
             </button>
             {open && (
               <div className="nav-group__children">
@@ -183,9 +185,11 @@ function Sidebar({
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
       <div className="sidebar__brand">
         <BrandMark className="brand__mark" />
-        <div className="brand__text">
-          <div className="brand__name">Fin<span>ERP</span></div>
-        </div>
+        {!collapsed ? (
+          <div className="brand__text">
+            <div className="brand__name">Fin<span>ERP</span></div>
+          </div>
+        ) : null}
         <button
           type="button"
           className="icon-btn-dark sidebar__close"
@@ -207,17 +211,19 @@ function Sidebar({
       <div className="sidebar__footer">
         <NavLink to="/settings" onClick={onNavigate} title={collapsed ? 'Settings' : undefined} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <SettingsIcon size={18} />
-          <span className="nav-item__label">Settings</span>
+          {!collapsed ? <span className="nav-item__label">Settings</span> : null}
         </NavLink>
 
         <div className="sidebar__divider" />
 
         <div className="user-chip">
           <div className="user-chip__avatar">{(user?.name ?? 'A').slice(0, 1).toUpperCase()}</div>
-          <div className="user-chip__meta">
-            <div className="user-chip__name">{user?.name ?? 'Admin'}</div>
-            <div className="user-chip__role">{user?.role ?? 'admin'}</div>
-          </div>
+          {!collapsed ? (
+            <div className="user-chip__meta">
+              <div className="user-chip__name">{user?.name ?? 'Admin'}</div>
+              <div className="user-chip__role">{user?.role ?? 'admin'}</div>
+            </div>
+          ) : null}
           <button className="icon-btn-dark" title="Logout" onClick={() => setLogoutOpen(true)}>
             <LogOut size={16} />
           </button>

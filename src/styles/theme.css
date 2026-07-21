@@ -294,12 +294,6 @@ textarea {
   min-height: auto;
 }
 
-.sidebar--collapsed .brand__text {
-  max-width: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .sidebar--collapsed .brand__mark {
   width: 42px;
   height: 42px;
@@ -343,6 +337,7 @@ textarea {
   align-items: center;
   border-radius: 12px;
   margin: 0 auto;
+  overflow: hidden;
 }
 
 .sidebar--collapsed .nav-item > svg:first-child {
@@ -385,28 +380,15 @@ textarea {
   justify-content: center;
 }
 
-.sidebar--collapsed .user-chip__meta {
-  max-width: 0;
-  opacity: 0;
-  margin: 0;
-  pointer-events: none;
+.sidebar--collapsed .user-chip__meta,
+.sidebar--collapsed .nav-item__label,
+.sidebar--collapsed .nav-caret,
+.sidebar--collapsed .brand__text {
+  display: none;
 }
 
 .sidebar--collapsed .user-chip .icon-btn-dark {
   margin: 0 auto;
-}
-
-.sidebar--collapsed .nav-item__label {
-  max-width: 0;
-  opacity: 0;
-  flex: 0;
-}
-
-.sidebar--collapsed .nav-caret {
-  max-width: 0;
-  opacity: 0;
-  margin: 0;
-  pointer-events: none;
 }
 
 .brand__text {
