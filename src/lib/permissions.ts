@@ -10,6 +10,8 @@ export type Permission =
   | 'finance:write'
   | 'bills:read'
   | 'bills:write'
+  | 'investments:read'
+  | 'investments:write'
 
 export interface PermissionUser {
   permissions?: string[]
@@ -47,4 +49,12 @@ export function canReadBills(user: PermissionUser | null | undefined): boolean {
 
 export function canWriteBills(user: PermissionUser | null | undefined): boolean {
   return hasPermission(user, 'bills:write')
+}
+
+export function canReadInvestments(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'investments:read')
+}
+
+export function canWriteInvestments(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'investments:write')
 }

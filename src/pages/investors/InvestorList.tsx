@@ -10,6 +10,8 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import { useToast } from '../../components/Toast'
 import { isDirty } from '../../lib/dirty'
 import { deleteInvestor } from '../../lib/investments'
+import { isApiEnabled } from '../../config/env'
+import InvestorListApi from './InvestorListApi'
 
 interface InvestorForm {
   name: string
@@ -34,7 +36,7 @@ function phoneKey(s: string): string {
   return d.length > 10 ? d.slice(-10) : d
 }
 
-export default function InvestorList() {
+function InvestorListDemo() {
   const investors = useCollection('investors')
   const { toast } = useToast()
 
@@ -204,7 +206,7 @@ export default function InvestorList() {
         pageSize={10}
         exportConfig={{
           filename: 'investors.xlsx',
-          headers: ['Name', 'Phone' , 'Email', 'Status'],
+          headers: ['Name', 'Phone', 'Email', 'Status'],
           mapRow: (r) => ({
             Name: r.name,
             Phone: r.phone,
@@ -318,4 +320,9 @@ export default function InvestorList() {
       />
     </div>
   )
+}
+
+export default function InvestorList() {
+  if (isApiEnabled()) return <InvestorListApi />
+  return <InvestorListDemo />
 }

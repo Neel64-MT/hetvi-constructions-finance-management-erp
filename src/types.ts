@@ -14,7 +14,7 @@ export type BillKind = 'purchase' | 'service'
 export type BillStatus = 'open' | 'partial' | 'closed'
 export type SettlementMode = 'cash' | 'bank'
 /** Distinguishes hand-entered rows from ones auto-created by a bill settlement or loan. */
-export type EntrySource = 'manual' | 'bill' | 'loan'
+export type EntrySource = 'manual' | 'bill' | 'loan' | 'investment'
 
 export interface BaseRow {
   id: ID
