@@ -53,8 +53,8 @@ export default function App() {
 
       <Route path="/bills/inward" element={<Protected><BillList key="inward" direction="inward" /></Protected>} />
       <Route path="/bills/inward/:id" element={<Protected><BillDetail key="inward-detail" direction="inward" /></Protected>} />
-      <Route path="/bills/outward" element={<Protected><BillList key="outward" direction="outward" /></Protected>} />
-      <Route path="/bills/outward/:id" element={<Protected><BillDetail key="outward-detail" direction="outward" /></Protected>} />
+      <Route path="/bills/outward" element={<Navigate to="/bills/inward" replace />} />
+      <Route path="/bills/outward/:id" element={<Navigate to="/bills/inward" replace />} />
 
       <Route path="/masters/:key" element={<Protected><MasterRoute /></Protected>} />
 

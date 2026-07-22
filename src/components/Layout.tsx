@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X,
-  Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
+  Building2, ArrowDownLeft, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
@@ -247,7 +247,6 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/bank'), title: 'Manage Bank', subtitle: 'Bank register — credits & debits', icon: <Landmark size={18} /> },
   { match: (p) => p.startsWith('/cash'), title: 'Manage Cash', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
-  { match: (p) => p.startsWith('/bills/outward'), title: 'Bill Outward', subtitle: 'Bills given — track payable & settlements', icon: <ArrowUpRight size={18} /> },
   { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
