@@ -19,8 +19,8 @@ function listQuery(params?: InvestorListParams) {
   })
 }
 
-export async function listInvestors(params?: InvestorListParams): Promise<InvestorListResult> {
-  return apiRequest<InvestorListResult>(`/investors${listQuery(params)}`)
+export async function listInvestors(params?: InvestorListParams, signal?: AbortSignal): Promise<InvestorListResult> {
+  return apiRequest<InvestorListResult>(`/investors${listQuery(params)}`, { signal })
 }
 
 export async function getInvestor(id: string): Promise<InvestorDto> {

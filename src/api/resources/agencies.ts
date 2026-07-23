@@ -7,7 +7,7 @@ export type AgencyInput = { districtId: string; name: string; status?: Status }
 
 export type AgencyListParams = MasterListParams & { districtId?: string }
 
-export async function listAgencies(params?: AgencyListParams) {
+export async function listAgencies(params?: AgencyListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<Agency>>(`/agencies${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -16,7 +16,7 @@ export async function listAgencies(params?: AgencyListParams) {
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
     districtId: params?.districtId,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getAgency(id: string) {

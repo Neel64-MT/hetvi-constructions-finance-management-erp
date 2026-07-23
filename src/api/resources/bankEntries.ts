@@ -30,8 +30,11 @@ function listQuery(params?: FinanceListParams) {
   })
 }
 
-export async function listBankEntries(params?: FinanceListParams): Promise<FinanceListResult> {
-  return apiRequest<FinanceListResult>(`/bank-entries${listQuery(params)}`)
+export async function listBankEntries(
+  params?: FinanceListParams,
+  signal?: AbortSignal,
+): Promise<FinanceListResult> {
+  return apiRequest<FinanceListResult>(`/bank-entries${listQuery(params)}`, { signal })
 }
 
 export async function exportBankEntriesCsv(params?: Omit<FinanceListParams, 'export' | 'page' | 'limit'>) {

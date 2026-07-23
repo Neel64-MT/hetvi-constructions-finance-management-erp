@@ -220,8 +220,12 @@ function ManageCashLocal() {
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
-        <button className="icon-btn" title="Edit" onClick={() => openEdit(e)}><Pencil size={15} /></button>
-        <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)}><Trash2 size={15} /></button>
+        {e.source === 'manual' && (
+          <>
+            <button className="icon-btn" title="Edit" onClick={() => openEdit(e)}><Pencil size={15} /></button>
+            <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)}><Trash2 size={15} /></button>
+          </>
+        )}
       </span>
     ) },
   ]

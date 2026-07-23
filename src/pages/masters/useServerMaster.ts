@@ -32,6 +32,7 @@ export function useServerMaster(config: MasterConfig) {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const refreshRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300)
@@ -40,8 +41,15 @@ export function useServerMaster(config: MasterConfig) {
 
   const filterKey = apiResource ? listFilterKey(apiResource) : null
 
+  useEffect(() => () => {
+    abortRef.current?.abort()
+  }, [])
+
   const refresh = useCallback(async () => {
     if (!apiMode || !apiResource) return
+    abortRef.current?.abort()
+    const ac = new AbortController()
+    abortRef.current = ac
     const token = ++refreshRef.current
     setLoading(true)
     try {
@@ -54,11 +62,14 @@ export function useServerMaster(config: MasterConfig) {
         sortOrder: 'asc',
       }
       if (filterKey && parentFilter) params[filterKey] = parentFilter
-      const result = await adapter.list(params)
-      if (token !== refreshRef.current) return
+      const result = await adapter.list(params, ac.signal)
+      if (token !== refreshRef.current || ac.signal.aborted) return
       setItems(result.items as Row[])
       setTotal(result.total)
       setTotalPages(result.totalPages)
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      throw e
     } finally {
       if (token === refreshRef.current) setLoading(false)
     }

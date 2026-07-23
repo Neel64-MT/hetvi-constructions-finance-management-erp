@@ -80,7 +80,7 @@ export default function ImportModal<T>({
       }
     >
       <div className="row" style={{ gap: 10, marginBottom: 18 }}>
-        <button className="btn" onClick={() => downloadSheet(templateName, [sampleRow], headers)}>
+        <button className="btn" onClick={() => void downloadSheet(templateName, [sampleRow], headers)}>
           <Download size={15} /> Download template
         </button>
         <button className="btn btn--primary" onClick={() => fileRef.current?.click()}>

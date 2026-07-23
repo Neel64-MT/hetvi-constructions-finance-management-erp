@@ -10,7 +10,7 @@ import * as rolesApi from '../api/resources/roles'
 import type { ApiResource } from '../pages/masters/masterConfigs'
 
 export interface MasterApiAdapter<T extends { id: string }> {
-  list: (params: MasterListParams & Record<string, unknown>) => Promise<Paginated<T>>
+  list: (params: MasterListParams & Record<string, unknown>, signal?: AbortSignal) => Promise<Paginated<T>>
   get: (id: string) => Promise<T>
   create: (body: Record<string, unknown>) => Promise<T>
   update: (id: string, body: Record<string, unknown>) => Promise<T>
@@ -19,7 +19,7 @@ export interface MasterApiAdapter<T extends { id: string }> {
 }
 
 function statusMaster<T extends { id: string }>(api: {
-  list: (p: MasterListParams & Record<string, unknown>) => Promise<Paginated<T>>
+  list: (p: MasterListParams & Record<string, unknown>, signal?: AbortSignal) => Promise<Paginated<T>>
   get: (id: string) => Promise<T>
   create: (body: Record<string, unknown>) => Promise<T>
   update: (id: string, body: Record<string, unknown>) => Promise<T>

@@ -30,8 +30,8 @@ function listQuery(params?: LoanListParams) {
   })
 }
 
-export async function listLoans(params?: LoanListParams): Promise<LoanListResult> {
-  return apiRequest<LoanListResult>(`/loans${listQuery(params)}`)
+export async function listLoans(params?: LoanListParams, signal?: AbortSignal): Promise<LoanListResult> {
+  return apiRequest<LoanListResult>(`/loans${listQuery(params)}`, { signal })
 }
 
 export async function getLoan(id: string): Promise<LoanDto> {

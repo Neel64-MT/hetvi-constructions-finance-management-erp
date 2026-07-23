@@ -7,7 +7,7 @@ export type RoleInput = { name: string; description?: string; isActive?: boolean
 
 export type RoleListParams = MasterListParams & { status?: Status }
 
-export async function listRoles(params?: RoleListParams) {
+export async function listRoles(params?: RoleListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<Role>>(`/roles${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -15,7 +15,7 @@ export async function listRoles(params?: RoleListParams) {
     status: params?.status,
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getRole(id: string) {

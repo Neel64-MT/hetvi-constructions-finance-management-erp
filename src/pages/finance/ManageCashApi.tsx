@@ -213,12 +213,12 @@ export default function ManageCashApi() {
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
-        {canWrite && (
+        {canWrite && e.source === 'manual' && (
           <>
             <button
               type="button"
               className="icon-btn"
-              title={e.source !== 'manual' ? 'Linked entry — edit from Loans / Bills' : 'Edit'}
+              title="Edit"
               onClick={() => openEdit(e)}
             >
               <Pencil size={15} />
@@ -226,14 +226,8 @@ export default function ManageCashApi() {
             <button
               type="button"
               className="icon-btn icon-btn--danger"
-              title={e.source !== 'manual' ? 'Linked entry — delete from Loans / Bills' : 'Delete'}
-              onClick={() => {
-                if (e.source !== 'manual') {
-                  toast('This entry is linked to a bill, loan, or transfer and cannot be deleted here', 'error')
-                  return
-                }
-                setDeleteTarget(e)
-              }}
+              title="Delete"
+              onClick={() => setDeleteTarget(e)}
             >
               <Trash2 size={15} />
             </button>

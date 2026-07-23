@@ -156,7 +156,7 @@ export default function DataTable<T>({
           format: 'excel',
         })
       } else {
-        downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
+        await downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
       }
       toast('Export ready')
     } catch (e) {

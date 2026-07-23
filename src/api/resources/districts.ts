@@ -5,7 +5,7 @@ import type { District, Status } from '../../types'
 
 export type DistrictInput = { name: string; status?: Status }
 
-export async function listDistricts(params?: MasterListParams) {
+export async function listDistricts(params?: MasterListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<District>>(`/districts${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -13,7 +13,7 @@ export async function listDistricts(params?: MasterListParams) {
     status: params?.status,
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getDistrict(id: string) {

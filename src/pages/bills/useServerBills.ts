@@ -57,6 +57,7 @@ export function useServerBills(direction: BillDirection) {
   const [saving, setSaving] = useState(false)
   const [kpi, setKpi] = useState<BillReportSummary | null>(null)
   const refreshRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300)
@@ -67,26 +68,36 @@ export function useServerBills(direction: BillDirection) {
     setPage(1)
   }, [debouncedSearch, direction])
 
+  useEffect(() => () => {
+    abortRef.current?.abort()
+  }, [])
+
   const refresh = useCallback(
     async (filters: BillListFilters) => {
+      abortRef.current?.abort()
+      const ac = new AbortController()
+      abortRef.current = ac
       const token = ++refreshRef.current
       setLoading(true)
       try {
         const params = filtersToQuery(direction, filters, page, limit, debouncedSearch)
         const [result, summary] = await Promise.all([
-          billsApi.listBills(params),
+          billsApi.listBills(params, ac.signal),
           billsApi.getBillReportSummary({
             direction,
             fromDate: filters.from || undefined,
             toDate: filters.to || undefined,
             agencyId: filters.agencyId ?? undefined,
-          }),
+          }, ac.signal),
         ])
-        if (token !== refreshRef.current) return
+        if (token !== refreshRef.current || ac.signal.aborted) return
         setItems(result.items.map(dtoToBillRow))
         setTotal(result.total)
         setTotalPages(result.totalPages)
         setKpi(summary)
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        throw e
       } finally {
         if (token === refreshRef.current) setLoading(false)
       }

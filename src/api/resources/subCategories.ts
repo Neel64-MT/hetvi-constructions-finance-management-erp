@@ -7,7 +7,7 @@ export type SubCategoryInput = { categoryId: string; name: string; status?: Stat
 
 export type SubCategoryListParams = MasterListParams & { categoryId?: string }
 
-export async function listSubCategories(params?: SubCategoryListParams) {
+export async function listSubCategories(params?: SubCategoryListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<SubCategory>>(`/sub-categories${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -16,7 +16,7 @@ export async function listSubCategories(params?: SubCategoryListParams) {
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
     categoryId: params?.categoryId,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getSubCategory(id: string) {

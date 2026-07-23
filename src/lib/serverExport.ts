@@ -32,7 +32,7 @@ export async function runServerExport(input: ServerExportInput): Promise<void> {
   const preferServer = input.preferServer !== false
 
   if (!isApiEnabled() || !preferServer) {
-    downloadSheet(input.filename, input.rows, input.headers)
+    await downloadSheet(input.filename, input.rows, input.headers)
     return
   }
 
@@ -54,7 +54,7 @@ export async function runServerExport(input: ServerExportInput): Promise<void> {
     downloadBlob(result.blob, name)
   } catch {
     // Fallback so users still get a file if export service fails
-    downloadSheet(input.filename, input.rows, input.headers)
+    await downloadSheet(input.filename, input.rows, input.headers)
   }
 }
 

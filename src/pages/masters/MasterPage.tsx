@@ -18,7 +18,6 @@ import { useServerMaster } from './useServerMaster'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import { canImport, canWriteMasters } from '../../lib/permissions'
-import { syncBanksFromApi } from '../../data/banksSync'
 import { syncMasterLookups } from '../../data/masterLookupsSync'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import type { Status } from '../../types'
@@ -156,7 +155,6 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         await master.createRow(payload)
         toast(`${config.singular} created`)
       }
-      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
       if (master.apiMode) await syncMasterLookups()
       setModalOpen(false)
     } catch (e) {
@@ -173,7 +171,6 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
       await master.toggleRowStatus(row)
       const active = isRowActive(row, statusField)
       toast(`${config.singular} ${active ? 'deactivated' : 'activated'}`, 'info')
-      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
       if (master.apiMode) await syncMasterLookups()
     } catch (e) {
       await handleAuthError(e)
@@ -196,7 +193,6 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     try {
       await master.deleteRow(deleteTarget.id)
       toast(`${config.singular} deleted`, 'info')
-      if (master.apiMode && config.apiResource === 'banks') await syncBanksFromApi()
       if (master.apiMode) await syncMasterLookups()
       setDeleteTarget(null)
     } catch (e) {

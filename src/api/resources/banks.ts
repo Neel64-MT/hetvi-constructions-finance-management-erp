@@ -5,7 +5,7 @@ import type { Bank, Status } from '../../types'
 
 export type BankInput = Omit<Bank, 'id' | 'createdAt' | 'status'> & { status?: Status }
 
-export async function listBanks(params?: MasterListParams) {
+export async function listBanks(params?: MasterListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<Bank>>(`/banks${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -13,7 +13,7 @@ export async function listBanks(params?: MasterListParams) {
     status: params?.status,
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getBank(id: string): Promise<Bank> {

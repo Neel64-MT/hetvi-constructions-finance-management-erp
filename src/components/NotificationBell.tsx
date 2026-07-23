@@ -17,74 +17,116 @@ export default function NotificationBell() {
   const { toast } = useToast()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<NotificationDto[]>([])
+  const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   const enabled = isApiEnabled() && canReadNotifications(user)
 
-  const load = useCallback(async () => {
+  const refreshCount = useCallback(async (signal?: AbortSignal) => {
+    if (!enabled) return
+    try {
+      const { count } = await notificationsApi.getUnreadNotificationCount(signal)
+      if (!signal?.aborted) setUnread(count)
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
+      if (e instanceof ApiError && e.status === 401) {
+        await logout()
+        return
+      }
+      if (e instanceof ApiError && e.status === 403) return
+      // Silent on poll failures
+    }
+  }, [enabled, logout])
+
+  const loadList = useCallback(async () => {
     if (!enabled) return
     setLoading(true)
     try {
-      const result = await notificationsApi.listNotifications({ page: 1, limit: 15 })
+      const [result, unreadResult] = await Promise.all([
+        notificationsApi.listNotifications({ page: 1, limit: 15 }),
+        notificationsApi.getUnreadNotificationCount(),
+      ])
       setItems(result.items)
+      setUnread(unreadResult.count)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         await logout()
         return
       }
       if (e instanceof ApiError && e.status === 403) return
-      // Silent on poll failures; show on manual open
-      if (open) toast(messageFromApi(e, 'Could not load notifications'), 'error')
+      toast(messageFromApi(e, 'Could not load notifications'), 'error')
     } finally {
       setLoading(false)
     }
-  }, [enabled, logout, open, toast])
+  }, [enabled, logout, toast])
 
   useEffect(() => {
     if (!enabled) return
-    void load()
+    const ac = new AbortController()
+    void refreshCount(ac.signal)
     const id = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return
-      void load()
+      void refreshCount()
     }, POLL_MS)
-    return () => window.clearInterval(id)
-  }, [enabled, load])
+    return () => {
+      ac.abort()
+      window.clearInterval(id)
+    }
+  }, [enabled, refreshCount])
 
   useEffect(() => {
     if (!open) return
     const onDoc = (ev: MouseEvent) => {
       if (!rootRef.current?.contains(ev.target as Node)) setOpen(false)
     }
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
     document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   if (!enabled) return null
-
-  const unread = items.filter((n) => n.status !== 'read' && !n.readAt).length
 
   const markRead = async (n: NotificationDto) => {
     if (n.status === 'read' || n.readAt) return
     try {
       const updated = await notificationsApi.markNotificationRead(n.id)
       setItems((prev) => prev.map((x) => (x.id === n.id ? updated : x)))
+      setUnread((c) => Math.max(0, c - 1))
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) await logout()
     }
   }
 
+  const toggle = () => {
+    setOpen((o) => {
+      const next = !o
+      if (next) void loadList()
+      return next
+    })
+  }
+
   return (
     <div className="notif-bell" ref={rootRef} style={{ position: 'relative' }}>
       <button
+        ref={buttonRef}
         type="button"
         className="icon-btn"
         aria-label="Notifications"
+        aria-expanded={open}
+        aria-haspopup="true"
         title="Notifications"
-        onClick={() => {
-          setOpen((o) => !o)
-          if (!open) void load()
-        }}
+        onClick={toggle}
       >
         <Bell size={18} />
         {unread > 0 && (
@@ -113,6 +155,8 @@ export default function NotificationBell() {
       {open && (
         <div
           className="notif-panel"
+          role="region"
+          aria-label="Notification list"
           style={{
             position: 'absolute',
             right: 0,

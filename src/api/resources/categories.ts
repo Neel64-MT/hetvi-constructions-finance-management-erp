@@ -5,7 +5,7 @@ import type { Category, Status } from '../../types'
 
 export type CategoryInput = { name: string; status?: Status }
 
-export async function listCategories(params?: MasterListParams) {
+export async function listCategories(params?: MasterListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<Category>>(`/categories${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -13,7 +13,7 @@ export async function listCategories(params?: MasterListParams) {
     status: params?.status,
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
-  })}`)
+  })}`, { signal })
 }
 
 export async function getCategory(id: string) {

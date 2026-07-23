@@ -38,6 +38,10 @@ export interface LedgerEntryDto {
 
 export interface FinanceListSummary {
   currentBalance?: number
+  incomeTotal?: number
+  expenseTotal?: number
+  incomeCount?: number
+  expenseCount?: number
 }
 
 export type FinanceListResult = Paginated<LedgerEntryDto> & {

@@ -163,7 +163,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   let res: Response
   try {
     res = await fetch(url, init)
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
   }
 
@@ -174,7 +175,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       authHeaders(retryHeaders, true)
       try {
         res = await fetch(url, { ...init, headers: retryHeaders })
-      } catch {
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') throw e
         throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
       }
     }

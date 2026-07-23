@@ -8,7 +8,7 @@ import type {
 import { buildQuery } from '../listParams'
 import type { Paginated } from '../types'
 
-export async function listNotifications(params?: NotificationListParams) {
+export async function listNotifications(params?: NotificationListParams, signal?: AbortSignal) {
   return apiRequest<Paginated<NotificationDto>>(`/notifications${buildQuery({
     page: params?.page ?? 1,
     limit: params?.limit ?? 20,
@@ -17,7 +17,11 @@ export async function listNotifications(params?: NotificationListParams) {
     channel: params?.channel,
     sortBy: params?.sortBy,
     sortOrder: params?.sortOrder,
-  })}`)
+  })}`, { signal })
+}
+
+export async function getUnreadNotificationCount(signal?: AbortSignal) {
+  return apiRequest<{ count: number }>('/notifications/unread-count', { signal })
 }
 
 export async function listNotificationTemplates() {

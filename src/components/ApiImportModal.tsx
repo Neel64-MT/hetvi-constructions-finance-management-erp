@@ -132,7 +132,7 @@ export default function ApiImportModal({
           type="button"
           className="btn"
           disabled={busy}
-          onClick={() => downloadSheet(templateName, [sampleRow], headers)}
+          onClick={() => void downloadSheet(templateName, [sampleRow], headers)}
         >
           <Download size={15} /> Download template
         </button>

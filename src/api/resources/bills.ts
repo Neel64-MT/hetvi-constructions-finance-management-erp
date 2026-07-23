@@ -41,8 +41,8 @@ function reportQuery(params?: BillReportFilterParams) {
   })
 }
 
-export async function listBills(params?: BillListParams): Promise<BillListResult> {
-  return apiRequest<BillListResult>(`/bills${listQuery(params)}`)
+export async function listBills(params?: BillListParams, signal?: AbortSignal): Promise<BillListResult> {
+  return apiRequest<BillListResult>(`/bills${listQuery(params)}`, { signal })
 }
 
 export async function getBill(id: string): Promise<BillDto> {
@@ -95,6 +95,7 @@ export async function deleteSettlement(billId: string, settlementId: string): Pr
 /** List KPI totals — not a reports UI; reuses backend summary for the current filters. */
 export async function getBillReportSummary(
   params?: BillReportFilterParams,
+  signal?: AbortSignal,
 ): Promise<BillReportSummary> {
-  return apiRequest<BillReportSummary>(`/bills/reports/summary${reportQuery(params)}`)
+  return apiRequest<BillReportSummary>(`/bills/reports/summary${reportQuery(params)}`, { signal })
 }

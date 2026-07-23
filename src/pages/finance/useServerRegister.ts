@@ -3,7 +3,6 @@ import { ApiError } from '../../api/client'
 import type { FinanceListParams, FinanceListSummary } from '../../api/financeTypes'
 import * as bankEntriesApi from '../../api/resources/bankEntries'
 import * as cashEntriesApi from '../../api/resources/cashEntries'
-import { fetchAllPages } from '../../api/listParams'
 import { fieldErrorsFromApi, messageFromApi } from '../../lib/apiErrors'
 import {
   bankFormToCreateBody,
@@ -17,7 +16,6 @@ import {
   type CashEntryRow,
   type CashFormLike,
 } from '../../lib/financeMappers'
-import { registerTotals } from '../../lib/calc'
 import type { FlowType } from '../../types'
 
 export type RegisterKind = 'bank' | 'cash'
@@ -86,6 +84,7 @@ export function useServerRegister(kind: RegisterKind) {
     expenseCount: 0,
   })
   const refreshRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300)
@@ -96,17 +95,24 @@ export function useServerRegister(kind: RegisterKind) {
     setPage(1)
   }, [debouncedSearch])
 
+  useEffect(() => () => {
+    abortRef.current?.abort()
+  }, [])
+
   const refresh = useCallback(
     async (filters: BankRegisterFilters | CashRegisterFilters) => {
+      abortRef.current?.abort()
+      const ac = new AbortController()
+      abortRef.current = ac
       const token = ++refreshRef.current
       setLoading(true)
       try {
         const params = filtersToQuery(kind, filters, page, limit, debouncedSearch)
         const result =
           kind === 'bank'
-            ? await bankEntriesApi.listBankEntries(params)
-            : await cashEntriesApi.listCashEntries(params)
-        if (token !== refreshRef.current) return
+            ? await bankEntriesApi.listBankEntries(params, ac.signal)
+            : await cashEntriesApi.listCashEntries(params, ac.signal)
+        if (token !== refreshRef.current || ac.signal.aborted) return
         const rows =
           kind === 'bank'
             ? result.items.map(ledgerToBankEntry)
@@ -115,30 +121,15 @@ export function useServerRegister(kind: RegisterKind) {
         setTotal(result.total)
         setTotalPages(result.totalPages)
         setSummary(result.summary)
-
-        const aggParams = { ...params, page: 1, limit: 100 }
-        const fetchPage = (p: number, lim: number) => {
-          const q = { ...aggParams, page: p, limit: lim }
-          return kind === 'bank'
-            ? bankEntriesApi.listBankEntries(q)
-            : cashEntriesApi.listCashEntries(q)
-        }
-        const all = await fetchAllPages(fetchPage, 100)
-        if (token !== refreshRef.current) return
-        const mapped =
-          kind === 'bank'
-            ? all.map(ledgerToBankEntry)
-            : all.map(ledgerToCashEntry)
-        const totals = registerTotals(
-          mapped.map((e) => ({ entryType: e.entryType, amount: e.amount })),
-          0,
-        )
         setPeriodTotals({
-          totalIncome: totals.totalIncome,
-          totalExpense: totals.totalExpense,
-          incomeCount: totals.incomeCount,
-          expenseCount: totals.expenseCount,
+          totalIncome: result.summary?.incomeTotal ?? 0,
+          totalExpense: result.summary?.expenseTotal ?? 0,
+          incomeCount: result.summary?.incomeCount ?? 0,
+          expenseCount: result.summary?.expenseCount ?? 0,
         })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        throw e
       } finally {
         if (token === refreshRef.current) setLoading(false)
       }
