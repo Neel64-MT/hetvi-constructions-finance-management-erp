@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { getCollection, insert } from '../data/store'
 import { isApiEnabled } from '../config/env'
 import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
+import { registerSessionExpiredHandler } from '../api/sessionEvents'
+import { ApiError } from '../api/client'
 import { syncMasterLookups } from '../data/masterLookupsSync'
 import { messageFromApi } from '../lib/apiErrors'
 
@@ -41,6 +43,18 @@ function readStoredUser(): AuthUser | null {
   }
 }
 
+/** Prefer localStorage (remember-me); fall back to sessionStorage. */
+function hadRememberMePreference(): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_KEY)) return true
+    if (sessionStorage.getItem(STORAGE_KEY)) return false
+  } catch {
+    /* ignore */
+  }
+  // Cookie-only restore with no prior profile: treat as remember-me (refresh cookie may be long-lived).
+  return true
+}
+
 function persistUser(authUser: AuthUser, rememberMe: boolean) {
   const payload = JSON.stringify(authUser)
   if (rememberMe) {
@@ -77,6 +91,13 @@ async function afterApiLogin(user: AuthUser, rememberMe: boolean) {
   return hydrated
 }
 
+function signupErrorMessage(e: unknown): string {
+  if (e instanceof ApiError && e.status === 403) {
+    return e.message || 'Public signup is disabled. Contact an administrator.'
+  }
+  return messageFromApi(e, 'Signup failed.')
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const apiMode = isApiEnabled()
   const [user, setUser] = useState<AuthUser | null>(() => (apiMode ? null : readStoredUser()))
@@ -86,13 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!apiMode) return
     let cancelled = false
     ;(async () => {
+      const rememberMe = hadRememberMePreference()
       const restored = await tryRestoreSession()
       if (cancelled) return
       if (restored) {
         let authUser = toAuthUser(restored)
         authUser = await hydrateUserFromApi(authUser)
         setUser(authUser)
-        persistUser(authUser, true)
+        persistUser(authUser, rememberMe)
         await syncMasterLookups()
       }
       setBootstrapping(false)
@@ -101,6 +123,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [apiMode])
+
+  useEffect(() => {
+    registerSessionExpiredHandler(() => {
+      setUser(null)
+      clearStoredUser()
+    })
+    return () => registerSessionExpiredHandler(null)
+  }, [])
 
   const login: AuthContextValue['login'] = async (email, password, rememberMe = true) => {
     if (apiMode) {
@@ -133,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(authUser)
         return { ok: true }
       } catch (e) {
-        return { ok: false, error: messageFromApi(e, 'Signup failed.') }
+        return { ok: false, error: signupErrorMessage(e) }
       }
     }
     const trimmedEmail = email.trim().toLowerCase()

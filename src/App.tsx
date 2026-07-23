@@ -5,6 +5,7 @@ import { useAuth } from './context/AuthContext'
 import { EmptyState } from './components/ui'
 import PageLoadingInset from './components/PageLoadingInset'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
+import { hasPermission, type Permission } from './lib/permissions'
 
 const Login = lazy(() => import('./pages/Login'))
 const Signup = lazy(() => import('./pages/Signup'))
@@ -43,6 +44,21 @@ function Protected({ children }: { children: React.ReactNode }) {
   return <Layout>{children}</Layout>
 }
 
+/** Route-level permission gate (API mode). Unauthorized users redirect home. */
+function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: Permission
+  children: React.ReactNode
+}) {
+  const { user } = useAuth()
+  if (!hasPermission(user, permission)) {
+    return <Navigate to="/" replace />
+  }
+  return <>{children}</>
+}
+
 function LazyPage({ children }: { children: React.ReactNode }) {
   return <Suspense fallback={<PageLoadingInset fullscreen />}>{children}</Suspense>
 }
@@ -75,10 +91,46 @@ export default function App() {
       <Route path="/loans" element={<Protected><LazyPage><LoanList /></LazyPage></Protected>} />
       <Route path="/loans/:id" element={<Protected><LazyPage><LoanDetail /></LazyPage></Protected>} />
 
-      <Route path="/admin/users" element={<Protected><LazyPage><UsersPage /></LazyPage></Protected>} />
-      <Route path="/admin/audit-trail" element={<Protected><LazyPage><AuditTrailPage /></LazyPage></Protected>} />
-      <Route path="/admin/activity-logs" element={<Protected><LazyPage><ActivityLogPage /></LazyPage></Protected>} />
-      <Route path="/admin/diagnostics" element={<Protected><LazyPage><DiagnosticsPage /></LazyPage></Protected>} />
+      <Route
+        path="/admin/users"
+        element={
+          <Protected>
+            <RequirePermission permission="auth:manage">
+              <LazyPage><UsersPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/audit-trail"
+        element={
+          <Protected>
+            <RequirePermission permission="audit:read">
+              <LazyPage><AuditTrailPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/activity-logs"
+        element={
+          <Protected>
+            <RequirePermission permission="activity:read">
+              <LazyPage><ActivityLogPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
+      <Route
+        path="/admin/diagnostics"
+        element={
+          <Protected>
+            <RequirePermission permission="diagnostics:read">
+              <LazyPage><DiagnosticsPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
 
       <Route path="/settings" element={<Protected><LazyPage><Settings /></LazyPage></Protected>} />
 

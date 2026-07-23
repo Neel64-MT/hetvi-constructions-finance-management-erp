@@ -7,17 +7,19 @@ import { PasswordInput } from '../components/PasswordInput'
 import { Field } from '../components/ui'
 import { isApiEnabled } from '../config/env'
 
-/** Seed admin credentials (backend SEED_ADMIN_* / offline demo). */
+/** Seed admin credentials (backend SEED_ADMIN_* / offline demo) — shown only in DEV or offline. */
 const DEMO_EMAIL = 'admin@finerp.local'
 const DEMO_PASSWORD = 'admin123'
+
+const showDemoCredentials = import.meta.env.DEV || !isApiEnabled()
 
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const apiMode = isApiEnabled()
-  const [email, setEmail] = useState(DEMO_EMAIL)
-  const [password, setPassword] = useState(DEMO_PASSWORD)
+  const [email, setEmail] = useState(showDemoCredentials ? DEMO_EMAIL : '')
+  const [password, setPassword] = useState(showDemoCredentials ? DEMO_PASSWORD : '')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -108,11 +110,13 @@ export default function Login() {
           Don&apos;t have an account? <Link to="/signup">Sign Up</Link>
         </p>
 
-        <div className="login-hint">
-          <ShieldCheck size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
-          Default admin: <b>{DEMO_EMAIL}</b> / <b>{DEMO_PASSWORD}</b>
-          {apiMode ? ' (requires backend seed + API on port 3000)' : ' (offline demo)'}
-        </div>
+        {showDemoCredentials && (
+          <div className="login-hint">
+            <ShieldCheck size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+            Default admin: <b>{DEMO_EMAIL}</b> / <b>{DEMO_PASSWORD}</b>
+            {apiMode ? ' (requires backend seed + API on port 3000)' : ' (offline demo)'}
+          </div>
+        )}
       </form>
     </AuthShell>
   )

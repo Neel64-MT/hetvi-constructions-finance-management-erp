@@ -54,7 +54,7 @@ export default function ForgotPassword() {
         {successMessage ? (
           <div className="stack" style={{ gap: 15 }}>
             <div className="login-hint">{successMessage}</div>
-            {devToken && (
+            {import.meta.env.DEV && devToken && (
               <p className="login-switch" style={{ marginTop: 0 }}>
                 <Link to={`/reset-password?token=${encodeURIComponent(devToken)}`}>
                   Open reset link (dev)

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Download, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle } from 'lucide-react'
 import Modal from './Modal'
 import { parseSpreadsheet, downloadSheet } from '../lib/excel'
+import { PRESET_ACCEPT, validateUploadFile } from '../lib/fileValidation'
 import { useToast } from './Toast'
 
 export interface MappedResult<T> {
@@ -36,6 +37,11 @@ export default function ImportModal<T>({
   const reset = () => { setPreview(null); setFileName('') }
 
   const handleFile = async (file: File) => {
+    const validationError = validateUploadFile(file, { preset: 'import' })
+    if (validationError) {
+      toast(validationError, 'error')
+      return
+    }
     try {
       const raw = await parseSpreadsheet(file)
       if (raw.length === 0) { toast('No rows found in file', 'error'); return }
@@ -89,9 +95,9 @@ export default function ImportModal<T>({
         <input
           ref={fileRef}
           type="file"
-          accept=".xlsx,.xls,.csv"
+          accept={PRESET_ACCEPT.import}
           style={{ display: 'none' }}
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = '' }}
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleFile(f); e.target.value = '' }}
         />
         {fileName && <span className="chip"><FileSpreadsheet size={14} /> {fileName}</span>}
       </div>

@@ -15,6 +15,7 @@ import { ApiError } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import { hasPermission } from '../../lib/permissions'
 import { fieldErrorsFromApi, messageFromApi } from '../../lib/apiErrors'
+import { validatePassword } from '../../lib/authValidation'
 import { isApiEnabled } from '../../config/env'
 import type { AdminUser, Role } from '../../types'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
@@ -31,10 +32,21 @@ export default function UsersPage() {
 }
 
 function UsersPageContent() {
+  const { user } = useAuth()
+  const canManage = hasPermission(user, 'auth:manage')
+
+  if (!canManage) {
+    return <EmptyState title="Users" desc="You do not have permission to manage users." />
+  }
+
+  return <UsersPageBody />
+}
+
+function UsersPageBody() {
   const { toast } = useToast()
   const { user, logout } = useAuth()
   const lookups = useLookups()
-  const canManage = hasPermission(user, 'auth:manage')
+  const canManage = true
 
   const [items, setItems] = useState<Row[]>([])
   const [page, setPage] = useState(1)
@@ -201,7 +213,13 @@ function UsersPageContent() {
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = 'Required'
     if (!form.email.trim()) e.email = 'Required'
-    if (!editing && (!form.password || form.password.length < 6)) e.password = 'Min 6 characters'
+    if (!editing) {
+      const passwordErr = validatePassword(form.password)
+      if (passwordErr) e.password = passwordErr
+    } else if (form.password) {
+      const passwordErr = validatePassword(form.password)
+      if (passwordErr) e.password = passwordErr
+    }
     if (!form.roleId) e.roleId = 'Required'
     setErrors(e)
     if (Object.keys(e).length) return
@@ -388,7 +406,7 @@ function UsersPageContent() {
           <Field label="Email" required error={errors.email}>
             <input className="input" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
           </Field>
-          <Field label="Password" required={!editing} hint={editing ? 'Leave blank to keep current password' : 'Min 6 characters'} error={errors.password}>
+          <Field label="Password" required={!editing} hint={editing ? 'Leave blank to keep current password' : 'Min 8 chars, upper, lower, digit'} error={errors.password}>
             <input className="input" type="password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           </Field>
           <Field label="Phone">

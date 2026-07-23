@@ -1,6 +1,7 @@
 import { getApiBaseUrl, isApiEnabled } from '../config/env'
 import { filenameFromContentDisposition } from '../lib/downloadBlob'
 import type { ApiEnvelope } from './types'
+import { notifySessionExpired } from './sessionEvents'
 import { clearAccessToken, getAccessToken, setAccessToken } from './token'
 
 export class ApiError extends Error {
@@ -113,6 +114,11 @@ function resolveUrl(path: string): string {
   return path.startsWith('http') ? path : `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
 
+function expireSession(): void {
+  clearAccessToken()
+  notifySessionExpired()
+}
+
 async function refreshAccessToken(): Promise<boolean> {
   const base = getApiBaseUrl()
   if (!base) return false
@@ -183,7 +189,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (res.status === 401 && useAuth) {
-    clearAccessToken()
+    expireSession()
     throw new ApiError('Session expired', 401)
   }
 
@@ -258,7 +264,7 @@ export async function apiUpload<T>(
   }
 
   if (res.status === 401 && useAuth) {
-    clearAccessToken()
+    expireSession()
     throw new ApiError('Session expired', 401)
   }
 
@@ -309,12 +315,12 @@ function xhrUpload<T>(
             }
             return
           }
-          clearAccessToken()
+          expireSession()
           reject(new ApiError('Session expired', 401))
           return
         }
         if (xhr.status === 401 && useAuth) {
-          clearAccessToken()
+          expireSession()
           reject(new ApiError('Session expired', 401))
           return
         }
@@ -398,7 +404,7 @@ export async function apiDownload(
   }
 
   if (res.status === 401 && useAuth) {
-    clearAccessToken()
+    expireSession()
     throw new ApiError('Session expired', 401)
   }
 

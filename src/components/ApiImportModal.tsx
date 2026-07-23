@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Download, Upload, FileSpreadsheet, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import Modal from './Modal'
 import { downloadSheet } from '../lib/excel'
+import { PRESET_ACCEPT, validateUploadFile } from '../lib/fileValidation'
 import * as importsApi from '../api/resources/imports'
 import type { ImportResultDto } from '../api/commonTypes'
 import { messageFromApi } from '../lib/apiErrors'
@@ -74,6 +75,17 @@ export default function ApiImportModal({
     }
   }
 
+  const onPickFile = (f: File) => {
+    const validationError = validateUploadFile(f, { preset: 'import' })
+    if (validationError) {
+      setError(validationError)
+      toast(validationError, 'error')
+      return
+    }
+    setFile(f)
+    void runDry(f)
+  }
+
   const commit = async () => {
     if (!file) return
     setBusy(true)
@@ -142,14 +154,11 @@ export default function ApiImportModal({
         <input
           ref={fileRef}
           type="file"
-          accept=".xlsx,.xls,.csv"
+          accept={PRESET_ACCEPT.import}
           style={{ display: 'none' }}
           onChange={(e) => {
             const f = e.target.files?.[0]
-            if (f) {
-              setFile(f)
-              void runDry(f)
-            }
+            if (f) onPickFile(f)
             e.target.value = ''
           }}
         />

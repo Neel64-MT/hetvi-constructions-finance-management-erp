@@ -33,10 +33,8 @@ export interface PermissionUser {
 export function hasPermission(user: PermissionUser | null | undefined, perm: Permission): boolean {
   if (!isApiEnabled()) return true
   const perms = user?.permissions
-  if (!perms || perms.length === 0) {
-    if (import.meta.env.DEV) console.warn('[permissions] No permissions on user — allowing', perm)
-    return true
-  }
+  // Fail closed in API mode when permissions are missing or empty.
+  if (!perms || perms.length === 0) return false
   return perms.includes(perm)
 }
 
