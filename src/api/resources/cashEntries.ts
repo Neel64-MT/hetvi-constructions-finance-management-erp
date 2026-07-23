@@ -1,4 +1,5 @@
 import { apiRequest } from '../client'
+import type { FinanceCsvExportDto } from '../commonTypes'
 import { buildQuery } from '../listParams'
 import type {
   CreateCashEntryBody,
@@ -24,11 +25,16 @@ function listQuery(params?: FinanceListParams) {
     entryClass: params?.entryClass,
     sortBy: params?.sortBy ?? 'date',
     sortOrder: params?.sortOrder ?? 'desc',
+    export: params?.export,
   })
 }
 
 export async function listCashEntries(params?: FinanceListParams): Promise<FinanceListResult> {
   return apiRequest<FinanceListResult>(`/cash-entries${listQuery(params)}`)
+}
+
+export async function exportCashEntriesCsv(params?: Omit<FinanceListParams, 'export' | 'page' | 'limit'>) {
+  return apiRequest<FinanceCsvExportDto>(`/cash-entries${listQuery({ ...params, export: 'csv' })}`)
 }
 
 export async function getCashEntry(id: string): Promise<LedgerEntryDto> {

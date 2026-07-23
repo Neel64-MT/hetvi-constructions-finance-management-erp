@@ -14,10 +14,12 @@ import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
 import { incomeAmount, expenseAmount } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
+import { downloadFinanceCsv } from '../../lib/serverExport'
 import BankEntryForm, { type BankForm } from '../bank/BankEntryForm'
 import { useServerRegister, type BankRegisterFilters } from './useServerRegister'
 import type { BankEntryRow } from '../../lib/financeMappers'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
+import * as bankEntriesApi from '../../api/resources/bankEntries'
 import { useAuth } from '../../context/AuthContext'
 import { canWriteFinance } from '../../lib/permissions'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
@@ -145,7 +147,7 @@ export default function ManageBankApi() {
   const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
   const openEdit = (e: BankEntryRow) => {
     if (e.source !== 'manual') {
-      toast('This entry is linked to a bill or transfer and cannot be edited here', 'error')
+      toast('This entry is linked to a bill, loan, or transfer and cannot be edited here', 'error')
       return
     }
     setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true)
@@ -185,7 +187,7 @@ export default function ManageBankApi() {
   const confirmDelete = async () => {
     if (!deleteTarget) return
     if (deleteTarget.source !== 'manual') {
-      toast('This entry is linked to a bill or transfer and cannot be deleted here', 'error')
+      toast('This entry is linked to a bill, loan, or transfer and cannot be deleted here', 'error')
       setDeleteTarget(null)
       return
     }
@@ -233,8 +235,28 @@ export default function ManageBankApi() {
       <span className="row-actions">
         {canWrite && (
           <>
-            <button className="icon-btn" title="Edit" onClick={() => openEdit(e)} disabled={e.source !== 'manual'}><Pencil size={15} /></button>
-            <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)} disabled={e.source !== 'manual'}><Trash2 size={15} /></button>
+            <button
+              type="button"
+              className="icon-btn"
+              title={e.source !== 'manual' ? 'Linked entry — edit from Loans / Bills' : 'Edit'}
+              onClick={() => openEdit(e)}
+            >
+              <Pencil size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn--danger"
+              title={e.source !== 'manual' ? 'Linked entry — delete from Loans / Bills' : 'Delete'}
+              onClick={() => {
+                if (e.source !== 'manual') {
+                  toast('This entry is linked to a bill, loan, or transfer and cannot be deleted here', 'error')
+                  return
+                }
+                setDeleteTarget(e)
+              }}
+            >
+              <Trash2 size={15} />
+            </button>
           </>
         )}
       </span>
@@ -316,12 +338,29 @@ export default function ManageBankApi() {
         emptyTitle="No bank entries"
         emptyDesc="Add an entry or adjust filters."
         pageSize={register.limit}
+        onPageSizeChange={(size) => { register.setLimit(size); register.setPage(1) }}
         serverSide
         total={register.total}
         page={register.page}
         onPageChange={register.setPage}
         loading={false}
-        exportConfig={undefined}
+        exportConfig={{
+          filename: 'bank-entries',
+          headers: EXPORT_HEADERS,
+          mapRow: () => ({}),
+        }}
+        onExport={async () => {
+          const dto = await bankEntriesApi.exportBankEntriesCsv({
+            search: register.debouncedSearch || undefined,
+            fromDate: filters.from || undefined,
+            toDate: filters.to || undefined,
+            bankId: filters.bankId ?? undefined,
+            entryType: filters.entryType || undefined,
+            sortBy: 'date',
+            sortOrder: 'desc',
+          })
+          downloadFinanceCsv(dto)
+        }}
       />
 
       <Modal

@@ -23,7 +23,7 @@ export function useServerMaster(config: MasterConfig) {
 
   const [items, setItems] = useState<Row[]>([])
   const [page, setPage] = useState(1)
-  const [limit] = useState(10)
+  const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
@@ -198,6 +198,7 @@ export function useServerMaster(config: MasterConfig) {
     page,
     setPage,
     limit,
+    setLimit,
     total: displayTotal,
     totalPages: displayTotalPages,
     search,

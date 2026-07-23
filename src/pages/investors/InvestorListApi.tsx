@@ -237,6 +237,7 @@ export default function InvestorListApi() {
         total={investors.total}
         page={investors.page}
         onPageChange={investors.setPage}
+        onPageSizeChange={(size) => { investors.setLimit(size); investors.setPage(1) }}
         loading={investors.loading}
         exportConfig={{
           filename: 'investors.xlsx',

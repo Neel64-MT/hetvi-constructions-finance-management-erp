@@ -285,13 +285,18 @@ textarea {
   align-items: center;
 }
 
+/*
+ * Brand: keep the mark left-aligned while the wordmark is still mounted so it
+ * doesn't slide over "FinERP". Recenter only after sidebar--hide-brand.
+ */
 .sidebar--collapsed .sidebar__brand {
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   gap: 0;
-  padding: 4px 0 16px;
+  padding: 6px 8px 20px;
   width: 100%;
   min-height: auto;
+  overflow: hidden;
 }
 
 .sidebar--collapsed .brand__mark {
@@ -301,6 +306,15 @@ textarea {
   border-radius: 11px;
   box-shadow: none;
   flex-shrink: 0;
+  margin: 0;
+}
+
+.sidebar--collapsed.sidebar--hide-brand .sidebar__brand {
+  justify-content: center;
+  padding: 4px 0 16px;
+}
+
+.sidebar--collapsed.sidebar--hide-brand .brand__mark {
   margin: 0 auto;
 }
 
@@ -371,24 +385,59 @@ textarea {
   margin: 8px auto;
 }
 
+/*
+ * Profile chip: stay in a row (avatar | meta | logout) while labels linger so
+ * text clips like nav labels instead of stacking/centering in the narrow rail.
+ * Stack into the icon column only after sidebar--hide-labels.
+ */
 .sidebar--collapsed .user-chip {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 8px;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.sidebar--collapsed .user-chip__avatar {
+  flex-shrink: 0;
+}
+
+.sidebar--collapsed .user-chip__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+}
+
+.sidebar--collapsed .user-chip .icon-btn-dark {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.sidebar--collapsed.sidebar--hide-labels .user-chip {
   flex-direction: column;
   gap: 8px;
   padding: 4px 0;
-  width: 100%;
   align-items: center;
   justify-content: center;
 }
 
-.sidebar--collapsed .user-chip__meta,
-.sidebar--collapsed .nav-item__label,
-.sidebar--collapsed .nav-caret,
-.sidebar--collapsed .brand__text {
+.sidebar--collapsed.sidebar--hide-labels .user-chip .icon-btn-dark {
+  margin: 0 auto;
+}
+
+/* Applied after delayed hide so labels/wordmark stay mounted briefly */
+.sidebar--hide-labels .user-chip__meta,
+.sidebar--hide-labels .nav-item__label,
+.sidebar--hide-labels .nav-caret {
   display: none;
 }
 
-.sidebar--collapsed .user-chip .icon-btn-dark {
-  margin: 0 auto;
+.sidebar--hide-brand .brand__text {
+  display: none;
 }
 
 .brand__text {
@@ -1456,6 +1505,12 @@ input[type='number']::-webkit-inner-spin-button {
   flex-direction: column;
 }
 
+.ss__menu--portal {
+  position: fixed;
+  z-index: 200;
+  right: auto;
+}
+
 .ss__search {
   padding: 8px;
   border-bottom: 1px solid var(--border);
@@ -1661,9 +1716,29 @@ input[type='number']::-webkit-inner-spin-button {
   font-size: 12.5px;
 }
 
+.pagination__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.pagination__size-label {
+  white-space: nowrap;
+}
+
+.pagination__size-select {
+  width: auto;
+  min-width: 72px;
+  padding: 4px 28px 4px 10px;
+  font-size: 12.5px;
+  height: 32px;
+}
+
 .pagination__controls {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -1959,6 +2034,10 @@ input[type='number']::-webkit-inner-spin-button {
 
 .toast--info .toast__icon {
   background: var(--blue);
+}
+
+.toast--warning .toast__icon {
+  background: var(--amber);
 }
 
 .toast__msg {

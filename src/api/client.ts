@@ -1,4 +1,5 @@
 import { getApiBaseUrl, isApiEnabled } from '../config/env'
+import { filenameFromContentDisposition } from '../lib/downloadBlob'
 import type { ApiEnvelope } from './types'
 import { clearAccessToken, getAccessToken, setAccessToken } from './token'
 
@@ -18,6 +19,21 @@ type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown
   auth?: boolean
   credentialsMode?: RequestCredentials
+  /** HTTP statuses that still return envelope data when success is true (e.g. health 503). */
+  allowStatuses?: number[]
+}
+
+export type UploadOptions = {
+  auth?: boolean
+  module?: string
+  onProgress?: (pct: number) => void
+  signal?: AbortSignal
+}
+
+export type DownloadResult = {
+  blob: Blob
+  filename?: string
+  contentType: string
 }
 
 async function parseEnvelope<T>(res: Response): Promise<ApiEnvelope<T>> {
@@ -74,6 +90,29 @@ async function parseEnvelope<T>(res: Response): Promise<ApiEnvelope<T>> {
   return json
 }
 
+async function parseErrorFromResponse(res: Response): Promise<never> {
+  const contentType = res.headers.get('content-type') ?? ''
+  try {
+    if (contentType.includes('application/json')) {
+      const json = (await res.json()) as ApiEnvelope<unknown>
+      throw new ApiError(json.message || `Request failed (${res.status})`, res.status, json.errors)
+    }
+  } catch (e) {
+    if (e instanceof ApiError) throw e
+  }
+  throw new ApiError(
+    res.status >= 500
+      ? 'Server error. Please try again later.'
+      : `Request failed (${res.status})`,
+    res.status,
+  )
+}
+
+function resolveUrl(path: string): string {
+  const base = getApiBaseUrl()
+  return path.startsWith('http') ? path : `${base}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 async function refreshAccessToken(): Promise<boolean> {
   const base = getApiBaseUrl()
   if (!base) return false
@@ -95,22 +134,24 @@ async function refreshAccessToken(): Promise<boolean> {
   }
 }
 
+function authHeaders(headers: Headers, useAuth: boolean): void {
+  if (!useAuth) return
+  const token = getAccessToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!isApiEnabled()) {
     throw new ApiError('API is not configured', 0)
   }
-  const base = getApiBaseUrl()
-  const url = path.startsWith('http') ? path : `${base}${path.startsWith('/') ? path : `/${path}`}`
+  const url = resolveUrl(path)
 
   const headers = new Headers(options.headers)
   if (options.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   const useAuth = options.auth !== false
-  if (useAuth) {
-    const token = getAccessToken()
-    if (token) headers.set('Authorization', `Bearer ${token}`)
-  }
+  authHeaders(headers, useAuth)
 
   const init: RequestInit = {
     ...options,
@@ -130,8 +171,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const refreshed = await refreshAccessToken()
     if (refreshed) {
       const retryHeaders = new Headers(init.headers)
-      const token = getAccessToken()
-      if (token) retryHeaders.set('Authorization', `Bearer ${token}`)
+      authHeaders(retryHeaders, true)
       try {
         res = await fetch(url, { ...init, headers: retryHeaders })
       } catch {
@@ -146,10 +186,230 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   const envelope = await parseEnvelope<T>(res)
-  if (!res.ok) {
+  const allowed = options.allowStatuses?.includes(res.status)
+  if (!res.ok && !allowed) {
     throw new ApiError(envelope.message || 'Request failed', res.status, envelope.errors)
   }
   return envelope.data
+}
+
+/**
+ * Multipart upload. Does not set Content-Type (browser sets boundary).
+ * Uses XHR when onProgress is provided so upload progress is available.
+ */
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  options: UploadOptions = {},
+): Promise<T> {
+  if (!isApiEnabled()) {
+    throw new ApiError('API is not configured', 0)
+  }
+
+  let urlPath = path
+  if (options.module) {
+    const sep = path.includes('?') ? '&' : '?'
+    urlPath = `${path}${sep}module=${encodeURIComponent(options.module)}`
+  }
+  const url = resolveUrl(urlPath)
+  const useAuth = options.auth !== false
+
+  if (options.onProgress) {
+    return xhrUpload<T>(url, formData, useAuth, options.onProgress, options.signal)
+  }
+
+  const headers = new Headers()
+  authHeaders(headers, useAuth)
+
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: formData,
+      signal: options.signal,
+      credentials: 'same-origin',
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+  }
+
+  if (res.status === 401 && useAuth) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) {
+      const retryHeaders = new Headers()
+      authHeaders(retryHeaders, true)
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers: retryHeaders,
+          body: formData,
+          signal: options.signal,
+          credentials: 'same-origin',
+        })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') throw e
+        throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+      }
+    }
+  }
+
+  if (res.status === 401 && useAuth) {
+    clearAccessToken()
+    throw new ApiError('Session expired', 401)
+  }
+
+  if (!res.ok) {
+    await parseErrorFromResponse(res)
+  }
+
+  const envelope = await parseEnvelope<T>(res)
+  return envelope.data
+}
+
+function xhrUpload<T>(
+  url: string,
+  formData: FormData,
+  useAuth: boolean,
+  onProgress: (pct: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const run = (retried: boolean): Promise<T> =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', url)
+      if (useAuth) {
+        const token = getAccessToken()
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+      }
+
+      const onAbort = () => {
+        xhr.abort()
+        reject(new DOMException('Aborted', 'AbortError'))
+      }
+      signal?.addEventListener('abort', onAbort)
+
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return
+        onProgress(Math.round((ev.loaded / ev.total) * 100))
+      }
+
+      xhr.onload = async () => {
+        signal?.removeEventListener('abort', onAbort)
+        if (xhr.status === 401 && useAuth && !retried) {
+          const refreshed = await refreshAccessToken()
+          if (refreshed) {
+            try {
+              resolve(await run(true))
+            } catch (e) {
+              reject(e)
+            }
+            return
+          }
+          clearAccessToken()
+          reject(new ApiError('Session expired', 401))
+          return
+        }
+        if (xhr.status === 401 && useAuth) {
+          clearAccessToken()
+          reject(new ApiError('Session expired', 401))
+          return
+        }
+
+        let json: ApiEnvelope<T>
+        try {
+          json = JSON.parse(xhr.responseText) as ApiEnvelope<T>
+        } catch {
+          reject(new ApiError(
+            xhr.status >= 500
+              ? 'Server error. Please try again later.'
+              : 'Unable to reach the API. Check that the backend is running on port 3000.',
+            xhr.status || 0,
+          ))
+          return
+        }
+
+        if (!json.success || xhr.status >= 400) {
+          reject(new ApiError(json.message || `Request failed (${xhr.status})`, xhr.status, json.errors))
+          return
+        }
+        onProgress(100)
+        resolve(json.data)
+      }
+
+      xhr.onerror = () => {
+        signal?.removeEventListener('abort', onAbort)
+        reject(new ApiError('Network error. Check your connection and that the backend is running.', 0))
+      }
+
+      xhr.send(formData)
+    })
+
+  return run(false)
+}
+
+/** Binary download (exports, file download). Skips JSON envelope on success. */
+export async function apiDownload(
+  path: string,
+  options: RequestOptions = {},
+): Promise<DownloadResult> {
+  if (!isApiEnabled()) {
+    throw new ApiError('API is not configured', 0)
+  }
+  const url = resolveUrl(path)
+  const headers = new Headers(options.headers)
+  if (options.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const useAuth = options.auth !== false
+  authHeaders(headers, useAuth)
+
+  const init: RequestInit = {
+    method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
+    headers,
+    credentials: options.credentialsMode ?? 'same-origin',
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
+  }
+
+  let res: Response
+  try {
+    res = await fetch(url, init)
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+  }
+
+  if (res.status === 401 && useAuth) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) {
+      const retryHeaders = new Headers(init.headers)
+      authHeaders(retryHeaders, true)
+      try {
+        res = await fetch(url, { ...init, headers: retryHeaders })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') throw e
+        throw new ApiError('Network error. Check your connection and that the backend is running.', 0)
+      }
+    }
+  }
+
+  if (res.status === 401 && useAuth) {
+    clearAccessToken()
+    throw new ApiError('Session expired', 401)
+  }
+
+  if (!res.ok) {
+    await parseErrorFromResponse(res)
+  }
+
+  const blob = await res.blob()
+  return {
+    blob,
+    filename: filenameFromContentDisposition(res.headers.get('Content-Disposition')),
+    contentType: res.headers.get('Content-Type') ?? blob.type ?? 'application/octet-stream',
+  }
 }
 
 export async function apiLogout(): Promise<void> {

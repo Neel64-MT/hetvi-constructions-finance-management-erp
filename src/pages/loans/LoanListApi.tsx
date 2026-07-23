@@ -471,6 +471,7 @@ export default function LoanListApi() {
         total={loans.total}
         page={loans.page}
         onPageChange={loans.setPage}
+        onPageSizeChange={(size) => { loans.setLimit(size); loans.setPage(1) }}
         loading={loans.loading}
         exportConfig={{
           filename: 'loans.xlsx',

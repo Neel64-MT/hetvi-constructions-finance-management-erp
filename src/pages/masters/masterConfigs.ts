@@ -135,7 +135,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     statusField: 'isActive',
     title: 'Role Master',
     singular: 'Role',
-    desc: 'Application roles. System roles cannot be renamed or deactivated.',
+    desc: 'Role definitions (name and description). To assign a role to a user, use Admin → Users — not this screen.',
     fields: [
       { name: 'name', label: 'Role Name', type: 'text', required: true },
       { name: 'description', label: 'Description', type: 'textarea', full: true },

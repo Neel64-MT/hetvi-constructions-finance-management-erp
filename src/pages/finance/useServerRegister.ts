@@ -71,7 +71,7 @@ function filtersToQuery(
 export function useServerRegister(kind: RegisterKind) {
   const [items, setItems] = useState<(BankEntryRow | CashEntryRow)[]>([])
   const [page, setPage] = useState(1)
-  const [limit] = useState(12)
+  const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
@@ -198,6 +198,7 @@ export function useServerRegister(kind: RegisterKind) {
     page,
     setPage,
     limit,
+    setLimit,
     total,
     totalPages,
     search,

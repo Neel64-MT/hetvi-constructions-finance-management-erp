@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, X } from 'lucide-react'
 
 export interface Option {
@@ -24,8 +25,16 @@ export default function SearchSelect({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [focusIdx, setFocusIdx] = useState(0)
+  const [menuRect, setMenuRect] = useState<{ top: number; left: number; width: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  const syncMenuRect = () => {
+    const el = rootRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    setMenuRect({ top: rect.bottom + 5, left: rect.left, width: rect.width })
+  }
 
   const selected = options.find((o) => o.value === value)
 
@@ -45,10 +54,21 @@ export default function SearchSelect({
   }, [open])
 
   useEffect(() => {
-    if (open) {
-      setQuery('')
-      setFocusIdx(0)
-      setTimeout(() => inputRef.current?.focus(), 10)
+    if (!open) {
+      setMenuRect(null)
+      return
+    }
+    setQuery('')
+    setFocusIdx(0)
+    syncMenuRect()
+    const t = window.setTimeout(() => inputRef.current?.focus(), 10)
+    const onLayout = () => syncMenuRect()
+    window.addEventListener('resize', onLayout)
+    window.addEventListener('scroll', onLayout, true)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('resize', onLayout)
+      window.removeEventListener('scroll', onLayout, true)
     }
   }, [open])
 
@@ -90,8 +110,11 @@ export default function SearchSelect({
         )}
       </button>
 
-      {open && (
-        <div className="ss__menu">
+      {open && menuRect && createPortal(
+        <div
+          className="ss__menu ss__menu--portal"
+          style={{ top: menuRect.top, left: menuRect.left, width: menuRect.width }}
+        >
           <div className="ss__search">
             <input
               ref={inputRef}
@@ -115,7 +138,8 @@ export default function SearchSelect({
               </div>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

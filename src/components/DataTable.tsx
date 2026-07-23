@@ -1,7 +1,21 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Search, ChevronLeft, ChevronRight, FileDown } from 'lucide-react'
 import { EmptyState } from './ui'
 import { downloadSheet } from '../lib/excel'
+import { runServerExport } from '../lib/serverExport'
+import { isApiEnabled } from '../config/env'
+import { messageFromApi } from '../lib/apiErrors'
+import { useToast } from './Toast'
+
+export const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100] as const
+
+function nearestPageSize(n: number): number {
+  if ((PAGE_SIZE_OPTIONS as readonly number[]).includes(n)) return n
+  return PAGE_SIZE_OPTIONS.reduce(
+    (best, opt) => (Math.abs(opt - n) < Math.abs(best - n) ? opt : best),
+    PAGE_SIZE_OPTIONS[1],
+  )
+}
 
 export interface Column<T> {
   key: string
@@ -27,11 +41,22 @@ interface DataTableProps<T> {
   searchQuery?: string
   onSearchChange?: (query: string) => void
   pageSize?: number
+  /** When set with controlled pageSize (serverSide), parent owns page size */
+  onPageSizeChange?: (size: number) => void
   emptyTitle?: string
   emptyDesc?: string
   toolbarRight?: ReactNode
   rowKey?: (row: T) => string
   exportConfig?: ExportConfig<T>
+  /**
+   * When provided (API mode), export fetches the full dataset instead of the current page.
+   * Return already-mapped rows matching exportConfig.headers keys, OR raw rows to map via mapRow.
+   */
+  fetchExportRows?: () => Promise<T[]>
+  /** Prefer POST /exports when API is on (default true). */
+  serverExport?: boolean
+  /** Custom export handler (e.g. finance ?export=csv). When set, replaces default export. */
+  onExport?: () => Promise<void>
   serverSide?: boolean
   total?: number
   page?: number
@@ -41,12 +66,40 @@ interface DataTableProps<T> {
 
 export default function DataTable<T>({
   columns, rows, searchText, searchPlaceholder = 'Search…',
-  searchQuery: controlledQuery, onSearchChange, pageSize = 10,
+  searchQuery: controlledQuery, onSearchChange, pageSize: pageSizeProp = 10,
+  onPageSizeChange,
   emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
+  fetchExportRows, serverExport: preferServerExport = true, onExport,
   serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
 }: DataTableProps<T>) {
+  const { toast } = useToast()
   const [internalQuery, setInternalQuery] = useState('')
   const [internalPage, setInternalPage] = useState(1)
+  const [internalPageSize, setInternalPageSize] = useState(() => nearestPageSize(pageSizeProp))
+  const [exporting, setExporting] = useState(false)
+  const normalizedOnce = useRef(false)
+
+  const pageSizeControlled = typeof onPageSizeChange === 'function'
+  const rawPageSize = pageSizeControlled ? pageSizeProp : internalPageSize
+  const pageSize = nearestPageSize(rawPageSize)
+
+  // Coerce legacy sizes (e.g. 12) onto the allowed set once
+  useEffect(() => {
+    if (normalizedOnce.current) return
+    if ((PAGE_SIZE_OPTIONS as readonly number[]).includes(rawPageSize)) {
+      normalizedOnce.current = true
+      return
+    }
+    normalizedOnce.current = true
+    const next = nearestPageSize(rawPageSize)
+    if (pageSizeControlled) onPageSizeChange!(next)
+    else setInternalPageSize(next)
+  }, [rawPageSize, pageSizeControlled, onPageSizeChange])
+
+  useEffect(() => {
+    if (!pageSizeControlled) setInternalPageSize(nearestPageSize(pageSizeProp))
+  }, [pageSizeProp, pageSizeControlled])
+
   const isControlled = controlledQuery !== undefined && !!onSearchChange
   const query = isControlled ? controlledQuery : internalQuery
   const setQuery = (q: string) => {
@@ -73,13 +126,47 @@ export default function DataTable<T>({
     else setInternalPage(p)
   }
 
-  const handleExport = () => {
-    if (!exportConfig) return
-    const mapped = (serverSide ? rows : filtered).map(exportConfig.mapRow)
-    downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
+  const changePageSize = (size: number) => {
+    const next = nearestPageSize(size)
+    if (pageSizeControlled) onPageSizeChange!(next)
+    else setInternalPageSize(next)
+    goPage(1)
   }
 
-  const showToolbar = !!(searchText || toolbarRight || exportConfig)
+  const handleExport = async () => {
+    if (!exportConfig && !onExport) return
+    setExporting(true)
+    try {
+      if (onExport) {
+        await onExport()
+        toast('Export ready')
+        return
+      }
+      if (!exportConfig) return
+      let source = serverSide ? rows : filtered
+      if (fetchExportRows) {
+        source = await fetchExportRows()
+      }
+      const mapped = source.map(exportConfig.mapRow)
+      if (isApiEnabled() && preferServerExport) {
+        await runServerExport({
+          filename: exportConfig.filename,
+          headers: exportConfig.headers,
+          rows: mapped,
+          format: 'excel',
+        })
+      } else {
+        downloadSheet(exportConfig.filename, mapped, exportConfig.headers)
+      }
+      toast('Export ready')
+    } catch (e) {
+      toast(messageFromApi(e, 'Export failed'), 'error')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const showToolbar = !!(searchText || toolbarRight || exportConfig || onExport)
 
   return (
     <div>
@@ -97,9 +184,14 @@ export default function DataTable<T>({
           ) : <span />}
           <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
             {toolbarRight}
-            {exportConfig && (
-              <button type="button" className="btn" onClick={handleExport} disabled={totalCount === 0}>
-                <FileDown size={16} /> Export
+            {(exportConfig || onExport) && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void handleExport()}
+                disabled={totalCount === 0 || exporting}
+              >
+                <FileDown size={16} /> {exporting ? 'Exporting…' : 'Export'}
               </button>
             )}
           </div>
@@ -135,22 +227,33 @@ export default function DataTable<T>({
             </table>
           </div>
 
-          {totalPages > 1 && (
-            <div className="pagination">
-              <span className="pagination__info">
-                Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount}
-              </span>
-              <div className="pagination__controls">
-                <button className="icon-btn" disabled={currentPage === 1} onClick={() => goPage(currentPage - 1)}>
-                  <ChevronLeft size={16} />
-                </button>
-                <span className="chip">{currentPage} / {totalPages}</span>
-                <button className="icon-btn" disabled={currentPage === totalPages} onClick={() => goPage(currentPage + 1)}>
-                  <ChevronRight size={16} />
-                </button>
-              </div>
+          <div className="pagination">
+            <span className="pagination__info">
+              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount}
+            </span>
+            <div className="pagination__controls">
+              <label className="pagination__size">
+                <span className="pagination__size-label">Rows</span>
+                <select
+                  className="select pagination__size-select"
+                  value={pageSize}
+                  onChange={(e) => changePageSize(Number(e.target.value))}
+                  aria-label="Rows per page"
+                >
+                  {PAGE_SIZE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="icon-btn" disabled={currentPage === 1} onClick={() => goPage(currentPage - 1)}>
+                <ChevronLeft size={16} />
+              </button>
+              <span className="chip">{currentPage} / {totalPages}</span>
+              <button type="button" className="icon-btn" disabled={currentPage === totalPages} onClick={() => goPage(currentPage + 1)}>
+                <ChevronRight size={16} />
+              </button>
             </div>
-          )}
+          </div>
         </>
       )}
     </div>

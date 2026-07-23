@@ -319,6 +319,7 @@ export default function InvestmentListApi() {
         total={investments.total}
         page={investments.page}
         onPageChange={investments.setPage}
+        onPageSizeChange={(size) => { investments.setLimit(size); investments.setPage(1) }}
         loading={investments.loading}
         exportConfig={{
           filename: 'investments.xlsx',

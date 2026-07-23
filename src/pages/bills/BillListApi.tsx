@@ -304,6 +304,7 @@ export default function BillListApi({ direction }: { direction: BillDirection })
         total={bills.total}
         page={bills.page}
         onPageChange={bills.setPage}
+        onPageSizeChange={(size) => { bills.setLimit(size); bills.setPage(1) }}
         loading={bills.loading}
       />
 

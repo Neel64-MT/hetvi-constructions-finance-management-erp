@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, Power } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, Pencil, Trash2, Power, FileUp } from 'lucide-react'
 import type { MasterConfig, MasterFieldConfig } from './masterConfigs'
 import { useLookups, type Lookups } from '../../data/hooks'
 import { PageHeader, StatusBadge, Field, Badge } from '../../components/ui'
@@ -7,6 +8,7 @@ import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
+import ApiImportModal from '../../components/ApiImportModal'
 import { toOptions, nameMap } from '../../lib/refs'
 import { formatCurrency } from '../../lib/format'
 import { isDirty } from '../../lib/dirty'
@@ -15,7 +17,7 @@ import { blockNegativeNumberKeys, parseNonNegativeInput } from '../../lib/number
 import { useServerMaster } from './useServerMaster'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
-import { canWriteMasters } from '../../lib/permissions'
+import { canImport, canWriteMasters } from '../../lib/permissions'
 import { syncBanksFromApi } from '../../data/banksSync'
 import { syncMasterLookups } from '../../data/masterLookupsSync'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
@@ -39,6 +41,8 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const { toast } = useToast()
   const { user, logout } = useAuth()
   const canWrite = canWriteMasters(user)
+  const canRunImport = canImport(user)
+  const showDistrictImport = master.apiMode && config.key === 'districts' && canRunImport
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
@@ -46,6 +50,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null)
   const [editLoading, setEditLoading] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   useSyncPageLoading(master.apiMode && (master.loading || editLoading))
 
   const filterField = config.fields.find((f) => f.filterable)
@@ -290,8 +295,17 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         title={config.title}
         desc={config.desc}
         actions={
-          canWrite ? (
-            <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add {config.singular}</button>
+          (canWrite || showDistrictImport) ? (
+            <>
+              {showDistrictImport && (
+                <button type="button" className="btn" onClick={() => setImportOpen(true)}>
+                  <FileUp size={16} /> Excel Import
+                </button>
+              )}
+              {canWrite && (
+                <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add {config.singular}</button>
+              )}
+            </>
           ) : undefined
         }
       />
@@ -326,6 +340,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         total={master.total}
         page={master.page}
         pageSize={master.limit}
+        onPageSizeChange={(size) => { master.setLimit(size); master.setPage(1) }}
         onPageChange={master.setPage}
         loading={false}
         searchPlaceholder={`Search ${config.singular.toLowerCase()}…`}
@@ -347,6 +362,14 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           </>
         }
       >
+        {config.key === 'roles' && editing?.isSystem && (
+          <p style={{ margin: '0 0 16px', fontSize: 13, lineHeight: 1.55, color: 'var(--text-muted)' }}>
+            Built-in system role — the role name cannot be changed here. To change{' '}
+            <strong style={{ color: 'var(--text)' }}>which role a user has</strong>, go to{' '}
+            <Link to="/admin/users">Admin → Users</Link>, open <strong>Edit user</strong>, and pick a role from the{' '}
+            <strong>Role</strong> dropdown.
+          </p>
+        )}
         <div className="form-grid">
           {config.fields.map((f) => (
             <FieldInput
@@ -356,6 +379,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
               error={errors[f.name]}
               lookups={lookups}
               disabled={nameDisabled && f.name === 'name'}
+              hintOverride={nameDisabled && f.name === 'name' ? 'System roles cannot be renamed' : undefined}
               onChange={(v) => setField(f.name, v)}
             />
           ))}
@@ -371,22 +395,39 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {showDistrictImport && (
+        <ApiImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          title="Import Districts"
+          resource="districts"
+          templateName="districts-template.xlsx"
+          headers={['name', 'status']}
+          sampleRow={{ name: 'Aurangabad', status: 'active' }}
+          onImported={() => {
+            void master.refresh()
+            void syncMasterLookups()
+          }}
+        />
+      )}
     </div>
   )
 }
 
 function FieldInput({
-  field, value, error, lookups, disabled, onChange,
+  field, value, error, lookups, disabled, hintOverride, onChange,
 }: {
   field: MasterFieldConfig
   value: any
   error?: string
   lookups: Lookups
   disabled?: boolean
+  hintOverride?: string
   onChange: (v: any) => void
 }) {
   return (
-    <Field label={field.label} required={field.required} hint={field.hint} error={error} full={field.full}>
+    <Field label={field.label} required={field.required} hint={hintOverride ?? field.hint} error={error} full={field.full}>
       {field.type === 'text' && (
         <input className="input" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       )}

@@ -3,14 +3,22 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X,
-  Building2, ArrowDownLeft, Handshake, HandCoins,
+  Building2, ArrowDownLeft, Handshake, HandCoins, ScrollText, Activity, HeartPulse,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
-import { canReadMasters, hasPermission } from '../lib/permissions'
+import {
+  canReadActivity,
+  canReadAudit,
+  canReadDiagnostics,
+  canReadMasters,
+  hasPermission,
+} from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
 import PageLoadingInset from './PageLoadingInset'
 import BrandMark from './BrandMark'
+import GlobalSearch from './GlobalSearch'
+import NotificationBell from './NotificationBell'
 import { usePageLoading } from '../context/PageLoadingContext'
 
 type NavNode =
@@ -70,15 +78,34 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
     ]
     return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
   })
-  if (!hasPermission(user, 'auth:manage')) return next
+  if (!hasPermission(user, 'auth:manage')
+    && !canReadAudit(user)
+    && !canReadActivity(user)
+    && !canReadDiagnostics(user)) {
+    return next
+  }
+  const adminChildren: NavNode[] = []
+  if (hasPermission(user, 'auth:manage')) {
+    adminChildren.push(
+      { type: 'leaf', to: '/masters/roles', label: 'Roles' },
+      { type: 'leaf', to: '/admin/users', label: 'Users' },
+    )
+  }
+  if (canReadAudit(user)) {
+    adminChildren.push({ type: 'leaf', to: '/admin/audit-trail', label: 'Audit Trail' })
+  }
+  if (canReadActivity(user)) {
+    adminChildren.push({ type: 'leaf', to: '/admin/activity-logs', label: 'Activity Logs' })
+  }
+  if (canReadDiagnostics(user)) {
+    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics' })
+  }
+  if (adminChildren.length === 0) return next
   const adminGroup: NavNode = {
     type: 'group',
     label: 'Admin',
     icon: <Building2 size={18} />,
-    children: [
-      { type: 'leaf', to: '/masters/roles', label: 'Roles' },
-      { type: 'leaf', to: '/admin/users', label: 'Users' },
-    ],
+    children: adminChildren,
   }
   const mastersIdx = next.findIndex((n) => n.type === 'group' && n.label === 'Masters')
   if (mastersIdx < 0) return [...next, adminGroup]
@@ -106,10 +133,11 @@ interface TreeProps {
   pathname: string
   onNavigate: () => void
   collapsed: boolean
+  hideLabels: boolean
   onGroupClickCollapsed: (label: string) => void
 }
 
-function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collapsed, onGroupClickCollapsed }: TreeProps) {
+function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collapsed, hideLabels, onGroupClickCollapsed }: TreeProps) {
   const isTop = depth === 0
   return (
     <>
@@ -121,11 +149,11 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               to={node.to}
               end={node.end}
               onClick={onNavigate}
-              title={collapsed ? node.label : undefined}
+              title={hideLabels ? node.label : undefined}
               className={({ isActive }) => `${isTop ? 'nav-item' : 'nav-sub'} ${isActive ? 'active' : ''}`}
             >
               {isTop ? node.icon : <span className="dot" />}
-              {!collapsed ? <span className="nav-item__label">{node.label}</span> : null}
+              {!hideLabels ? <span className="nav-item__label">{node.label}</span> : null}
             </NavLink>
           )
         }
@@ -137,17 +165,17 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
             <button
               className={`${isTop ? 'nav-item' : 'nav-sub nav-sub--group'} ${active ? 'active' : ''}`}
               onClick={onClick}
-              title={collapsed ? node.label : undefined}
+              title={hideLabels ? node.label : undefined}
             >
               {isTop ? node.icon : <span className="dot" />}
-              {!collapsed ? <span className="nav-item__label">{node.label}</span> : null}
-              {!collapsed ? (
+              {!hideLabels ? <span className="nav-item__label">{node.label}</span> : null}
+              {!hideLabels ? (
                 <ChevronRight size={isTop ? 15 : 13} className={`nav-caret ${open ? 'open' : ''}`} />
               ) : null}
             </button>
             {open && (
               <div className="nav-group__children">
-                <NavTree nodes={node.children} depth={depth + 1} expanded={expanded} toggle={toggle} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} onGroupClickCollapsed={onGroupClickCollapsed} />
+                <NavTree nodes={node.children} depth={depth + 1} expanded={expanded} toggle={toggle} pathname={pathname} onNavigate={onNavigate} collapsed={collapsed} hideLabels={hideLabels} onGroupClickCollapsed={onGroupClickCollapsed} />
               </div>
             )}
           </div>
@@ -158,10 +186,12 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
 }
 
 function Sidebar({
-  open, collapsed, onNavigate, onExpandForGroup, onClose,
+  open, collapsed, hideLabels, hideBrandText, onNavigate, onExpandForGroup, onClose,
 }: {
   open: boolean
   collapsed: boolean
+  hideLabels: boolean
+  hideBrandText: boolean
   onNavigate: () => void
   onExpandForGroup: (label: string) => void
   onClose: () => void
@@ -182,10 +212,10 @@ function Sidebar({
   }
 
   return (
-    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
+    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''}`}>
       <div className="sidebar__brand">
         <BrandMark className="brand__mark" />
-        {!collapsed ? (
+        {!hideBrandText ? (
           <div className="brand__text">
             <div className="brand__name">Fin<span>ERP</span></div>
           </div>
@@ -203,22 +233,22 @@ function Sidebar({
       <nav className="sidebar__nav">
         <NavTree
           nodes={navVisible} depth={0} expanded={expanded} toggle={toggle} pathname={location.pathname}
-          onNavigate={onNavigate} collapsed={collapsed}
+          onNavigate={onNavigate} collapsed={collapsed} hideLabels={hideLabels}
           onGroupClickCollapsed={(label) => { onExpandForGroup(label); setExpanded((e) => ({ ...e, [label]: true })) }}
         />
       </nav>
 
       <div className="sidebar__footer">
-        <NavLink to="/settings" onClick={onNavigate} title={collapsed ? 'Settings' : undefined} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+        <NavLink to="/settings" onClick={onNavigate} title={hideLabels ? 'Settings' : undefined} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
           <SettingsIcon size={18} />
-          {!collapsed ? <span className="nav-item__label">Settings</span> : null}
+          {!hideLabels ? <span className="nav-item__label">Settings</span> : null}
         </NavLink>
 
         <div className="sidebar__divider" />
 
         <div className="user-chip">
           <div className="user-chip__avatar">{(user?.name ?? 'A').slice(0, 1).toUpperCase()}</div>
-          {!collapsed ? (
+          {!hideLabels ? (
             <div className="user-chip__meta">
               <div className="user-chip__name">{user?.name ?? 'Admin'}</div>
               <div className="user-chip__role">{user?.role ?? 'admin'}</div>
@@ -248,6 +278,9 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/cash'), title: 'Manage Cash', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
   { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
+  { match: (p) => p.startsWith('/admin/audit-trail'), title: 'Audit Trail', subtitle: 'Data change history', icon: <ScrollText size={18} /> },
+  { match: (p) => p.startsWith('/admin/activity-logs'), title: 'Activity Logs', subtitle: 'User and system activity', icon: <Activity size={18} /> },
+  { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={18} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
@@ -261,7 +294,7 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const meta = TITLES.find((t) => t.match(pathname)) ?? TITLES[0]
   return (
     <header className="topbar">
-      <div className="row">
+      <div className="row" style={{ gap: 12, flex: 1, minWidth: 0 }}>
         <button
           className={`icon-btn sidebar-toggle ${open ? 'is-open' : ''}`}
           onClick={onMenu}
@@ -275,9 +308,13 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
             <span />
           </span>
         </button>
-        <div>
+        <div style={{ minWidth: 0 }}>
           <div className="topbar__title">{meta.title}</div>
           <div className="topbar__subtitle">{meta.subtitle}</div>
+        </div>
+        <div className="row" style={{ gap: 10, marginLeft: 'auto', flexShrink: 0, alignItems: 'center' }}>
+          <GlobalSearch />
+          <NotificationBell />
         </div>
       </div>
     </header>
@@ -286,15 +323,40 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
 
 const COLLAPSE_KEY = 'finerp_sidebar_collapsed'
 
+const LABEL_HIDE_DELAY_MS = 150
+const BRAND_HIDE_DELAY_MS = LABEL_HIDE_DELAY_MS
+
 export default function Layout({ children }: { children: ReactNode }) {
   const { pageLoading } = usePageLoading()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [hideLabels, setHideLabels] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [hideBrandText, setHideBrandText] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches,
   )
 
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
+
+  useEffect(() => {
+    if (!collapsed) {
+      setHideLabels(false)
+      return
+    }
+    if (hideLabels) return
+    const id = window.setTimeout(() => setHideLabels(true), LABEL_HIDE_DELAY_MS)
+    return () => clearTimeout(id)
+  }, [collapsed, hideLabels])
+
+  useEffect(() => {
+    if (!collapsed) {
+      setHideBrandText(false)
+      return
+    }
+    if (hideBrandText) return
+    const id = window.setTimeout(() => setHideBrandText(true), BRAND_HIDE_DELAY_MS)
+    return () => clearTimeout(id)
+  }, [collapsed, hideBrandText])
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 720px)')
@@ -312,12 +374,17 @@ export default function Layout({ children }: { children: ReactNode }) {
   }
 
   const menuOpen = isMobile ? mobileOpen : !collapsed
+  const sidebarCollapsed = isMobile ? false : collapsed
+  const sidebarHideLabels = isMobile ? false : hideLabels
+  const sidebarHideBrandText = isMobile ? false : hideBrandText
 
   return (
     <div className="app-shell">
       <Sidebar
         open={mobileOpen}
-        collapsed={isMobile ? false : collapsed}
+        collapsed={sidebarCollapsed}
+        hideLabels={sidebarHideLabels}
+        hideBrandText={sidebarHideBrandText}
         onNavigate={() => setMobileOpen(false)}
         onExpandForGroup={() => setCollapsed(false)}
         onClose={() => setMobileOpen(false)}

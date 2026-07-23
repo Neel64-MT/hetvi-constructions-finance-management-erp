@@ -36,7 +36,7 @@ function filtersToQuery(
 export function useServerInvestors() {
   const [items, setItems] = useState<InvestorRow[]>([])
   const [page, setPage] = useState(1)
-  const [limit] = useState(10)
+  const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
@@ -148,6 +148,7 @@ export function useServerInvestors() {
     page,
     setPage,
     limit,
+    setLimit,
     total,
     totalPages,
     search,

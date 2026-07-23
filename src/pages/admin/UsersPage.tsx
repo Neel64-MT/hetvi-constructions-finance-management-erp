@@ -8,14 +8,17 @@ import SearchSelect from '../../components/SearchSelect'
 import { useToast } from '../../components/Toast'
 import { useLookups } from '../../data/hooks'
 import { toOptions } from '../../lib/refs'
+import { fetchAllPages } from '../../api/listParams'
 import * as usersApi from '../../api/resources/users'
+import * as rolesApi from '../../api/resources/roles'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import { hasPermission } from '../../lib/permissions'
 import { fieldErrorsFromApi, messageFromApi } from '../../lib/apiErrors'
 import { isApiEnabled } from '../../config/env'
-import type { AdminUser } from '../../types'
+import type { AdminUser, Role } from '../../types'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
+import { syncRolesFromApi } from '../../data/rolesSync'
 
 type Row = AdminUser
 
@@ -35,8 +38,8 @@ function UsersPageContent() {
 
   const [items, setItems] = useState<Row[]>([])
   const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [loading, setLoading] = useState(false)
@@ -46,6 +49,7 @@ function UsersPageContent() {
   const [filterAgency, setFilterAgency] = useState<string | null>(null)
   const [filterActive, setFilterActive] = useState<string | null>(null)
 
+  const [roles, setRoles] = useState<Role[]>([])
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
   const [form, setForm] = useState({
@@ -66,6 +70,22 @@ function UsersPageContent() {
     return () => window.clearTimeout(t)
   }, [search])
 
+  const loadRoles = useCallback(async () => {
+    try {
+      const list = await fetchAllPages((p, lim) =>
+        rolesApi.listRoles({ page: p, limit: lim, sortBy: 'name', sortOrder: 'asc' }),
+      )
+      setRoles(list)
+      void syncRolesFromApi().catch(() => { /* lookups optional */ })
+    } catch {
+      setRoles(lookups.roles as Role[])
+    }
+  }, [lookups.roles])
+
+  useEffect(() => {
+    if (canManage) void loadRoles()
+  }, [canManage, loadRoles])
+
   const handleAuthError = async (e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
       await logout()
@@ -79,12 +99,14 @@ function UsersPageContent() {
     toast(messageFromApi(e), 'error')
   }
 
+  const currentUserId = user?.id
+
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
       const result = await usersApi.listUsers({
         page,
-        limit: 10,
+        limit,
         search: debouncedSearch || undefined,
         roleId: filterRole ?? undefined,
         districtId: filterDistrict ?? undefined,
@@ -93,19 +115,26 @@ function UsersPageContent() {
         sortBy: 'name',
         sortOrder: 'asc',
       })
-      setItems(result.items)
-      setTotal(result.total)
-      setTotalPages(result.totalPages)
+      const others = currentUserId
+        ? result.items.filter((row) => row.id !== currentUserId)
+        : result.items
+      setItems(others)
+      setTotal(Math.max(0, result.total - (currentUserId ? 1 : 0)))
     } catch (e) {
       await handleAuthError(e)
     } finally {
       setLoading(false)
     }
-  }, [page, debouncedSearch, filterRole, filterDistrict, filterAgency, filterActive])
+  }, [page, limit, debouncedSearch, filterRole, filterDistrict, filterAgency, filterActive, currentUserId])
 
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  const roleOptions = useMemo(
+    () => toOptions(roles.length ? roles : (lookups.roles as Role[]), { selectedId: form.roleId || filterRole }),
+    [roles, lookups.roles, form.roleId, filterRole],
+  )
 
   const agencyOptions = useMemo(() => {
     const rows = lookups.agencies.filter((a) => !filterDistrict || a.districtId === filterDistrict)
@@ -117,12 +146,36 @@ function UsersPageContent() {
     setForm({ name: '', email: '', password: '', phone: '', roleId: '', districtId: null, agencyId: null })
     setErrors({})
     setModalOpen(true)
+    void loadRoles()
   }
 
+  const resolveRoleId = useCallback(
+    (row: Pick<Row, 'roleId' | 'roleCode'>) => {
+      if (row.roleId) return row.roleId
+      const pool = roles.length ? roles : (lookups.roles as Role[])
+      return pool.find((r) => r.code === row.roleCode)?.id ?? ''
+    },
+    [roles, lookups.roles],
+  )
+
   const openEdit = async (row: Row) => {
+    if (currentUserId && row.id === currentUserId) {
+      toast('You cannot edit your own account here', 'warning')
+      return
+    }
     setErrors({})
     setModalOpen(true)
     setEditing(row)
+    setForm({
+      name: row.name,
+      email: row.email,
+      password: '',
+      phone: row.phone ?? '',
+      roleId: resolveRoleId(row),
+      districtId: row.districtId ?? null,
+      agencyId: row.agencyId ?? null,
+    })
+    void loadRoles()
     try {
       const fresh = await usersApi.getUser(row.id)
       setForm({
@@ -130,7 +183,7 @@ function UsersPageContent() {
         email: fresh.email,
         password: '',
         phone: fresh.phone ?? '',
-        roleId: fresh.roleId,
+        roleId: resolveRoleId(fresh),
         districtId: fresh.districtId ?? null,
         agencyId: fresh.agencyId ?? null,
       })
@@ -141,6 +194,10 @@ function UsersPageContent() {
   }
 
   const save = async () => {
+    if (editing && currentUserId && editing.id === currentUserId) {
+      toast('You cannot edit your own account here', 'warning')
+      return
+    }
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = 'Required'
     if (!form.email.trim()) e.email = 'Required'
@@ -162,7 +219,7 @@ function UsersPageContent() {
         }
         if (form.password) patch.password = form.password
         await usersApi.updateUser(editing.id, patch)
-        toast('User updated')
+        toast(form.roleId !== editing.roleId ? 'User role updated' : 'User updated')
       } else {
         await usersApi.createUser({
           name: form.name.trim(),
@@ -186,6 +243,10 @@ function UsersPageContent() {
   }
 
   const toggleActive = async (row: Row) => {
+    if (currentUserId && row.id === currentUserId) {
+      toast('You cannot deactivate your own account', 'warning')
+      return
+    }
     try {
       await usersApi.setUserStatus(row.id, !row.isActive)
       toast(`User ${row.isActive ? 'deactivated' : 'activated'}`, 'info')
@@ -197,6 +258,11 @@ function UsersPageContent() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
+    if (currentUserId && deleteTarget.id === currentUserId) {
+      toast('You cannot delete your own account', 'warning')
+      setDeleteTarget(null)
+      return
+    }
     try {
       await usersApi.deleteUser(deleteTarget.id)
       toast('User deleted', 'info')
@@ -222,11 +288,11 @@ function UsersPageContent() {
         <span className="row-actions">
           {canManage && (
             <>
-              <button className="icon-btn" title="Edit" onClick={() => openEdit(r)}><Pencil size={15} /></button>
-              <button className="icon-btn" title={r.isActive ? 'Deactivate' : 'Activate'} onClick={() => toggleActive(r)}>
+              <button type="button" className="icon-btn" title="Edit" onClick={() => void openEdit(r)}><Pencil size={15} /></button>
+              <button type="button" className="icon-btn" title={r.isActive ? 'Deactivate' : 'Activate'} onClick={() => void toggleActive(r)}>
                 <Power size={15} />
               </button>
-              <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(r)}><Trash2 size={15} /></button>
+              <button type="button" className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(r)}><Trash2 size={15} /></button>
             </>
           )}
         </span>
@@ -238,14 +304,14 @@ function UsersPageContent() {
     <div>
       <PageHeader
         title="Users"
-        desc="Manage application users, roles, and assignments."
-        actions={canManage ? <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add user</button> : undefined}
+        desc="Create users and assign roles here. Role Master only edits role definitions (system role names stay fixed)."
+        actions={canManage ? <button type="button" className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add user</button> : undefined}
       />
 
       <div className="grid-2" style={{ marginBottom: 16, gap: 12 }}>
         <Field label="Filter by role">
           <SearchSelect
-            options={toOptions(lookups.roles, { selectedId: filterRole })}
+            options={roleOptions}
             value={filterRole}
             onChange={(v) => { setFilterRole(v); setPage(1) }}
             placeholder="All roles"
@@ -293,7 +359,8 @@ function UsersPageContent() {
         serverSide
         total={total}
         page={page}
-        pageSize={10}
+        pageSize={limit}
+        onPageSizeChange={(size) => { setLimit(size); setPage(1) }}
         onPageChange={setPage}
         loading={false}
         emptyTitle="No users"
@@ -307,8 +374,8 @@ function UsersPageContent() {
         onClose={() => setModalOpen(false)}
         footer={
           <>
-            <button className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" onClick={save} disabled={saving || !canManage}>
+            <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
+            <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={saving || !canManage}>
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Create user'}
             </button>
           </>
@@ -321,18 +388,19 @@ function UsersPageContent() {
           <Field label="Email" required error={errors.email}>
             <input className="input" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
           </Field>
-          <Field label={editing ? 'Password' : 'Password'} required={!editing} hint={editing ? 'Leave blank to keep current password' : 'Min 6 characters'} error={errors.password}>
+          <Field label="Password" required={!editing} hint={editing ? 'Leave blank to keep current password' : 'Min 6 characters'} error={errors.password}>
             <input className="input" type="password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
           </Field>
           <Field label="Phone">
             <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
           </Field>
-          <Field label="Role" required error={errors.roleId}>
+          <Field label="Role" required error={errors.roleId} hint="Select or change the user’s assigned role">
             <SearchSelect
-              options={toOptions(lookups.roles, { selectedId: form.roleId })}
+              options={roleOptions}
               value={form.roleId || null}
               onChange={(v) => setForm((f) => ({ ...f, roleId: v ?? '' }))}
               placeholder="Select role"
+              clearable={false}
             />
           </Field>
           <Field label="District">

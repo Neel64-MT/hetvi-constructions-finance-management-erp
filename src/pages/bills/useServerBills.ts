@@ -48,7 +48,7 @@ function filtersToQuery(
 export function useServerBills(direction: BillDirection) {
   const [items, setItems] = useState<BillRow[]>([])
   const [page, setPage] = useState(1)
-  const [limit] = useState(10)
+  const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
@@ -169,6 +169,7 @@ export function useServerBills(direction: BillDirection) {
     page,
     setPage,
     limit,
+    setLimit,
     total,
     totalPages,
     search,

@@ -325,7 +325,7 @@ function ManageCashLocal() {
         searchPlaceholder="Search particular / title…"
         emptyTitle="No cash entries"
         emptyDesc="Add an entry or adjust filters."
-        pageSize={12}
+        pageSize={10}
         exportConfig={{
           filename: 'cash-entries.xlsx',
           headers: EXPORT_HEADERS,

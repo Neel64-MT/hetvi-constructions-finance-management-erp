@@ -17,6 +17,9 @@ import LoanList from './pages/loans/LoanList'
 import LoanDetail from './pages/loans/LoanDetail'
 import Settings from './pages/Settings'
 import UsersPage from './pages/admin/UsersPage'
+import AuditTrailPage from './pages/admin/AuditTrailPage'
+import ActivityLogPage from './pages/admin/ActivityLogPage'
+import DiagnosticsPage from './pages/admin/DiagnosticsPage'
 import MasterPage from './pages/masters/MasterPage'
 import { MASTER_CONFIGS } from './pages/masters/masterConfigs'
 import { EmptyState } from './components/ui'
@@ -67,6 +70,9 @@ export default function App() {
       <Route path="/loans/:id" element={<Protected><LoanDetail /></Protected>} />
 
       <Route path="/admin/users" element={<Protected><UsersPage /></Protected>} />
+      <Route path="/admin/audit-trail" element={<Protected><AuditTrailPage /></Protected>} />
+      <Route path="/admin/activity-logs" element={<Protected><ActivityLogPage /></Protected>} />
+      <Route path="/admin/diagnostics" element={<Protected><DiagnosticsPage /></Protected>} />
 
       <Route path="/settings" element={<Protected><Settings /></Protected>} />
 

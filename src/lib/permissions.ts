@@ -15,6 +15,16 @@ export type Permission =
   | 'loans:read'
   | 'loans:write'
   | 'dashboard:read'
+  | 'files:upload'
+  | 'files:read'
+  | 'export:execute'
+  | 'import:execute'
+  | 'notifications:read'
+  | 'notifications:write'
+  | 'audit:read'
+  | 'activity:read'
+  | 'search:read'
+  | 'diagnostics:read'
 
 export interface PermissionUser {
   permissions?: string[]
@@ -72,4 +82,36 @@ export function canWriteLoans(user: PermissionUser | null | undefined): boolean 
 
 export function canReadDashboard(user: PermissionUser | null | undefined): boolean {
   return hasPermission(user, 'dashboard:read')
+}
+
+export function canUploadFiles(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'files:upload')
+}
+
+export function canExport(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'export:execute')
+}
+
+export function canImport(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'import:execute')
+}
+
+export function canReadNotifications(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'notifications:read')
+}
+
+export function canReadAudit(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'audit:read')
+}
+
+export function canReadActivity(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'activity:read')
+}
+
+export function canSearch(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'search:read')
+}
+
+export function canReadDiagnostics(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'diagnostics:read')
 }

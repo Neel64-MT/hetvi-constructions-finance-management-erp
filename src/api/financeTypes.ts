@@ -60,6 +60,8 @@ export interface FinanceListParams {
   entryClass?: string
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
+  /** When set, list endpoints return FinanceCsvExportDto instead of a page. */
+  export?: 'csv'
 }
 
 export interface CreateBankEntryBody {

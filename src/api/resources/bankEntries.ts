@@ -1,4 +1,5 @@
 import { apiRequest } from '../client'
+import type { FinanceCsvExportDto } from '../commonTypes'
 import { buildQuery } from '../listParams'
 import type {
   CreateBankEntryBody,
@@ -25,11 +26,16 @@ function listQuery(params?: FinanceListParams) {
     entryClass: params?.entryClass,
     sortBy: params?.sortBy ?? 'date',
     sortOrder: params?.sortOrder ?? 'desc',
+    export: params?.export,
   })
 }
 
 export async function listBankEntries(params?: FinanceListParams): Promise<FinanceListResult> {
   return apiRequest<FinanceListResult>(`/bank-entries${listQuery(params)}`)
+}
+
+export async function exportBankEntriesCsv(params?: Omit<FinanceListParams, 'export' | 'page' | 'limit'>) {
+  return apiRequest<FinanceCsvExportDto>(`/bank-entries${listQuery({ ...params, export: 'csv' })}`)
 }
 
 export async function getBankEntry(id: string): Promise<LedgerEntryDto> {
