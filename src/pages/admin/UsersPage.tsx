@@ -5,6 +5,7 @@ import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
+import { PasswordInput } from '../../components/PasswordInput'
 import { useToast } from '../../components/Toast'
 import { useLookups } from '../../data/hooks'
 import { toOptions } from '../../lib/refs'
@@ -90,9 +91,11 @@ function UsersPageBody() {
       setRoles(list)
       void syncRolesFromApi().catch(() => { /* lookups optional */ })
     } catch {
-      setRoles(lookups.roles as Role[])
+      // Fall back to cached lookups without re-binding this callback to them
+      // (avoids reload loops that remount the modal and steal input focus).
+      setRoles((prev) => (prev.length ? prev : (lookups.roles as Role[])))
     }
-  }, [lookups.roles])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- intentional: load once / on demand
 
   useEffect(() => {
     if (canManage) void loadRoles()
@@ -143,15 +146,22 @@ function UsersPageBody() {
     void refresh()
   }, [refresh])
 
-  const roleOptions = useMemo(
-    () => toOptions(roles.length ? roles : (lookups.roles as Role[]), { selectedId: form.roleId || filterRole }),
-    [roles, lookups.roles, form.roleId, filterRole],
+  const rolePool = roles.length ? roles : (lookups.roles as Role[])
+
+  const filterRoleOptions = useMemo(
+    () => toOptions(rolePool, { selectedId: filterRole }),
+    [rolePool, filterRole],
   )
 
-  const agencyOptions = useMemo(() => {
-    const rows = lookups.agencies.filter((a) => !filterDistrict || a.districtId === filterDistrict)
+  const formRoleOptions = useMemo(
+    () => toOptions(rolePool, { selectedId: form.roleId }),
+    [rolePool, form.roleId],
+  )
+
+  const formAgencyOptions = useMemo(() => {
+    const rows = lookups.agencies.filter((a) => !form.districtId || a.districtId === form.districtId)
     return toOptions(rows, { selectedId: form.agencyId })
-  }, [lookups.agencies, filterDistrict, form.agencyId])
+  }, [lookups.agencies, form.districtId, form.agencyId])
 
   const openCreate = () => {
     setEditing(null)
@@ -329,7 +339,7 @@ function UsersPageBody() {
       <div className="grid-2" style={{ marginBottom: 16, gap: 12 }}>
         <Field label="Filter by role">
           <SearchSelect
-            options={roleOptions}
+            options={filterRoleOptions}
             value={filterRole}
             onChange={(v) => { setFilterRole(v); setPage(1) }}
             placeholder="All roles"
@@ -407,14 +417,18 @@ function UsersPageBody() {
             <input className="input" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
           </Field>
           <Field label="Password" required={!editing} hint={editing ? 'Leave blank to keep current password' : 'Min 8 chars, upper, lower, digit'} error={errors.password}>
-            <input className="input" type="password" value={form.password} onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))} />
+            <PasswordInput
+              value={form.password}
+              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+              autoComplete="new-password"
+            />
           </Field>
           <Field label="Phone">
             <input className="input" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} />
           </Field>
           <Field label="Role" required error={errors.roleId} hint="Select or change the user’s assigned role">
             <SearchSelect
-              options={roleOptions}
+              options={formRoleOptions}
               value={form.roleId || null}
               onChange={(v) => setForm((f) => ({ ...f, roleId: v ?? '' }))}
               placeholder="Select role"
@@ -431,7 +445,7 @@ function UsersPageBody() {
           </Field>
           <Field label="Agency">
             <SearchSelect
-              options={agencyOptions}
+              options={formAgencyOptions}
               value={form.agencyId}
               onChange={(v) => setForm((f) => ({ ...f, agencyId: v }))}
               placeholder="Optional"

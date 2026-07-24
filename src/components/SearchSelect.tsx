@@ -27,6 +27,7 @@ export default function SearchSelect({
   const [focusIdx, setFocusIdx] = useState(0)
   const [menuRect, setMenuRect] = useState<{ top: number; left: number; width: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const syncMenuRect = () => {
@@ -46,11 +47,14 @@ export default function SearchSelect({
 
   useEffect(() => {
     if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node
+      // Menu is portaled to document.body — must not treat option clicks as "outside".
+      if (rootRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
     }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [open])
 
   useEffect(() => {
@@ -75,6 +79,7 @@ export default function SearchSelect({
   const pick = (v: string) => {
     onChange(v)
     setOpen(false)
+    setQuery('')
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -101,6 +106,7 @@ export default function SearchSelect({
             className="ss__clear"
             role="button"
             aria-label="Clear"
+            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation() }}
             onClick={(e) => { e.stopPropagation(); onChange(null) }}
           >
             <X size={14} />
@@ -112,6 +118,7 @@ export default function SearchSelect({
 
       {open && menuRect && createPortal(
         <div
+          ref={menuRef}
           className="ss__menu ss__menu--portal"
           style={{ top: menuRect.top, left: menuRect.left, width: menuRect.width }}
         >
@@ -131,7 +138,12 @@ export default function SearchSelect({
                 key={o.value}
                 className={`ss__option ${o.value === value ? 'selected' : ''} ${i === focusIdx ? 'focused' : ''}`}
                 onMouseEnter={() => setFocusIdx(i)}
-                onClick={() => pick(o.value)}
+                onPointerDown={(e) => {
+                  // Apply selection on pointerdown so it wins over outside-close races.
+                  e.preventDefault()
+                  e.stopPropagation()
+                  pick(o.value)
+                }}
               >
                 <span>{o.label}</span>
                 {o.hint && <span className="muted">{o.hint}</span>}

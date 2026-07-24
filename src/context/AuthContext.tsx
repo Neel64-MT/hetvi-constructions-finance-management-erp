@@ -5,7 +5,7 @@ import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type Aut
 import { registerSessionExpiredHandler } from '../api/sessionEvents'
 import { ApiError } from '../api/client'
 import { syncMasterLookups } from '../data/masterLookupsSync'
-import { messageFromApi } from '../lib/apiErrors'
+import { messageFromApi, loginErrorMessage } from '../lib/apiErrors'
 
 interface AuthUser {
   id: string
@@ -141,13 +141,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(authUser)
         return { ok: true }
       } catch (e) {
-        return { ok: false, error: messageFromApi(e, 'Invalid email or password.') }
+        return { ok: false, error: loginErrorMessage(e) }
       }
     }
     const match = getCollection('users').find(
       (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password,
     )
-    if (!match) return { ok: false, error: 'Invalid email or password.' }
+    if (!match) return { ok: false, error: 'Incorrect Email Id or Password' }
     const authUser: AuthUser = { id: match.id, name: match.name, email: match.email, role: match.role }
     setUser(authUser)
     persistUser(authUser, rememberMe)

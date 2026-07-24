@@ -18,14 +18,21 @@ export default function Modal({ open, title, subtitle, onClose, children, footer
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
+  // Only trap/restore focus when the dialog opens or closes — not when parent re-renders
+  // (inline onClose identities would otherwise steal focus from form fields on every keystroke).
   useEffect(() => {
     if (!open) return
     previousFocusRef.current = document.activeElement as HTMLElement | null
     const dialog = dialogRef.current
     const focusFirst = () => {
       const nodes = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE)
-      const first = nodes?.[0]
+      // Prefer the first field in the body over the header close button.
+      const body = dialog?.querySelector('.modal__body')
+      const bodyFocusable = body?.querySelectorAll<HTMLElement>(FOCUSABLE)
+      const first = bodyFocusable?.[0] ?? nodes?.[0]
       ;(first ?? dialog)?.focus()
     }
     const t = window.setTimeout(focusFirst, 0)
@@ -33,7 +40,7 @@ export default function Modal({ open, title, subtitle, onClose, children, footer
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (e.key !== 'Tab' || !dialog) return
@@ -61,7 +68,7 @@ export default function Modal({ open, title, subtitle, onClose, children, footer
       window.removeEventListener('keydown', onKey)
       previousFocusRef.current?.focus?.()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
   const sizeClass = size === 'lg' ? 'modal--lg' : size === 'sm' ? 'modal--sm' : ''

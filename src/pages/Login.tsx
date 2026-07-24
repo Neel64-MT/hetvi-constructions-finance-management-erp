@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import AuthShell from '../components/AuthShell'
 import { PasswordInput } from '../components/PasswordInput'
 import { Field } from '../components/ui'
+import { useToast } from '../components/Toast'
 import { isApiEnabled } from '../config/env'
 
 /** Seed admin credentials (backend SEED_ADMIN_* / offline demo) — shown only in DEV or offline. */
@@ -15,6 +16,7 @@ const showDemoCredentials = import.meta.env.DEV || !isApiEnabled()
 
 export default function Login() {
   const { login } = useAuth()
+  const { toast } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
   const apiMode = isApiEnabled()
@@ -30,7 +32,9 @@ export default function Login() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim() || !password) {
-      setError('Email and password are required.')
+      const msg = 'Incorrect Email Id or Password'
+      setError(msg)
+      toast(msg, 'error')
       return
     }
     setSubmitting(true)
@@ -38,7 +42,11 @@ export default function Login() {
     try {
       const res = await login(email, password, rememberMe)
       if (res.ok) navigate('/')
-      else setError(res.error ?? 'Login failed')
+      else {
+        const msg = res.error || 'Incorrect Email Id or Password'
+        setError(msg)
+        toast(msg, 'error')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -70,7 +78,7 @@ export default function Login() {
               placeholder="you@company.com"
             />
           </Field>
-          <Field label="Password" required error={error}>
+          <Field label="Password" required>
             <PasswordInput
               autoComplete="current-password"
               value={password}
@@ -96,6 +104,7 @@ export default function Login() {
               </Link>
             )}
           </div>
+          {/* {error && <span className="field__error">{error}</span>} */}
           <button
             className="btn btn--primary btn--block"
             type="submit"
