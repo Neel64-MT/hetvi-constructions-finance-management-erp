@@ -9,6 +9,11 @@ function fakeFile(name: string, size: number, type = ''): File {
 }
 
 describe('validateUploadFile', () => {
+  it('rejects empty files', () => {
+    const file = fakeFile('empty.xlsx', 0, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(validateUploadFile(file, { preset: 'import' })).toBe('File is empty')
+  })
+
   it('rejects oversized files', () => {
     const file = fakeFile('data.xlsx', UPLOAD_MAX_BYTES + 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     expect(validateUploadFile(file, { preset: 'import' })).toMatch(/MB limit/)

@@ -13,6 +13,7 @@ const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ManageBank = lazy(() => import('./pages/bank/ManageBank'))
+const BankImportHistoryPage = lazy(() => import('./pages/finance/BankImportHistoryPage'))
 const ManageCash = lazy(() => import('./pages/cash/ManageCash'))
 const BillList = lazy(() => import('./pages/bills/BillList'))
 const BillDetail = lazy(() => import('./pages/bills/BillDetail'))
@@ -74,6 +75,16 @@ export default function App() {
 
       <Route path="/" element={<Protected><LazyPage><Dashboard /></LazyPage></Protected>} />
       <Route path="/bank" element={<Protected><LazyPage><ManageBank /></LazyPage></Protected>} />
+      <Route
+        path="/bank/imports"
+        element={
+          <Protected>
+            <RequirePermission permission="import:execute">
+              <LazyPage><BankImportHistoryPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
       <Route path="/cash" element={<Protected><LazyPage><ManageCash /></LazyPage></Protected>} />
 
       <Route path="/bills/inward" element={<Protected><LazyPage><BillList key="inward" direction="inward" /></LazyPage></Protected>} />

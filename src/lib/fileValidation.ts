@@ -46,6 +46,10 @@ export function validateUploadFile(
   const preset = options.preset ?? 'all'
   const maxBytes = options.maxBytes ?? UPLOAD_MAX_BYTES
 
+  if (file.size <= 0) {
+    return 'File is empty'
+  }
+
   if (file.size > maxBytes) {
     return `File exceeds ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit`
   }

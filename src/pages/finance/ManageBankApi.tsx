@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History } from 'lucide-react'
 import type { BankEntry } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
 import { PageHeader, Field, Badge } from '../../components/ui'
@@ -9,6 +10,7 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
 import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
+import BankEntryImportModal from '../../components/BankEntryImportModal'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
@@ -21,7 +23,8 @@ import type { BankEntryRow } from '../../lib/financeMappers'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import * as bankEntriesApi from '../../api/resources/bankEntries'
 import { useAuth } from '../../context/AuthContext'
-import { canWriteFinance } from '../../lib/permissions'
+import { useBankEntryImport } from '../../context/BankEntryImportContext'
+import { canImport, canWriteFinance } from '../../lib/permissions'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 const emptyForm = (): BankForm => ({
@@ -47,10 +50,13 @@ export default function ManageBankApi() {
   const { toast } = useToast()
   const { user, logout } = useAuth()
   const canWrite = canWriteFinance(user)
+  const canRunImport = canImport(user) && canWrite
+  const { canStartImport, hasActiveJob, subscribeTerminal } = useBankEntryImport()
   const register = useServerRegister('bank')
   useSyncPageLoading(register.loading)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<BankEntryRow | null>(null)
   const [form, setForm] = useState<BankForm>(emptyForm())
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -78,6 +84,14 @@ export default function ManageBankApi() {
   useEffect(() => {
     void register.refresh(apiFilters)
   }, [apiFilters, register.page, register.debouncedSearch, register.refresh])
+
+  useEffect(() => {
+    return subscribeTerminal((job) => {
+      if (job.successCount > 0 || job.status === 'completed' || job.status === 'partial') {
+        void register.refresh(apiFilters)
+      }
+    })
+  }, [subscribeTerminal, register.refresh, apiFilters])
 
   useEffect(() => {
     let cancelled = false
@@ -257,7 +271,13 @@ export default function ManageBankApi() {
     ) },
   ]
 
-  const onImportClick = () => toast('Excel import is not available when connected to the API', 'info')
+  const onImportClick = () => {
+    if (!canStartImport) {
+      toast(hasActiveJob ? 'An import is already in progress' : 'You cannot start an import right now', 'info')
+      return
+    }
+    setImportOpen(true)
+  }
 
   return (
     <div>
@@ -265,7 +285,21 @@ export default function ManageBankApi() {
         title="Bank Register"
         actions={
           <>
-            <button className="btn" onClick={onImportClick} disabled={!canWrite}><FileUp size={16} /> Excel Import</button>
+            {canImport(user) && (
+              <Link to="/bank/imports" className="btn">
+                <History size={16} /> Import history
+              </Link>
+            )}
+            {canRunImport && (
+              <button
+                className="btn"
+                onClick={onImportClick}
+                disabled={!canStartImport}
+                title={hasActiveJob ? 'Import already running' : undefined}
+              >
+                <FileUp size={16} /> Excel Import
+              </button>
+            )}
             {canWrite && (
               <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add Entry</button>
             )}
@@ -385,6 +419,10 @@ export default function ManageBankApi() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {canRunImport && (
+        <BankEntryImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      )}
     </div>
   )
 }

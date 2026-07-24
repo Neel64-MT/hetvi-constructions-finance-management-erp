@@ -16,11 +16,15 @@ interface SearchSelectProps {
   disabled?: boolean
   clearable?: boolean
   id?: string
+  /** When search has no matches, offer creating with the typed query. */
+  onCreateOption?: (query: string) => void
+  createOptionLabel?: (query: string) => string
 }
 
 /** Searchable autocomplete select (all master pickers use this). */
 export default function SearchSelect({
   options, value, onChange, placeholder = 'Select…', disabled, clearable = true, id,
+  onCreateOption, createOptionLabel,
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -85,7 +89,16 @@ export default function SearchSelect({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setFocusIdx((i) => Math.min(i + 1, filtered.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setFocusIdx((i) => Math.max(i - 1, 0)) }
-    else if (e.key === 'Enter') { e.preventDefault(); if (filtered[focusIdx]) pick(filtered[focusIdx].value) }
+    else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (filtered[focusIdx]) pick(filtered[focusIdx].value)
+      else if (onCreateOption && query.trim() && filtered.length === 0) {
+        const q = query.trim()
+        setOpen(false)
+        setQuery('')
+        onCreateOption(q)
+      }
+    }
     else if (e.key === 'Escape') setOpen(false)
   }
 
@@ -132,7 +145,30 @@ export default function SearchSelect({
             />
           </div>
           <div className="ss__options">
-            {filtered.length === 0 && <div className="ss__empty">No matches</div>}
+            {filtered.length === 0 && !onCreateOption && <div className="ss__empty">No matches</div>}
+            {filtered.length === 0 && onCreateOption && (
+              query.trim() ? (
+                <div
+                  className="ss__option focused"
+                  onPointerDown={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const q = query.trim()
+                    setOpen(false)
+                    setQuery('')
+                    onCreateOption(q)
+                  }}
+                >
+                  <span>
+                    {createOptionLabel
+                      ? createOptionLabel(query.trim())
+                      : `Create “${query.trim()}”`}
+                  </span>
+                </div>
+              ) : (
+                <div className="ss__empty">No matches</div>
+              )
+            )}
             {filtered.map((o, i) => (
               <div
                 key={o.value}

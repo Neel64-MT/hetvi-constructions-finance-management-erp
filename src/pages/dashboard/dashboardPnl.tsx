@@ -10,7 +10,7 @@ export function PnlSheet({
   totalExpense,
   totalIncome,
   profit,
-  onIncomeRowClick,
+  onSiteRowClick,
 }: {
   from: string
   to: string
@@ -19,8 +19,15 @@ export function PnlSheet({
   totalExpense: number
   totalIncome: number
   profit: number
-  onIncomeRowClick?: (siteId: string) => void
+  /** Drill into a site from either expense or income row (same behavior). */
+  onSiteRowClick?: (siteId: string) => void
 }) {
+  const handleSiteClick = onSiteRowClick
+    ? (row: PnlIncomeRow) => {
+        if (row.siteId) onSiteRowClick(row.siteId)
+      }
+    : undefined
+
   return (
     <div className="pnl-sheet">
       <div className="pnl-sheet__range">
@@ -32,15 +39,14 @@ export function PnlSheet({
           total={totalExpense}
           rows={expenseRows}
           emptyLabel="No expense in this period."
+          onRowClick={handleSiteClick}
         />
         <PnlPanel
           title="Income"
           total={totalIncome}
           rows={incomeRows}
           emptyLabel="No income in this period."
-          onRowClick={onIncomeRowClick
-            ? (row) => { if (row.siteId) onIncomeRowClick(row.siteId) }
-            : undefined}
+          onRowClick={handleSiteClick}
         />
       </div>
       <div className="pnl-sheet__profit">

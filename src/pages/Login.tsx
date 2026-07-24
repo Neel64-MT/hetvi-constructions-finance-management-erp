@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { LogIn, ShieldCheck } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AuthShell from '../components/AuthShell'
 import { PasswordInput } from '../components/PasswordInput'
@@ -8,20 +8,14 @@ import { Field } from '../components/ui'
 import { useToast } from '../components/Toast'
 import { isApiEnabled } from '../config/env'
 
-/** Seed admin credentials (backend SEED_ADMIN_* / offline demo) — shown only in DEV or offline. */
-const DEMO_EMAIL = 'admin@finerp.local'
-const DEMO_PASSWORD = 'admin123'
-
-const showDemoCredentials = import.meta.env.DEV || !isApiEnabled()
-
 export default function Login() {
   const { login } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
   const location = useLocation()
   const apiMode = isApiEnabled()
-  const [email, setEmail] = useState(showDemoCredentials ? DEMO_EMAIL : '')
-  const [password, setPassword] = useState(showDemoCredentials ? DEMO_PASSWORD : '')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -118,14 +112,6 @@ export default function Login() {
         <p className="login-switch">
           Don&apos;t have an account? <Link to="/signup">Sign Up</Link>
         </p>
-
-        {showDemoCredentials && (
-          <div className="login-hint">
-            <ShieldCheck size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
-            Default admin: <b>{DEMO_EMAIL}</b> / <b>{DEMO_PASSWORD}</b>
-            {apiMode ? ' (requires backend seed + API on port 3000)' : ' (offline demo)'}
-          </div>
-        )}
       </form>
     </AuthShell>
   )

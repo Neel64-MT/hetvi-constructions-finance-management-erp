@@ -246,7 +246,7 @@ export default function DashboardApi() {
                 ? 'Liabilities and assets for the selected financial year'
                 : pnlSiteName
                   ? `Expense and income by category — ${pnlSiteName} only`
-                  : 'Expense by category, income by site'}
+                  : 'Expense and income by site'}
             </div>
           </div>
           <div className="card__head-filters">
@@ -279,7 +279,11 @@ export default function DashboardApi() {
             <PnlSheet
               from={pnlFrom}
               to={pnlTo}
-              expenseRows={pnl.expenseByCategory}
+              expenseRows={pnl.expenseBySite.map((r) => ({
+                siteId: r.siteId,
+                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
+                value: r.value,
+              }))}
               incomeRows={pnl.incomeBySite.map((r) => ({
                 siteId: r.siteId,
                 name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
@@ -288,7 +292,7 @@ export default function DashboardApi() {
               totalExpense={pnl.totalExpense}
               totalIncome={pnl.totalIncome}
               profit={pnl.profit}
-              onIncomeRowClick={(siteId) => setPnlSiteId(siteId)}
+              onSiteRowClick={(siteId) => setPnlSiteId(siteId)}
             />
           )}
         </div>

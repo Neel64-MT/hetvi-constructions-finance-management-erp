@@ -276,9 +276,9 @@ export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
 export interface PnlNamedTotal {
   name: string
   value: number
-  /** Present on site-wise income rows for drill-down. */
+  /** Present on site-wise rows for drill-down. */
   siteId?: string
-  /** Stable key for category rows (income/expense drill-down and top-level expense). */
+  /** Stable key for category rows (site drill-down). */
   categoryId?: string
 }
 
@@ -339,7 +339,8 @@ function categoryTotalsToRows(
 export interface PnlSummary {
   /** Income grouped by site (all sites listed; zero when no income). */
   incomeBySite: PnlNamedTotal[]
-  expenseByCategory: PnlNamedTotal[]
+  /** Expense grouped by site (same labels/scope as income; zero rows omitted). */
+  expenseBySite: PnlNamedTotal[]
   totalIncome: number
   totalExpense: number
   profit: number
@@ -374,26 +375,28 @@ type PnlSite = { id: string; name: string; status?: string }
 
 /**
  * Single-pass P&L over bank + cash entries for a date range.
- * Income: income + credit, grouped by site (every site listed).
- * Expense: expense + debit linked to a site, grouped by expense category.
+ * Income and expense: both grouped by site (same labels / drill-down).
  * Loan/investment register posts are excluded so site drill-downs roll up cleanly.
  */
 export function pnlBySiteAndCategory(
   bankEntries: PnlEntry[],
   cashEntries: PnlEntry[],
   sites: PnlSite[],
-  expenseCategoryNames: Record<string, string>,
+  _expenseCategoryNames: Record<string, string>,
   from: string,
   to: string,
 ): PnlSummary {
   const siteNameById: Record<string, string> = {}
   const incomeTotals: Record<string, number> = {}
+  const expenseTotals: Record<string, number> = {}
   for (const s of sites) {
     siteNameById[s.id] = s.name
-    if (s.status !== 'inactive') incomeTotals[s.id] = 0
+    if (s.status !== 'inactive') {
+      incomeTotals[s.id] = 0
+      expenseTotals[s.id] = 0
+    }
   }
 
-  const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
 
@@ -403,24 +406,30 @@ export function pnlBySiteAndCategory(
     return true
   }
 
+  const ensureSite = (siteId: string) => {
+    if (!(siteId in incomeTotals)) {
+      incomeTotals[siteId] = 0
+      if (!siteNameById[siteId]) siteNameById[siteId] = 'Unassigned'
+    }
+    if (!(siteId in expenseTotals)) {
+      expenseTotals[siteId] = 0
+      if (!siteNameById[siteId]) siteNameById[siteId] = 'Unassigned'
+    }
+  }
+
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
     if (!isOperatingPnlEntry(e)) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
     if (e.flowType === 'income' && e.entryType === 'credit') {
       if (!e.siteId) return
-      if (!(e.siteId in incomeTotals)) {
-        // Include inactive / unknown sites that still have income
-        incomeTotals[e.siteId] = 0
-        if (!siteNameById[e.siteId]) siteNameById[e.siteId] = 'Unassigned'
-      }
+      ensureSite(e.siteId)
       incomeTotals[e.siteId] = (incomeTotals[e.siteId] ?? 0) + amt
       totalIncome += amt
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
-      // Same site scope as income / drill-down so totals roll up.
       if (!e.siteId) return
-      const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
-      addCategoryTotal(expenseTotals, bucket, amt)
+      ensureSite(e.siteId)
+      expenseTotals[e.siteId] = (expenseTotals[e.siteId] ?? 0) + amt
       totalExpense += amt
     }
   }
@@ -429,20 +438,28 @@ export function pnlBySiteAndCategory(
   for (const e of cashEntries) visit(e)
 
   const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
-  const incomeBySite = Object.entries(incomeTotals)
-    .map(([siteId, value]) => ({
-      siteId,
-      name: siteNameById[siteId] ?? 'Unassigned',
-      value: round2(value),
-    }))
-    .sort(sortDesc)
-  const expenseByCategory = categoryTotalsToRows(expenseTotals)
+  const toSiteRows = (totals: Record<string, number>) =>
+    Object.entries(totals)
+      .map(([siteId, value]) => ({
+        siteId,
+        name: siteNameById[siteId] ?? 'Unassigned',
+        value: round2(value),
+      }))
+      .sort(sortDesc)
+
+  // Same sites and order on both sides; expense shows 0 when none.
+  const incomeBySite = toSiteRows(incomeTotals)
+  const expenseBySite = incomeBySite.map((row) => ({
+    siteId: row.siteId,
+    name: row.name,
+    value: round2(expenseTotals[row.siteId!] ?? 0),
+  }))
 
   totalIncome = round2(totalIncome)
   totalExpense = round2(totalExpense)
   return {
     incomeBySite,
-    expenseByCategory,
+    expenseBySite,
     totalIncome,
     totalExpense,
     profit: round2(totalIncome - totalExpense),

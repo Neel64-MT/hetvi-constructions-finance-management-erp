@@ -1,0 +1,277 @@
+import { useState } from 'react'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  Play,
+  RefreshCw,
+  X,
+} from 'lucide-react'
+import Modal from './Modal'
+import BankEntryImportBankMapping from './BankEntryImportBankMapping'
+import { useBankEntryImport } from '../context/BankEntryImportContext'
+import {
+  bankImportStatusLabel,
+  isBankImportJobTerminal,
+  isBankImportNeedsMapping,
+} from '../lib/bankEntryImportPoll'
+import { canWriteFinance } from '../lib/permissions'
+import { useAuth } from '../context/AuthContext'
+
+export default function BankEntryImportProgress() {
+  const { user } = useAuth()
+  const {
+    job,
+    summaryOpen,
+    setSummaryOpen,
+    cancelActiveJob,
+    retryActiveJob,
+    resumeActiveJob,
+    resolveAndResume,
+    downloadImportLog,
+    clearJob,
+  } = useBankEntryImport()
+  const [busy, setBusy] = useState(false)
+  const canWrite = canWriteFinance(user)
+
+  if (!job) return null
+
+  const terminal = isBankImportJobTerminal(job.status)
+  const needsMapping = isBankImportNeedsMapping(job.status)
+  const statusLabel = bankImportStatusLabel(job.status)
+  const unresolved = job.unresolvedBanks ?? []
+  const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
+
+  const onCancel = async () => {
+    setBusy(true)
+    try {
+      await cancelActiveJob()
+    } catch {
+      /* toasted in context */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onRetry = async () => {
+    setBusy(true)
+    try {
+      await retryActiveJob('failed_only')
+      setSummaryOpen(false)
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onResume = async () => {
+    setBusy(true)
+    try {
+      await resumeActiveJob()
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onResolve = async (mappings: { alias: string; bankId: string }[]) => {
+    setBusy(true)
+    try {
+      await resolveAndResume(mappings)
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onDownloadLog = async () => {
+    setBusy(true)
+    try {
+      await downloadImportLog()
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="bank-import-progress" role="status" aria-live="polite">
+        <button
+          type="button"
+          className="bank-import-progress__main"
+          onClick={() => setSummaryOpen(true)}
+        >
+          <div className="bank-import-progress__title">
+            {terminal ? (
+              job.status === 'failed' ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />
+            ) : needsMapping ? (
+              <AlertTriangle size={15} />
+            ) : (
+              <Loader2 size={15} className="spin" />
+            )}
+            <span>Bank import · {statusLabel}</span>
+          </div>
+          <div className="bank-import-progress__meta">
+            {job.fileName}
+            {job.bankName ? ` · ${job.bankName}` : ''}
+            {needsMapping && unresolved.length > 0
+              ? ` · ${unresolved.length} Bank Type(s) to map`
+              : ''}
+          </div>
+          <div className="bank-import-progress__bar">
+            <div
+              className="bank-import-progress__bar-fill"
+              style={{ width: `${Math.min(100, Math.max(0, job.percent))}%` }}
+            />
+          </div>
+          <div className="bank-import-progress__counts">
+            <span>{Math.round(job.percent)}%</span>
+            <span>
+              {job.processedRows}/{job.totalRows || '—'} rows
+            </span>
+            <span className="ok">{job.successCount} ok</span>
+            <span className="skip">{job.skippedCount} skip</span>
+            <span className="fail">{job.failedCount} fail</span>
+          </div>
+        </button>
+        <div className="bank-import-progress__actions">
+          {needsMapping && canWrite && (
+            <button
+              type="button"
+              className="btn btn--sm btn--primary"
+              disabled={busy}
+              onClick={() => setSummaryOpen(true)}
+            >
+              Map banks
+            </button>
+          )}
+          {job.canCancel && canWrite && (
+            <button
+              type="button"
+              className="btn btn--sm"
+              disabled={busy}
+              onClick={() => void onCancel()}
+            >
+              Cancel
+            </button>
+          )}
+          {terminal && (
+            <button
+              type="button"
+              className="icon-btn"
+              title="Dismiss"
+              disabled={busy}
+              onClick={clearJob}
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <Modal
+        open={summaryOpen}
+        title={needsMapping ? 'Map Bank Types' : 'Bank import'}
+        subtitle={
+          needsMapping
+            ? 'Select an existing bank or create a new one for each unmatched Bank Type'
+            : statusLabel
+        }
+        size={needsMapping ? 'lg' : 'md'}
+        onClose={() => setSummaryOpen(false)}
+        footer={
+          <div className="row row--between" style={{ width: '100%' }}>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {canDownloadLog && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void onDownloadLog()}
+                  title="One Excel with Success and Failed sheets (row + reason for failures)"
+                >
+                  <Download size={15} /> Download import log
+                </button>
+              )}
+              {job.canResume && unresolved.length === 0 && canWrite && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={busy}
+                  onClick={() => void onResume()}
+                >
+                  <Play size={15} /> Resume
+                </button>
+              )}
+              {job.canRetry && canWrite && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy}
+                  onClick={() => void onRetry()}
+                >
+                  <RefreshCw size={15} /> Retry failed
+                </button>
+              )}
+            </div>
+            <button type="button" className="btn btn--primary" onClick={() => setSummaryOpen(false)}>
+              Close
+            </button>
+          </div>
+        }
+      >
+        <div className="summary-box" style={{ marginBottom: 14 }}>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <span className="chip">
+              <FileSpreadsheet size={14} /> {job.fileName}
+            </span>
+            {job.bankName && <span className="chip">{job.bankName}</span>}
+            <span className="chip">{statusLabel}</span>
+          </div>
+        </div>
+
+        <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          <span className="chip" style={{ color: 'var(--green)' }}>
+            <CheckCircle2 size={14} /> {job.successCount} imported
+          </span>
+          <span className="chip">{job.skippedCount} skipped</span>
+          <span className="chip" style={{ color: 'var(--red)' }}>
+            <AlertTriangle size={14} /> {job.failedCount} failed
+          </span>
+          <span className="chip">
+            {job.processedRows}/{job.totalRows || 0} processed · {Math.round(job.percent)}%
+          </span>
+        </div>
+
+        {(job.errorSummary || job.message) && !needsMapping && (
+          <div className="row" style={{ gap: 6, color: 'var(--red)', fontSize: 13, marginBottom: 12 }}>
+            <AlertTriangle size={15} />
+            <span>{job.errorSummary || job.message}</span>
+          </div>
+        )}
+
+        {needsMapping && canWrite && (
+          <BankEntryImportBankMapping
+            unresolvedBanks={unresolved}
+            busy={busy}
+            onSubmit={onResolve}
+          />
+        )}
+
+        {needsMapping && !canWrite && (
+          <div className="row" style={{ gap: 6, color: 'var(--orange)', fontSize: 13 }}>
+            <AlertTriangle size={15} />
+            This import is waiting for bank mapping. You need write access to map Bank Types.
+          </div>
+        )}
+      </Modal>
+    </>
+  )
+}
