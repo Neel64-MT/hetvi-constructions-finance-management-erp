@@ -20,6 +20,7 @@ import { downloadFinanceCsv } from '../../lib/serverExport'
 import BankEntryForm, { type BankForm } from '../bank/BankEntryForm'
 import { useServerRegister, type BankRegisterFilters } from './useServerRegister'
 import type { BankEntryRow } from '../../lib/financeMappers'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import * as bankEntriesApi from '../../api/resources/bankEntries'
 import { useAuth } from '../../context/AuthContext'
@@ -69,21 +70,22 @@ export default function ManageBankApi() {
     entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(), to: todayISO(),
   })
+  const debouncedFilters = useDebouncedValue(filters)
 
   const apiFilters: BankRegisterFilters = useMemo(() => ({
-    bankId: filters.bankId,
-    entryType: filters.entryType,
-    from: filters.from,
-    to: filters.to,
-  }), [filters.bankId, filters.entryType, filters.from, filters.to])
+    bankId: debouncedFilters.bankId,
+    entryType: debouncedFilters.entryType,
+    from: debouncedFilters.from,
+    to: debouncedFilters.to,
+  }), [debouncedFilters.bankId, debouncedFilters.entryType, debouncedFilters.from, debouncedFilters.to])
 
   useEffect(() => {
     register.setPage(1)
-  }, [filters.bankId, filters.entryType, filters.from, filters.to, register.setPage])
+  }, [debouncedFilters.bankId, debouncedFilters.entryType, debouncedFilters.from, debouncedFilters.to, register.setPage])
 
   useEffect(() => {
     void register.refresh(apiFilters)
-  }, [apiFilters, register.page, register.debouncedSearch, register.refresh])
+  }, [apiFilters, register.page, register.debouncedSearch, register.sortBy, register.sortOrder, register.refresh])
 
   useEffect(() => {
     return subscribeTerminal((job) => {
@@ -99,8 +101,8 @@ export default function ManageBankApi() {
       try {
         const ob = await openingBalancesApi.getOpeningBalances()
         if (cancelled) return
-        if (filters.bankId) {
-          const row = ob.banks.find((b) => b.bankId === filters.bankId)
+        if (debouncedFilters.bankId) {
+          const row = ob.banks.find((b) => b.bankId === debouncedFilters.bankId)
           setPeriodOpening(row?.openingBalance ?? 0)
         } else {
           setPeriodOpening(ob.banks.reduce((s, b) => s + b.openingBalance, 0))
@@ -111,7 +113,7 @@ export default function ManageBankApi() {
       }
     })()
     return () => { cancelled = true }
-  }, [filters.bankId, register.items.length])
+  }, [debouncedFilters.bankId, register.items.length])
 
   const handleAuthError = async (e: unknown) => {
     const { fieldErrors, message, status } = register.parseApiError(e)
@@ -137,12 +139,12 @@ export default function ManageBankApi() {
   const rows = register.items as BankEntryRow[]
 
   const totalBalance = useMemo(() => {
-    if (filters.bankId && register.summary?.currentBalance != null) {
+    if (debouncedFilters.bankId && register.summary?.currentBalance != null) {
       return register.summary.currentBalance
     }
     if (allBanksBalance != null) return allBanksBalance
     return register.summary?.currentBalance ?? 0
-  }, [filters.bankId, register.summary, allBanksBalance])
+  }, [debouncedFilters.bankId, register.summary, allBanksBalance])
 
   const totals = useMemo(() => ({
     totalIncome: register.periodTotals.totalIncome,
@@ -218,8 +220,19 @@ export default function ManageBankApi() {
   const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
 
   const columns: Column<BankEntryRow>[] = [
-    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => {
+    {
+      key: 'date',
+      header: 'Date',
+      sortable: true,
+      sortValue: (e) => e.date,
+      render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span>,
+    },
+    {
+      key: 'title',
+      header: 'Particular',
+      sortable: true,
+      sortValue: (e) => (e.title ?? '').toLowerCase(),
+      render: (e) => {
       const sub = e.subCategoryId ? nameFrom(maps.sub, e.subCategoryId) : ''
       const subLabel = sub && sub !== '—' ? sub : ''
       return (
@@ -243,7 +256,7 @@ export default function ManageBankApi() {
     { key: 'bank', header: 'Bank', render: (e) => <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
     { key: 'cat', header: 'Category', render: (e) => <span className="cell-muted">{catName(e)}</span> },
     { key: 'vendor', header: 'Vendor', render: (e) => <span className="cell-muted">{nameFrom(maps.vendor, e.vendorId)}</span> },
-    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'site', header: 'Site', sortable: true, clientSortOnly: true, sortValue: (e) => nameFrom(maps.site, e.siteId), render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
     { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
@@ -372,6 +385,9 @@ export default function ManageBankApi() {
         page={register.page}
         onPageChange={register.setPage}
         loading={false}
+        sortBy={register.sortBy}
+        sortOrder={register.sortOrder}
+        onSortChange={register.setSort}
         exportConfig={{
           filename: 'bank-entries',
           headers: EXPORT_HEADERS,
@@ -380,12 +396,12 @@ export default function ManageBankApi() {
         onExport={async () => {
           const dto = await bankEntriesApi.exportBankEntriesCsv({
             search: register.debouncedSearch || undefined,
-            fromDate: filters.from || undefined,
-            toDate: filters.to || undefined,
-            bankId: filters.bankId ?? undefined,
-            entryType: filters.entryType || undefined,
-            sortBy: 'date',
-            sortOrder: 'desc',
+            fromDate: debouncedFilters.from || undefined,
+            toDate: debouncedFilters.to || undefined,
+            bankId: debouncedFilters.bankId ?? undefined,
+            entryType: debouncedFilters.entryType || undefined,
+            sortBy: register.sortBy === 'title' ? 'title' : 'date',
+            sortOrder: register.sortOrder,
           })
           downloadFinanceCsv(dto)
         }}

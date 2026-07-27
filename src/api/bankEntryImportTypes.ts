@@ -9,6 +9,17 @@ export type BankEntryImportJobStatus =
 
 export type BankEntryImportRowStatus = 'success' | 'skipped' | 'failed'
 
+export interface BankEntryImportRowDto {
+  id: string
+  excelRow: number
+  status: BankEntryImportRowStatus
+  reason: string | null
+  field: string | null
+  createdEntryId: string | null
+  raw: unknown
+  createdAt: string
+}
+
 export interface UnresolvedBankAlias {
   alias: string
   rowCount: number

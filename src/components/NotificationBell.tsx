@@ -19,6 +19,7 @@ export default function NotificationBell() {
   const [items, setItems] = useState<NotificationDto[]>([])
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [markingAll, setMarkingAll] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -108,6 +109,31 @@ export default function NotificationBell() {
     }
   }
 
+  const markAllRead = async () => {
+    if (unread === 0 || markingAll) return
+    setMarkingAll(true)
+    try {
+      await notificationsApi.markAllNotificationsRead()
+      const readAt = new Date().toISOString()
+      setItems((prev) =>
+        prev.map((n) =>
+          n.status === 'read' && n.readAt
+            ? n
+            : { ...n, status: 'read' as const, readAt: n.readAt ?? readAt },
+        ),
+      )
+      setUnread(0)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        await logout()
+        return
+      }
+      toast(messageFromApi(e, 'Could not mark notifications as read'), 'error')
+    } finally {
+      setMarkingAll(false)
+    }
+  }
+
   const toggle = () => {
     setOpen((o) => {
       const next = !o
@@ -172,9 +198,22 @@ export default function NotificationBell() {
             padding: 8,
           }}
         >
-          <div className="row row--between" style={{ padding: '6px 8px 10px' }}>
+          <div className="row row--between" style={{ padding: '6px 8px 10px', gap: 8 }}>
             <strong style={{ fontSize: 13.5 }}>Notifications</strong>
-            {loading && <span className="muted" style={{ fontSize: 12 }}>Loading…</span>}
+            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+              {loading && <span className="muted" style={{ fontSize: 12 }}>Loading…</span>}
+              {unread > 0 && (
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  disabled={markingAll || loading}
+                  onClick={() => void markAllRead()}
+                  style={{ fontSize: 12, padding: '4px 8px' }}
+                >
+                  {markingAll ? 'Marking…' : 'Mark all as read'}
+                </button>
+              )}
+            </div>
           </div>
           {items.length === 0 ? (
             <div className="muted" style={{ padding: 16, fontSize: 13, textAlign: 'center' }}>

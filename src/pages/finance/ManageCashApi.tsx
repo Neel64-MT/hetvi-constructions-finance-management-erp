@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History } from 'lucide-react'
 import type { CashEntry } from '../../types'
 import { useLookups } from '../../data/hooks'
 import { PageHeader, Field, Badge } from '../../components/ui'
@@ -16,23 +17,25 @@ import { incomeAmount, expenseAmount } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { downloadFinanceCsv } from '../../lib/serverExport'
 import CashEntryForm, { type CashForm } from '../cash/CashEntryForm'
+import CashEntryImportModal from '../../components/CashEntryImportModal'
 import { useServerRegister, type CashRegisterFilters } from './useServerRegister'
 import type { CashEntryRow } from '../../lib/financeMappers'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import * as cashEntriesApi from '../../api/resources/cashEntries'
 import { useAuth } from '../../context/AuthContext'
-import { canWriteFinance } from '../../lib/permissions'
+import { useCashEntryImport } from '../../context/CashEntryImportContext'
+import { canImport, canWriteFinance } from '../../lib/permissions'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
-  categoryId: null, subCategoryId: null, vendorId: null, siteId: null,
+  categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
 })
 
 const CASH_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
-  'vendorId', 'siteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
 ]
 
 export default function ManageCashApi() {
@@ -40,10 +43,13 @@ export default function ManageCashApi() {
   const { toast } = useToast()
   const { user, logout } = useAuth()
   const canWrite = canWriteFinance(user)
+  const canRunImport = canImport(user) && canWrite
+  const { canStartImport, hasActiveJob, subscribeTerminal } = useCashEntryImport()
   const register = useServerRegister('cash')
   useSyncPageLoading(register.loading)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<CashEntryRow | null>(null)
   const [form, setForm] = useState<CashForm>(emptyForm())
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -74,6 +80,14 @@ export default function ManageCashApi() {
   }, [apiFilters, register.page, register.debouncedSearch, register.refresh])
 
   useEffect(() => {
+    return subscribeTerminal((job) => {
+      if (job.successCount > 0 || job.status === 'completed' || job.status === 'partial') {
+        void register.refresh(apiFilters)
+      }
+    })
+  }, [subscribeTerminal, register.refresh, apiFilters])
+
+  useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
@@ -101,8 +115,11 @@ export default function ManageCashApi() {
   }
 
   const maps = useMemo(() => ({
-    site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
-    cat: nameMap(lookups.categories), sub: nameMap(lookups.subCategories),
+    site: nameMap(lookups.sites),
+    refSite: nameMap(lookups.secondarySites),
+    vendor: nameMap(lookups.vendors),
+    cat: nameMap(lookups.categories),
+    sub: nameMap(lookups.subCategories),
   }), [lookups])
 
   const catName = (e: CashEntry) => nameFrom(maps.cat, e.categoryId)
@@ -209,6 +226,11 @@ export default function ManageCashApi() {
       <span className="mono cell-strong">{formatCurrency(e.balanceAfter ?? 0)}</span>
     ) },
     { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    {
+      key: 'refSite',
+      header: 'Ref Site',
+      render: (e) => <span className="cell-muted">{nameFrom(maps.refSite, e.refSiteId)}</span>,
+    },
     { key: 'vendor', header: 'Party/Vendor', render: (e) => <span className="cell-strong">{nameFrom(maps.vendor, e.vendorId)}</span> },
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
@@ -237,13 +259,35 @@ export default function ManageCashApi() {
     ) },
   ]
 
+  const onImportClick = () => {
+    if (!canStartImport) {
+      toast(hasActiveJob ? 'An import is already in progress' : 'You cannot start an import right now', 'info')
+      return
+    }
+    setImportOpen(true)
+  }
+
   return (
     <div>
       <PageHeader
         title="Cash Register"
         actions={
           <>
-            <button className="btn" onClick={() => toast('Excel import is not available when connected to the API', 'info')} disabled={!canWrite}><FileUp size={16} /> Excel Import</button>
+            {canImport(user) && (
+              <Link to="/cash/imports" className="btn">
+                <History size={16} /> Import history
+              </Link>
+            )}
+            {canRunImport && (
+              <button
+                className="btn"
+                onClick={onImportClick}
+                disabled={!canStartImport}
+                title={hasActiveJob ? 'Import already running' : undefined}
+              >
+                <FileUp size={16} /> Excel Import
+              </button>
+            )}
             {canWrite && (
               <button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> Add Entry</button>
             )}
@@ -382,6 +426,10 @@ export default function ManageCashApi() {
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {canRunImport && (
+        <CashEntryImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      )}
     </div>
   )
 }

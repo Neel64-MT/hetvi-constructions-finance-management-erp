@@ -20,17 +20,18 @@ import {
 } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { norm, resolveByName } from '../../lib/excel'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import CashEntryForm, { type CashForm } from './CashEntryForm'
 
 const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
-  categoryId: null, subCategoryId: null, vendorId: null, siteId: null,
+  categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
 })
 
 const CASH_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
-  'vendorId', 'siteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
 ]
 
 const IMPORT_HEADERS = [
@@ -70,9 +71,10 @@ function ManageCashLocal() {
     capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(), to: todayISO(),
   })
+  const debouncedFilters = useDebouncedValue(filters)
 
   const maps = useMemo(() => ({
-    site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors), emp: nameMap(lookups.employees),
+    site: nameMap(lookups.sites), refSite: nameMap(lookups.secondarySites), vendor: nameMap(lookups.vendors), emp: nameMap(lookups.employees),
     inc: nameMap(lookups.incomeCategories), exp: nameMap(lookups.expenseCategories),
     incSub: nameMap(lookups.incomeSubCategories), expSub: nameMap(lookups.expenseSubCategories),
   }), [lookups])
@@ -82,18 +84,16 @@ function ManageCashLocal() {
 
   const filtered = useMemo(() => {
     return entries
-      .filter((e) => !filters.siteId || e.siteId === filters.siteId)
-      .filter((e) => !filters.vendorId || e.vendorId === filters.vendorId)
-      .filter((e) => !filters.receiverEmployeeId || e.receiverEmployeeId === filters.receiverEmployeeId)
-      .filter((e) => !filters.paymentByEmployeeId || e.paymentByEmployeeId === filters.paymentByEmployeeId)
-      .filter((e) => !filters.flowType || e.flowType === filters.flowType)
-      .filter((e) => !filters.subCategoryId || e.subCategoryId === filters.subCategoryId)
-      .filter((e) => !filters.capexOpex || e.capexOpex === filters.capexOpex)
-      .filter((e) => !filters.from || e.date >= filters.from)
-      .filter((e) => !filters.to || e.date <= filters.to)
-      .slice()
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-  }, [entries, filters])
+      .filter((e) => !debouncedFilters.siteId || e.siteId === debouncedFilters.siteId)
+      .filter((e) => !debouncedFilters.vendorId || e.vendorId === debouncedFilters.vendorId)
+      .filter((e) => !debouncedFilters.receiverEmployeeId || e.receiverEmployeeId === debouncedFilters.receiverEmployeeId)
+      .filter((e) => !debouncedFilters.paymentByEmployeeId || e.paymentByEmployeeId === debouncedFilters.paymentByEmployeeId)
+      .filter((e) => !debouncedFilters.flowType || e.flowType === debouncedFilters.flowType)
+      .filter((e) => !debouncedFilters.subCategoryId || e.subCategoryId === debouncedFilters.subCategoryId)
+      .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
+      .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
+      .filter((e) => !debouncedFilters.to || e.date <= debouncedFilters.to)
+  }, [entries, debouncedFilters])
 
   const runningById = useMemo(
     () => runningBalanceById(entries, settings.openingCashBalance),
@@ -102,16 +102,16 @@ function ManageCashLocal() {
 
   /** Opening for the selected From date = seed opening + all prior days (carry-forward). */
   const periodOpening = useMemo(
-    () => openingBeforeDate(entries, settings.openingCashBalance, filters.from || null),
-    [entries, settings.openingCashBalance, filters.from],
+    () => openingBeforeDate(entries, settings.openingCashBalance, debouncedFilters.from || null),
+    [entries, settings.openingCashBalance, debouncedFilters.from],
   )
 
   const flowTotals = useMemo(() => registerTotals(filtered, 0), [filtered])
 
   /** Closing balance as of To date (carry-forward of the full cash book). */
   const closingBalance = useMemo(
-    () => balanceAsOf(entries, settings.openingCashBalance, filters.to || null),
-    [entries, settings.openingCashBalance, filters.to],
+    () => balanceAsOf(entries, settings.openingCashBalance, debouncedFilters.to || null),
+    [entries, settings.openingCashBalance, debouncedFilters.to],
   )
 
   const totals = useMemo(() => ({
@@ -193,8 +193,8 @@ function ManageCashLocal() {
   const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
 
   const columns: Column<CashEntry>[] = [
-    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => {
+    { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
+    { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
       const cat = e.categoryId ? catName(e) : ''
       const catLabel = cat && cat !== '—' ? cat : ''
       return (
@@ -215,7 +215,8 @@ function ManageCashLocal() {
     { key: 'balance', header: 'Balance', align: 'right', render: (e) => (
       <span className="mono cell-strong">{formatCurrency(runningById[e.id] ?? 0)}</span>
     ) },
-    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'site', header: 'Site', sortable: true, sortValue: (e) => nameFrom(maps.site, e.siteId), render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'refSite', header: 'Ref Site', sortable: true, sortValue: (e) => nameFrom(maps.refSite, e.refSiteId), render: (e) => <span className="cell-muted">{nameFrom(maps.refSite, e.refSiteId)}</span> },
     { key: 'vendor', header: 'Party/Vendor', render: (e) => <span className="cell-strong">{nameFrom(maps.vendor, e.vendorId)}</span> },
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Search, ChevronLeft, ChevronRight, FileDown } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight, FileDown, ChevronUp, ChevronDown } from 'lucide-react'
 import { EmptyState } from './ui'
 import { downloadSheet } from '../lib/excel'
 import { runServerExport } from '../lib/serverExport'
 import { isApiEnabled } from '../config/env'
 import { messageFromApi } from '../lib/apiErrors'
+import { sortRowsByColumn, type SortOrder } from '../lib/tableSort'
 import { useToast } from './Toast'
+
+export type { SortOrder } from '../lib/tableSort'
 
 export const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100] as const
 
@@ -23,6 +26,11 @@ export interface Column<T> {
   render: (row: T) => ReactNode
   align?: 'left' | 'right'
   className?: string
+  sortable?: boolean
+  /** Value used for client-side sorting. Required when sortable is true. */
+  sortValue?: (row: T) => string | number | null | undefined
+  /** When serverSide is true, sort this column on the current page only (no API sort). */
+  clientSortOnly?: boolean
 }
 
 export interface ExportConfig<T> {
@@ -62,6 +70,9 @@ interface DataTableProps<T> {
   page?: number
   onPageChange?: (page: number) => void
   loading?: boolean
+  sortBy?: string | null
+  sortOrder?: SortOrder
+  onSortChange?: (sortBy: string, sortOrder: SortOrder) => void
 }
 
 export default function DataTable<T>({
@@ -71,13 +82,20 @@ export default function DataTable<T>({
   emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
   fetchExportRows, serverExport: preferServerExport = true, onExport,
   serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
+  sortBy: controlledSortBy, sortOrder: controlledSortOrder, onSortChange,
 }: DataTableProps<T>) {
   const { toast } = useToast()
   const [internalQuery, setInternalQuery] = useState('')
   const [internalPage, setInternalPage] = useState(1)
   const [internalPageSize, setInternalPageSize] = useState(() => nearestPageSize(pageSizeProp))
   const [exporting, setExporting] = useState(false)
+  const [internalSortBy, setInternalSortBy] = useState<string | null>('date')
+  const [internalSortOrder, setInternalSortOrder] = useState<SortOrder>('desc')
   const normalizedOnce = useRef(false)
+
+  const sortControlled = controlledSortBy !== undefined && !!onSortChange
+  const activeSortBy = sortControlled ? (controlledSortBy ?? null) : internalSortBy
+  const activeSortOrder = sortControlled ? (controlledSortOrder ?? 'asc') : internalSortOrder
 
   const pageSizeControlled = typeof onPageSizeChange === 'function'
   const rawPageSize = pageSizeControlled ? pageSizeProp : internalPageSize
@@ -114,12 +132,20 @@ export default function DataTable<T>({
     return rows.filter((r) => searchText(r).toLowerCase().includes(q))
   }, [rows, query, searchText, serverSide])
 
-  const totalCount = serverSide ? (serverTotal ?? rows.length) : filtered.length
+  const sorted = useMemo(() => {
+    if (!activeSortBy) return filtered
+    const col = columns.find((c) => c.key === activeSortBy)
+    if (!col?.sortable || !col.sortValue) return filtered
+    if (serverSide && sortControlled && !col.clientSortOnly) return filtered
+    return sortRowsByColumn(filtered, col.sortValue, activeSortOrder)
+  }, [filtered, columns, activeSortBy, activeSortOrder, serverSide, sortControlled])
+
+  const totalCount = serverSide ? (serverTotal ?? rows.length) : sorted.length
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
   const currentPage = serverSide ? Math.min(serverPage ?? 1, totalPages) : Math.min(internalPage, totalPages)
   const pageRows = serverSide
-    ? rows
-    : filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+    ? sorted
+    : sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize)
 
   const goPage = (p: number) => {
     if (serverSide && onPageChange) onPageChange(p)
@@ -131,6 +157,39 @@ export default function DataTable<T>({
     if (pageSizeControlled) onPageSizeChange!(next)
     else setInternalPageSize(next)
     goPage(1)
+  }
+
+  const toggleSort = (col: Column<T>) => {
+    if (!col.sortable) return
+    const nextOrder: SortOrder =
+      activeSortBy === col.key
+        ? activeSortOrder === 'asc' ? 'desc' : 'asc'
+        : 'asc'
+    if (serverSide && sortControlled && !col.clientSortOnly) {
+      onSortChange!(col.key, nextOrder)
+      return
+    }
+    if (serverSide && sortControlled && col.clientSortOnly) {
+      onSortChange!(col.key, nextOrder)
+      return
+    }
+    setInternalSortBy(col.key)
+    setInternalSortOrder(nextOrder)
+    if (!serverSide) goPage(1)
+  }
+
+  const renderSortIcon = (col: Column<T>) => {
+    if (!col.sortable) return null
+    const active = activeSortBy === col.key
+    const Icon = active && activeSortOrder === 'asc' ? ChevronUp : ChevronDown
+    return (
+      <Icon
+        size={14}
+        className="th-sort__icon"
+        style={{ opacity: active ? 1 : 0.35 }}
+        aria-hidden
+      />
+    )
   }
 
   const handleExport = async () => {
@@ -209,7 +268,28 @@ export default function DataTable<T>({
               <thead>
                 <tr>
                   {columns.map((c) => (
-                    <th key={c.key} className={c.align === 'right' ? 'num' : ''}>{c.header}</th>
+                    <th
+                      key={c.key}
+                      className={`${c.align === 'right' ? 'num' : ''}${c.sortable ? ' sortable' : ''}${activeSortBy === c.key ? ' is-sorted' : ''}`}
+                      aria-sort={
+                        c.sortable && activeSortBy === c.key
+                          ? activeSortOrder === 'asc' ? 'ascending' : 'descending'
+                          : undefined
+                      }
+                    >
+                      {c.sortable ? (
+                        <button
+                          type="button"
+                          className={`th-sort${activeSortBy === c.key ? ' is-active' : ''}`}
+                          onClick={() => toggleSort(c)}
+                        >
+                          <span>{c.header}</span>
+                          {renderSortIcon(c)}
+                        </button>
+                      ) : (
+                        c.header
+                      )}
+                    </th>
                   ))}
                 </tr>
               </thead>

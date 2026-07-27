@@ -20,6 +20,7 @@ import {
 } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { norm, resolveByName } from '../../lib/excel'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import BankEntryForm, { type BankForm } from './BankEntryForm'
 
 const emptyForm = (): BankForm => ({
@@ -70,6 +71,7 @@ function ManageBankLocal() {
     entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(), to: todayISO(),
   })
+  const debouncedFilters = useDebouncedValue(filters)
 
   const maps = useMemo(() => ({
     bank: nameMap(banks), site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
@@ -82,42 +84,40 @@ function ManageBankLocal() {
 
   const filtered = useMemo(() => {
     return entries
-      .filter((e) => !filters.bankId || e.bankId === filters.bankId)
-      .filter((e) => !filters.siteId || e.siteId === filters.siteId)
-      .filter((e) => !filters.vendorId || e.vendorId === filters.vendorId)
-      .filter((e) => !filters.entryType || e.entryType === filters.entryType)
-      .filter((e) => !filters.capexOpex || e.capexOpex === filters.capexOpex)
-      .filter((e) => !filters.from || e.date >= filters.from)
-      .filter((e) => !filters.to || e.date <= filters.to)
-      .slice()
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-  }, [entries, filters])
+      .filter((e) => !debouncedFilters.bankId || e.bankId === debouncedFilters.bankId)
+      .filter((e) => !debouncedFilters.siteId || e.siteId === debouncedFilters.siteId)
+      .filter((e) => !debouncedFilters.vendorId || e.vendorId === debouncedFilters.vendorId)
+      .filter((e) => !debouncedFilters.entryType || e.entryType === debouncedFilters.entryType)
+      .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
+      .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
+      .filter((e) => !debouncedFilters.to || e.date <= debouncedFilters.to)
+  }, [entries, debouncedFilters])
 
   const baseOpening = useMemo(() => {
-    if (filters.bankId) {
-      const bank = banks.find((b) => b.id === filters.bankId)
+    if (debouncedFilters.bankId) {
+      const bank = banks.find((b) => b.id === debouncedFilters.bankId)
       return bank?.openingBalance ?? 0
     }
     return banks.reduce((s, b) => s + b.openingBalance, 0)
-  }, [banks, filters.bankId])
+  }, [banks, debouncedFilters.bankId])
 
   const scopeEntries = useMemo(() => {
-    if (!filters.bankId) {
+    if (!debouncedFilters.bankId) {
       return entries.filter((e) => e.paymentMode === 'bank')
     }
-    return entries.filter((e) => e.paymentMode === 'bank' && e.bankId === filters.bankId)
-  }, [entries, filters.bankId])
+    return entries.filter((e) => e.paymentMode === 'bank' && e.bankId === debouncedFilters.bankId)
+  }, [entries, debouncedFilters.bankId])
 
   const periodOpening = useMemo(
-    () => openingBeforeDate(scopeEntries, baseOpening, filters.from || null),
-    [scopeEntries, baseOpening, filters.from],
+    () => openingBeforeDate(scopeEntries, baseOpening, debouncedFilters.from || null),
+    [scopeEntries, baseOpening, debouncedFilters.from],
   )
 
   const flowTotals = useMemo(() => registerTotals(filtered, 0), [filtered])
 
   const closingBalance = useMemo(
-    () => balanceAsOf(scopeEntries, baseOpening, filters.to || null),
-    [scopeEntries, baseOpening, filters.to],
+    () => balanceAsOf(scopeEntries, baseOpening, debouncedFilters.to || null),
+    [scopeEntries, baseOpening, debouncedFilters.to],
   )
 
   const totals = useMemo(() => ({
@@ -215,8 +215,8 @@ function ManageBankLocal() {
   const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
 
   const columns: Column<BankEntry>[] = [
-    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => {
+    { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
+    { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
       const sub = e.flowType === 'income'
         ? (e.subCategoryId ? nameFrom(maps.incSub, e.subCategoryId) : '')
         : (e.subCategoryId ? nameFrom(maps.expSub, e.subCategoryId) : '')
@@ -243,7 +243,7 @@ function ManageBankLocal() {
       ? <span className="chip">Cash</span> : <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
     { key: 'cat', header: 'Category', render: (e) => <span className="cell-muted">{catName(e)}</span> },
     { key: 'vendor', header: 'Vendor', render: (e) => <span className="cell-muted">{nameFrom(maps.vendor, e.vendorId)}</span> },
-    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'site', header: 'Site', sortable: true, sortValue: (e) => nameFrom(maps.site, e.siteId), render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
     { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">

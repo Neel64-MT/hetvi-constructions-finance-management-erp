@@ -7,6 +7,7 @@ import * as categoriesApi from '../api/resources/categories'
 import * as subCategoriesApi from '../api/resources/subCategories'
 import * as agenciesApi from '../api/resources/agencies'
 import * as rolesApi from '../api/resources/roles'
+import * as secondarySitesApi from '../api/resources/secondarySites'
 import type { ApiResource } from '../pages/masters/masterConfigs'
 
 export interface MasterApiAdapter<T extends { id: string }> {
@@ -85,10 +86,19 @@ export const MASTER_API: Record<ApiResource, MasterApiAdapter<{ id: string }>> =
     setStatus: (id, active) => rolesApi.setRoleStatus(id, active),
     remove: rolesApi.deleteRole,
   },
+  secondarySites: statusMaster({
+    list: (p) => secondarySitesApi.listSecondarySites(p),
+    get: secondarySitesApi.getSecondarySite,
+    create: (b) => secondarySitesApi.createSecondarySite(b as secondarySitesApi.SecondarySiteInput),
+    update: (id, b) => secondarySitesApi.updateSecondarySite(id, b),
+    setStatus: secondarySitesApi.setSecondarySiteStatus,
+    remove: secondarySitesApi.deleteSecondarySite,
+  }),
 }
 
-export function listFilterKey(resource: ApiResource): 'districtId' | 'categoryId' | null {
+export function listFilterKey(resource: ApiResource): 'districtId' | 'categoryId' | 'siteId' | null {
   if (resource === 'agencies') return 'districtId'
   if (resource === 'subCategories') return 'categoryId'
+  if (resource === 'secondarySites') return 'siteId'
   return null
 }

@@ -270,8 +270,10 @@ export function openBillTotal(bills: Bill[], direction: 'inward' | 'outward'): n
 
 export const PNL_UNCATEGORIZED_INCOME_ID = '__pnl_uncategorized_income__'
 export const PNL_UNCATEGORIZED_EXPENSE_ID = '__pnl_uncategorized_expense__'
+export const PNL_UNASSIGNED_SITE_ID = '__pnl_unassigned_site__'
 export const PNL_UNCATEGORIZED_INCOME_NAME = 'Uncategorized Income'
 export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
+export const PNL_UNASSIGNED_SITE_NAME = 'Unassigned'
 
 export interface PnlNamedTotal {
   name: string
@@ -409,11 +411,15 @@ export function pnlBySiteAndCategory(
   const ensureSite = (siteId: string) => {
     if (!(siteId in incomeTotals)) {
       incomeTotals[siteId] = 0
-      if (!siteNameById[siteId]) siteNameById[siteId] = 'Unassigned'
+      if (!siteNameById[siteId]) {
+        siteNameById[siteId] = siteId === PNL_UNASSIGNED_SITE_ID ? PNL_UNASSIGNED_SITE_NAME : 'Unassigned'
+      }
     }
     if (!(siteId in expenseTotals)) {
       expenseTotals[siteId] = 0
-      if (!siteNameById[siteId]) siteNameById[siteId] = 'Unassigned'
+      if (!siteNameById[siteId]) {
+        siteNameById[siteId] = siteId === PNL_UNASSIGNED_SITE_ID ? PNL_UNASSIGNED_SITE_NAME : 'Unassigned'
+      }
     }
   }
 
@@ -421,15 +427,14 @@ export function pnlBySiteAndCategory(
     if (!inRange(e.date ?? '')) return
     if (!isOperatingPnlEntry(e)) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
+    const siteKey = e.siteId || PNL_UNASSIGNED_SITE_ID
     if (e.flowType === 'income' && e.entryType === 'credit') {
-      if (!e.siteId) return
-      ensureSite(e.siteId)
-      incomeTotals[e.siteId] = (incomeTotals[e.siteId] ?? 0) + amt
+      ensureSite(siteKey)
+      incomeTotals[siteKey] = (incomeTotals[siteKey] ?? 0) + amt
       totalIncome += amt
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
-      if (!e.siteId) return
-      ensureSite(e.siteId)
-      expenseTotals[e.siteId] = (expenseTotals[e.siteId] ?? 0) + amt
+      ensureSite(siteKey)
+      expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amt
       totalExpense += amt
     }
   }
@@ -493,7 +498,8 @@ export function pnlForSite(
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
     if (!isOperatingPnlEntry(e)) return
-    if (e.siteId !== siteId) return
+    const entrySiteKey = e.siteId || PNL_UNASSIGNED_SITE_ID
+    if (entrySiteKey !== siteId) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
     if (e.flowType === 'income' && e.entryType === 'credit') {
       const bucket = resolveIncomeCategoryBucket(e.categoryId, incomeCategoryNames)
@@ -605,6 +611,11 @@ export function buildBalanceSheet(input: {
   partyNames: Record<string, string>
   from: string
   to: string
+  /** When set, use server balances instead of recomputing from all ledger entries. */
+  balanceOverrides?: {
+    bankLines?: BalanceSheetLine[]
+    cashBalance?: number
+  }
 }): BalanceSheetData {
   const {
     investors,
@@ -622,6 +633,7 @@ export function buildBalanceSheet(input: {
     partyNames,
     from,
     to,
+    balanceOverrides,
   } = input
 
   const investmentById: Record<string, BalanceSheetInvestment> = {}
@@ -689,17 +701,22 @@ export function buildBalanceSheet(input: {
   }
   fixedAssetLines.sort((a, b) => b.value - a.value)
 
-  const balanceLines: BalanceSheetLine[] = [
-    ...banks
-      .filter((b) => b.status !== 'inactive')
-      .map((b) => ({
-        id: b.id,
-        name: b.name,
-        value: bankBalance(b, bankEntries),
-      }))
-      .sort((a, b) => b.value - a.value),
-    { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
-  ]
+  const balanceLines: BalanceSheetLine[] = balanceOverrides?.bankLines?.length || balanceOverrides?.cashBalance != null
+    ? [
+      ...(balanceOverrides.bankLines ?? []),
+      { id: 'cash', name: 'Cash', value: round2(balanceOverrides.cashBalance ?? cashBalance(openingCash, cashEntries)) },
+    ]
+    : [
+      ...banks
+        .filter((b) => b.status !== 'inactive')
+        .map((b) => ({
+          id: b.id,
+          name: b.name,
+          value: bankBalance(b, bankEntries),
+        }))
+        .sort((a, b) => b.value - a.value),
+      { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
+    ]
 
   const loansGivenLines = groupSumByKey(
     activeLoans

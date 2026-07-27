@@ -10,6 +10,7 @@ export type ApiResource =
   | 'subCategories'
   | 'agencies'
   | 'roles'
+  | 'secondarySites'
 
 export interface MasterFieldConfig {
   name: string
@@ -24,6 +25,10 @@ export interface MasterFieldConfig {
   options?: string[]
   /** show a filter dropdown for this select field above the list (dependent subs) */
   filterable?: boolean
+  /** exclude from master row payload — handled separately in MasterPage */
+  formOnly?: boolean
+  /** allow typing a new option in the Site master's secondary site picker */
+  creatable?: boolean
   default?: string | number
 }
 
@@ -216,17 +221,49 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     collection: 'sites',
     title: 'Site Master',
     singular: 'Site',
-    desc: '',
+    desc: 'Main sites / camps (e.g. Meerut, Auraiya). Link sub-locations via Secondary Site master.',
     fields: [
       { name: 'name', label: 'Site Name', type: 'text', required: true },
-      { name: 'district', label: 'District', type: 'select', lookup: 'districts', hint: 'Districts from master' },
+      { name: 'district', label: 'District', type: 'select', lookup: 'districts', hint: '' },
+      {
+        name: 'secondarySiteId',
+        label: 'Secondary Site',
+        type: 'select',
+        lookup: 'secondarySites',
+        formOnly: true,
+        creatable: true,
+        hint: '',
+      },
       { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
     referencedBy: [
       { collection: 'bankEntries', fields: ['siteId'], label: 'bank entries' },
       { collection: 'cashEntries', fields: ['siteId'], label: 'cash entries' },
       { collection: 'bills', fields: ['siteId'], label: 'bills' },
+      { collection: 'secondarySites', fields: ['siteId'], label: 'secondary sites' },
     ],
+  },
+
+  'secondary-sites': {
+    key: 'secondary-sites',
+    collection: 'secondarySites',
+    apiResource: 'secondarySites',
+    title: 'Secondary Site Master',
+    singular: 'Secondary Site',
+    desc: 'Reference / sub-sites linked to a main site (Excel Ref column — e.g. Office under Meerut).',
+    fields: [
+      { name: 'name', label: 'Reference Site Name', type: 'text', required: true },
+      {
+        name: 'siteId',
+        label: 'Main Site',
+        type: 'select',
+        lookup: 'sites',
+        required: true,
+        filterable: true,
+        hint: 'Parent main site this reference belongs to',
+      },
+    ],
+    referencedBy: [{ collection: 'cashEntries', fields: ['refSiteId'], label: 'cash entries' }],
   },
 
   'employee-categories': {

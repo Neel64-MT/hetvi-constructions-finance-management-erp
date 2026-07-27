@@ -30,8 +30,8 @@ export default function DashboardLocal() {
   const { toast } = useToast()
 
   const [reportTab, setReportTab] = useState<ReportTab>('pnl')
-  const [pnlFrom, setPnlFrom] = useState(financialYearStartISO)
-  const [pnlTo, setPnlTo] = useState(financialYearEndISO)
+  const [pnlFrom, setPnlFrom] = useState(() => financialYearStartISO())
+  const [pnlTo, setPnlTo] = useState(() => financialYearEndISO())
   const [pnlSiteId, setPnlSiteId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
@@ -196,7 +196,7 @@ export default function DashboardLocal() {
               {reportTab === 'balance-sheet'
                 ? 'Balance Sheet'
                 : pnlSiteName
-                  ? `${pnlSiteName} Income`
+                  ? pnlSiteName
                   : 'Profit & Loss'}
             </div>
             <div className="card__subtitle">
@@ -237,16 +237,8 @@ export default function DashboardLocal() {
             <PnlSheet
               from={pnlFrom}
               to={pnlTo}
-              expenseRows={pnl.expenseBySite.map((r) => ({
-                siteId: r.siteId,
-                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
-                value: r.value,
-              }))}
-              incomeRows={pnl.incomeBySite.map((r) => ({
-                siteId: r.siteId,
-                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
-                value: r.value,
-              }))}
+              expenseRows={pnl.expenseBySite}
+              incomeRows={pnl.incomeBySite}
               totalExpense={pnl.totalExpense}
               totalIncome={pnl.totalIncome}
               profit={pnl.profit}

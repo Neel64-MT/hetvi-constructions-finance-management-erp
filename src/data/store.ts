@@ -967,7 +967,7 @@ export function clearAll(): void {
   cache = {
     banks: [], districts: [], categories: [], subCategories: [], agencies: [], roles: [],
     incomeCategories: [], incomeSubCategories: [], expenseCategories: [],
-    expenseSubCategories: [], sites: [], employeeCategories: [], employees: [],
+    expenseSubCategories: [], sites: [], secondarySites: [], employeeCategories: [], employees: [],
     vendorCategories: [], vendors: [], items: [], bankEntries: [], cashEntries: [],
     bills: [], billSettlements: [],
     investors: [], investments: [], investmentTransactions: [],

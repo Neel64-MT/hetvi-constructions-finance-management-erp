@@ -87,6 +87,7 @@ export default function BillForm({
           />
         </Field>
 
+        {direction !== 'inward' && (
         <Field label="Bill Type" required hint="TDS applies to service bills only">
           <RadioGroup<BillKind>
             value={value.billKind}
@@ -94,6 +95,7 @@ export default function BillForm({
             options={[{ value: 'purchase', label: 'Purchase' }, { value: 'service', label: 'Service' }]}
           />
         </Field>
+        )}
         <Field label="Net Amount" required error={errors.netAmount}>
           <input
             className="input"
@@ -128,7 +130,7 @@ export default function BillForm({
             onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ commissionPercent: n }))}
           />
         </Field>
-        {value.billKind === 'service' && (
+        {direction !== 'inward' && value.billKind === 'service' && (
           <Field label="TDS %" hint="Deducted on service bills">
             <input
               className="input"

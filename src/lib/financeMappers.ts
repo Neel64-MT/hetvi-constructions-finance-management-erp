@@ -62,6 +62,10 @@ export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
     amount: Number(form.amount),
     categoryId: form.categoryId ?? undefined,
     subCategoryId: form.subCategoryId ?? undefined,
+    siteId: form.siteId ?? undefined,
+    refSiteId: form.refSiteId ?? undefined,
+    vendorId: form.vendorId ?? undefined,
+    paymentByEmployeeId: form.paymentByEmployeeId ?? undefined,
     notes: form.notes?.trim() || undefined,
     capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
   }
@@ -76,6 +80,10 @@ export function cashFormToUpdateBody(form: CashFormLike): UpdateCashEntryBody {
     amount: base.amount,
     categoryId: base.categoryId,
     subCategoryId: base.subCategoryId,
+    siteId: base.siteId,
+    refSiteId: base.refSiteId,
+    vendorId: base.vendorId,
+    paymentByEmployeeId: base.paymentByEmployeeId,
     notes: base.notes,
     capexOpex: base.capexOpex,
   }
@@ -122,10 +130,11 @@ export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
     flowType,
     categoryId: dto.categoryId ?? null,
     subCategoryId: dto.subCategoryId ?? null,
-    vendorId: null,
-    siteId: null,
+    vendorId: dto.vendorId ?? null,
+    siteId: dto.siteId ?? null,
+    refSiteId: dto.refSiteId ?? null,
     receiverEmployeeId: null,
-    paymentByEmployeeId: null,
+    paymentByEmployeeId: dto.paymentByEmployeeId ?? null,
     capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
     notes: dto.notes ?? '',
     source: (dto.source as EntrySource) ?? 'manual',
@@ -155,6 +164,10 @@ export interface CashFormLike {
   flowType?: FlowType
   categoryId?: string | null
   subCategoryId?: string | null
+  siteId?: string | null
+  refSiteId?: string | null
+  vendorId?: string | null
+  paymentByEmployeeId?: string | null
   notes?: string
   capexOpex?: CapexOpex
 }

@@ -32,6 +32,10 @@ export async function markNotificationRead(id: string) {
   return apiRequest<NotificationDto>(`/notifications/${id}/read`, { method: 'PATCH' })
 }
 
+export async function markAllNotificationsRead() {
+  return apiRequest<{ count: number }>('/notifications/read-all', { method: 'PATCH' })
+}
+
 export async function sendNotification(body: SendNotificationBody) {
   return apiRequest<NotificationDto>('/notifications/send', { method: 'POST', body })
 }

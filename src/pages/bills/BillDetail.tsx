@@ -170,7 +170,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
   return (
     <div>
       <div className="row row--between" style={{ marginBottom: 18 }}>
-        <button className="btn btn--sm" onClick={() => navigate(`/bills/${direction}`)}><ArrowLeft size={14} /> Back to {isInward ? 'Inward' : 'Outward'}</button>
+        <button className="btn btn--sm" onClick={() => navigate(`/bills/${direction}`)}><ArrowLeft size={14} /> Back to {isInward ? 'Bill Register' : 'Outward'}</button>
         <div className="row" style={{ gap: 8 }}>
           <button className="btn btn--sm" onClick={openEdit}><Pencil size={14} /> Edit bill</button>
           <button className="btn btn--primary btn--sm" disabled={bill.remainingAmount <= 0} onClick={openSettle}>

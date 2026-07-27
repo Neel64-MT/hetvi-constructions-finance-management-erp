@@ -20,10 +20,33 @@ import { useAuth } from '../../context/AuthContext'
 import { canImport, canWriteMasters } from '../../lib/permissions'
 import { syncMasterLookups } from '../../data/masterLookupsSync'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
+import * as secondarySitesApi from '../../api/resources/secondarySites'
+import { isApiEnabled } from '../../config/env'
+import { insert } from '../../data/store'
+import { secondarySitesForMainSite } from '../../lib/secondarySiteLabels'
 import type { Status } from '../../types'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 type Row = Record<string, any>
+
+const SITE_PENDING_SECONDARY = '__pending_secondary__'
+
+function enrichSiteForm(row: Row, secondarySites: Lookups['secondarySites']): Row {
+  const linked = secondarySitesForMainSite(secondarySites, row.id)
+  return {
+    ...row,
+    secondarySiteId: linked[0]?.id ?? '',
+    newSecondarySiteName: '',
+  }
+}
+
+async function createSecondarySiteForMain(siteId: string, name: string) {
+  if (isApiEnabled()) {
+    await secondarySitesApi.createSecondarySite({ name, siteId })
+    return
+  }
+  insert('secondarySites', { name, siteId, status: 'active' })
+}
 
 function isRowActive(row: Row, statusField: 'status' | 'isActive'): boolean {
   if (statusField === 'isActive') return row.isActive !== false
@@ -73,6 +96,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     const initial: Row = {}
     for (const f of config.fields) initial[f.name] = f.default ?? (f.type === 'number' ? 0 : '')
     if (filterField && master.parentFilter) initial[filterField.name] = master.parentFilter
+    if (config.key === 'sites') initial.newSecondarySiteName = ''
     setForm(initial)
     setEditing(null)
     setErrors({})
@@ -82,14 +106,16 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const openEdit = async (row: Row) => {
     setErrors({})
     setModalOpen(true)
-    setEditing(row)
-    setForm({ ...row })
+    const enriched = config.key === 'sites' ? enrichSiteForm(row, lookups.secondarySites) : row
+    setEditing(enriched)
+    setForm({ ...enriched })
     if (master.apiMode) {
       setEditLoading(true)
       try {
         const fresh = await master.fetchById(row.id)
-        setForm({ ...fresh })
-        setEditing(fresh)
+        const enrichedFresh = config.key === 'sites' ? enrichSiteForm(fresh, lookups.secondarySites) : fresh
+        setForm({ ...enrichedFresh })
+        setEditing(enrichedFresh)
       } catch (e) {
         await handleAuthError(e)
         setModalOpen(false)
@@ -127,18 +153,43 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   }
 
   const save = async () => {
-    const editKeys = config.fields.map((f) => f.name)
+    const editKeys = config.fields
+      .filter((f) => !f.formOnly)
+      .map((f) => f.name)
+    if (config.key === 'sites') editKeys.push('secondarySiteId', 'newSecondarySiteName')
     if (editing && !isDirty(form, editing, editKeys)) return
     if (!validate()) return
     const payload: Row = {}
     if (statusField === 'status') payload.status = editing?.status ?? 'active'
     else if (!editing) payload.isActive = true
     for (const f of config.fields) {
+      if (f.formOnly) continue
       let v = form[f.name]
       if (f.type === 'number') v = Number(v) || 0
       payload[f.name] = v
     }
+    const newSecondarySiteName = config.key === 'sites'
+      ? String(form.newSecondarySiteName ?? '').trim()
+      : ''
     try {
+      if (config.key === 'sites') {
+        let siteId: string | undefined
+        if (editing) {
+          await master.updateRow(editing.id, payload)
+          siteId = editing.id
+          toast(`${config.singular} updated`)
+        } else {
+          const created = await master.createRow(payload)
+          siteId = created?.id
+          toast(`${config.singular} created`)
+        }
+        if (siteId && newSecondarySiteName) {
+          await createSecondarySiteForMain(siteId, newSecondarySiteName)
+        }
+        await syncMasterLookups()
+        setModalOpen(false)
+        return
+      }
       if (master.apiMode && config.apiResource === 'banks' && editing) {
         const newOpening = Number(payload.openingBalance)
         const oldOpening = Number(editing.openingBalance)
@@ -210,7 +261,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookups])
 
-  const displayFields = config.fields.filter((f) => f.type !== 'textarea')
+  const displayFields = config.fields.filter((f) => f.type !== 'textarea' && !f.formOnly)
 
   const extraColumns: Column<Row>[] = []
   if (config.key === 'agencies') {
@@ -281,7 +332,10 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const countRows = master.allRowsForCounts
   const activeCount = countRows.filter((r) => isRowActive(r, statusField)).length
 
-  const editKeys = config.fields.map((f) => f.name)
+  const editKeys = config.fields
+    .filter((f) => !f.formOnly)
+    .map((f) => f.name)
+  if (config.key === 'sites') editKeys.push('secondarySiteId', 'newSecondarySiteName')
   const canSaveEdit = !editing || isDirty(form, editing, editKeys)
   const nameDisabled = config.key === 'roles' && editing?.isSystem
 
@@ -366,7 +420,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
             <strong>Role</strong> dropdown.
           </p>
         )}
-        <div className="form-grid">
+        <div className={config.key === 'sites' ? 'form-grid form-grid--3' : 'form-grid'}>
           {config.fields.map((f) => (
             <FieldInput
               key={f.name}
@@ -376,6 +430,26 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
               lookups={lookups}
               disabled={nameDisabled && f.name === 'name'}
               hintOverride={nameDisabled && f.name === 'name' ? 'System roles cannot be renamed' : undefined}
+              siteContext={
+                config.key === 'sites' && f.name === 'secondarySiteId'
+                  ? {
+                      mainSiteId: editing?.id,
+                      newSecondarySiteName: String(form.newSecondarySiteName ?? ''),
+                      onPickExisting: (id) => {
+                        setField('secondarySiteId', id ?? '')
+                        setField('newSecondarySiteName', '')
+                      },
+                      onPickNew: (name) => {
+                        setField('newSecondarySiteName', name)
+                        setField('secondarySiteId', SITE_PENDING_SECONDARY)
+                      },
+                      onClear: () => {
+                        setField('secondarySiteId', '')
+                        setField('newSecondarySiteName', '')
+                      },
+                    }
+                  : undefined
+              }
               onChange={(v) => setField(f.name, v)}
             />
           ))}
@@ -412,7 +486,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
 }
 
 function FieldInput({
-  field, value, error, lookups, disabled, hintOverride, onChange,
+  field, value, error, lookups, disabled, hintOverride, siteContext, onChange,
 }: {
   field: MasterFieldConfig
   value: any
@@ -420,8 +494,32 @@ function FieldInput({
   lookups: Lookups
   disabled?: boolean
   hintOverride?: string
+  siteContext?: {
+    mainSiteId?: string
+    newSecondarySiteName: string
+    onPickExisting: (id: string | null) => void
+    onPickNew: (name: string) => void
+    onClear: () => void
+  }
   onChange: (v: any) => void
 }) {
+  const siteSecondaryOptions = useMemo(() => {
+    if (!siteContext) return null
+    const linked = secondarySitesForMainSite(lookups.secondarySites, siteContext.mainSiteId)
+    const options = toOptions(linked)
+    if (siteContext.newSecondarySiteName) {
+      options.unshift({
+        value: SITE_PENDING_SECONDARY,
+        label: `${siteContext.newSecondarySiteName} (new)`,
+      })
+    }
+    return options
+  }, [lookups.secondarySites, siteContext])
+
+  const selectValue = siteContext?.newSecondarySiteName
+    ? SITE_PENDING_SECONDARY
+    : (value ?? null)
+
   return (
     <Field label={field.label} required={field.required} hint={hintOverride ?? field.hint} error={error} full={field.full}>
       {field.type === 'text' && (
@@ -447,7 +545,24 @@ function FieldInput({
       {field.type === 'textarea' && (
         <textarea className="textarea" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
       )}
-      {field.type === 'select' && field.lookup && (
+      {field.type === 'select' && field.lookup && siteSecondaryOptions && (
+        <SearchSelect
+          options={siteSecondaryOptions}
+          value={selectValue}
+          onChange={(v) => {
+            if (!v) {
+              siteContext!.onClear()
+              return
+            }
+            if (v === SITE_PENDING_SECONDARY) return
+            siteContext!.onPickExisting(v)
+          }}
+          onCreateOption={field.creatable ? (q) => siteContext!.onPickNew(q.trim()) : undefined}
+          createOptionLabel={(q) => `Add reference site "${q}"`}
+          placeholder={`Select ${field.label.toLowerCase()}…`}
+        />
+      )}
+      {field.type === 'select' && field.lookup && !siteSecondaryOptions && (
         <SearchSelect
           options={toOptions(lookups[field.lookup] as any, { selectedId: value })}
           value={value ?? null}

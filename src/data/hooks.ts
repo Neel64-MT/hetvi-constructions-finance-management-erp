@@ -30,6 +30,7 @@ export function useLookups() {
     expenseCategories: useCollection('expenseCategories'),
     expenseSubCategories: useCollection('expenseSubCategories'),
     sites: useCollection('sites'),
+    secondarySites: useCollection('secondarySites'),
     employeeCategories: useCollection('employeeCategories'),
     employees: useCollection('employees'),
     vendorCategories: useCollection('vendorCategories'),

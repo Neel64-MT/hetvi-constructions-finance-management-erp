@@ -1,7 +1,7 @@
 import { isApiEnabled } from '../config/env'
 import * as lookupsApi from '../api/resources/lookups'
 import type { MasterLookupsBundle } from '../api/resources/lookups'
-import type { Agency, Bank, Category, District, Role, Status, SubCategory } from '../types'
+import type { Agency, Bank, Category, District, Employee, Role, SecondarySite, Site, Status, SubCategory, Vendor } from '../types'
 import { replaceCollection } from './store'
 
 function asStatus(s: string): Status {
@@ -15,6 +15,10 @@ export function mapLookupsToStore(bundle: MasterLookupsBundle): {
   agencies: Agency[]
   categories: Category[]
   subCategories: SubCategory[]
+  sites: Site[]
+  secondarySites: SecondarySite[]
+  vendors: Vendor[]
+  employees: Employee[]
   roles: Role[]
 } {
   const now = new Date().toISOString()
@@ -55,6 +59,34 @@ export function mapLookupsToStore(bundle: MasterLookupsBundle): {
       status: asStatus(String(s.status)),
       createdAt: now,
     })),
+    sites: bundle.sites.map((s) => ({
+      id: s.id,
+      name: s.name,
+      parentSiteId: s.parentSiteId ?? null,
+      status: asStatus(String(s.status)),
+      createdAt: now,
+    })),
+    secondarySites: (bundle.secondarySites ?? []).map((s) => ({
+      id: s.id,
+      name: s.name,
+      siteId: s.siteId,
+      status: asStatus(String(s.status)),
+      createdAt: now,
+    })),
+    vendors: bundle.vendors.map((v) => ({
+      id: v.id,
+      name: v.name,
+      categoryId: v.categoryId ?? '',
+      status: asStatus(String(v.status)),
+      createdAt: now,
+    })),
+    employees: bundle.employees.map((e) => ({
+      id: e.id,
+      name: e.name,
+      categoryId: e.categoryId ?? '',
+      status: asStatus(String(e.status)),
+      createdAt: now,
+    })),
     roles: bundle.roles.map((r) => ({
       id: r.id,
       code: r.code,
@@ -75,5 +107,9 @@ export async function syncMasterLookups(): Promise<void> {
   replaceCollection('agencies', mapped.agencies)
   replaceCollection('categories', mapped.categories)
   replaceCollection('subCategories', mapped.subCategories)
+  replaceCollection('sites', mapped.sites)
+  replaceCollection('secondarySites', mapped.secondarySites)
+  replaceCollection('vendors', mapped.vendors)
+  replaceCollection('employees', mapped.employees)
   replaceCollection('roles', mapped.roles)
 }

@@ -38,6 +38,79 @@ function isGenericStatusMessage(msg: string): boolean {
   return /^Request failed \(\d+\)$/i.test(msg.trim())
 }
 
+/** Backend / infrastructure messages that should not be shown verbatim to users. */
+function isInternalErrorMessage(msg: string): boolean {
+  const m = msg.trim()
+  return (
+    /^database operation failed$/i.test(m) ||
+    /^internal server error$/i.test(m) ||
+    /^server error/i.test(m)
+  )
+}
+
+function validationMessagesFromApi(err: ApiError): string | null {
+  const raw = err.errors
+  if (Array.isArray(raw)) {
+    const items = raw as FieldValidationError[]
+    const messages = items.map((item) => item?.message).filter(Boolean) as string[]
+    if (messages.length) return messages.join(' ')
+  }
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const nested = (raw as { details?: unknown }).details
+    if (Array.isArray(nested)) {
+      const messages = (nested as FieldValidationError[])
+        .map((item) => item?.message)
+        .filter(Boolean) as string[]
+      if (messages.length) return messages.join(' ')
+    }
+  }
+  return null
+}
+
+/** Replace technical import error text with user-friendly copy. */
+export function sanitizeImportErrorMessage(
+  msg: string | undefined | null,
+  fallback: string,
+): string {
+  const trimmed = (msg ?? '').trim()
+  if (!trimmed || isInternalErrorMessage(trimmed) || isGenericStatusMessage(trimmed)) {
+    return fallback
+  }
+  return trimmed
+}
+
+/**
+ * User-facing message for Excel import uploads (cash/bank register).
+ * Prefers field-level validation details; hides infrastructure errors.
+ */
+export function importUploadErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const fieldMsg = validationMessagesFromApi(err)
+    if (fieldMsg) return fieldMsg
+
+    const msg = (err.message || '').trim()
+    if (!msg || isGenericStatusMessage(msg) || isInternalErrorMessage(msg)) {
+      if (err.status === 0) {
+        return 'Unable to reach the server. Check your connection and try again.'
+      }
+      if (err.status === 409) {
+        return msg && !isInternalErrorMessage(msg)
+          ? msg
+          : 'An import is already in progress. Wait for it to finish before uploading again.'
+      }
+      if (err.status >= 500 || err.status === 503) {
+        return fallback
+      }
+      return fallback
+    }
+    return msg
+  }
+  return sanitizeImportErrorMessage(
+    err instanceof Error ? err.message : undefined,
+    messageFromApi(err, fallback),
+  )
+}
+
 /**
  * User-facing API error text. Never surfaces raw "Request failed (500)" status strings.
  */

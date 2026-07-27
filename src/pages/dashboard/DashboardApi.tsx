@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Landmark, Wallet, ArrowDownLeft, ChevronRight, ArrowLeft, RefreshCw,
 } from 'lucide-react'
-import { useCollection, useLookups, useSettings } from '../../data/hooks'
+import { useLookups } from '../../data/hooks'
 import { PageHeader, Field } from '../../components/ui'
 import CountUp from '../../components/CountUp'
 import BalanceSheet from '../../components/BalanceSheet'
@@ -11,33 +11,27 @@ import { useToast } from '../../components/Toast'
 import { useAuth } from '../../context/AuthContext'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 import { formatCurrency, financialYearStartISO, financialYearEndISO } from '../../lib/format'
-import { pnlBySiteAndCategory, pnlForSite, buildBalanceSheet } from '../../lib/calc'
-import { nameMap } from '../../lib/refs'
+import { PNL_UNASSIGNED_SITE_ID } from '../../api/dashboardTypes'
 import { PnlSheet } from './dashboardPnl'
 import { useServerDashboard } from './useServerDashboard'
+import { useServerDashboardReports } from './useServerDashboardReports'
 
 type ReportTab = 'pnl' | 'balance-sheet'
 
 export default function DashboardApi() {
-  const banks = useCollection('banks')
-  const bankEntries = useCollection('bankEntries')
-  const cashEntries = useCollection('cashEntries')
-  const investors = useCollection('investors')
-  const investments = useCollection('investments')
-  const investmentTransactions = useCollection('investmentTransactions')
-  const loans = useCollection('loans')
   const lookups = useLookups()
-  const settings = useSettings()
   const { toast } = useToast()
   const { logout } = useAuth()
   const dashboard = useServerDashboard()
-  useSyncPageLoading(dashboard.loading)
 
   const [reportTab, setReportTab] = useState<ReportTab>('pnl')
-  const [pnlFrom, setPnlFrom] = useState(financialYearStartISO)
-  const [pnlTo, setPnlTo] = useState(financialYearEndISO)
+  const [pnlFrom, setPnlFrom] = useState(() => financialYearStartISO())
+  const [pnlTo, setPnlTo] = useState(() => financialYearEndISO())
   const [pnlSiteId, setPnlSiteId] = useState<string | null>(null)
   const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
+
+  const reports = useServerDashboardReports(pnlFrom, pnlTo, pnlSiteId)
+  useSyncPageLoading(dashboard.loading || reports.loading)
 
   const handleAuthError = async (e: unknown) => {
     const { message, status } = dashboard.parseApiError(e)
@@ -59,13 +53,18 @@ export default function DashboardApi() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- initial summary load
   }, [dashboard.refresh])
 
+  useEffect(() => {
+    if (!reports.error) return
+    void handleAuthError(reports.error)
+  }, [reports.error])
+
   const refreshDashboard = async () => {
-    if (dashboard.loading) return
+    if (dashboard.loading || reports.loading) return
     setPnlFrom(financialYearStartISO())
     setPnlTo(financialYearEndISO())
     setPnlSiteId(null)
     try {
-      await dashboard.refresh()
+      await Promise.all([dashboard.refresh(), reports.refresh()])
       setRefreshAnimationKey((key) => key + 1)
       toast('Dashboard data refreshed')
     } catch (e) {
@@ -74,73 +73,12 @@ export default function DashboardApi() {
   }
 
   const { summary } = dashboard
-
-  const pnl = useMemo(
-    () => pnlBySiteAndCategory(
-      bankEntries,
-      cashEntries,
-      lookups.sites,
-      nameMap(lookups.expenseCategories),
-      pnlFrom,
-      pnlTo,
-    ),
-    [bankEntries, cashEntries, lookups.sites, lookups.expenseCategories, pnlFrom, pnlTo],
-  )
-
-  const sitePnl = useMemo(
-    () => (pnlSiteId
-      ? pnlForSite(
-        pnlSiteId,
-        bankEntries,
-        cashEntries,
-        nameMap(lookups.expenseCategories),
-        nameMap(lookups.incomeCategories),
-        pnlFrom,
-        pnlTo,
-      )
-      : null),
-    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, lookups.incomeCategories, pnlFrom, pnlTo],
-  )
+  const { pnl, sitePnl: sitePnlData, balanceSheet } = reports
 
   const pnlSiteName = pnlSiteId
-    ? (lookups.sites.find((s) => s.id === pnlSiteId)?.name ?? 'Site')
+    ? (lookups.sites.find((s) => s.id === pnlSiteId)?.name
+      ?? (pnlSiteId === PNL_UNASSIGNED_SITE_ID ? 'Unassigned' : 'Site'))
     : null
-
-  const balanceSheet = useMemo(
-    () => buildBalanceSheet({
-      investors,
-      investments,
-      investmentTransactions,
-      loans,
-      banks,
-      bankEntries,
-      cashEntries,
-      openingCash: settings.openingCashBalance,
-      expenseCategoryNames: nameMap(lookups.expenseCategories),
-      sites: lookups.sites,
-      investorNames: nameMap(lookups.investors),
-      bankNames: nameMap(banks),
-      partyNames: nameMap(lookups.vendors),
-      from: pnlFrom,
-      to: pnlTo,
-    }),
-    [
-      investors,
-      investments,
-      investmentTransactions,
-      loans,
-      banks,
-      bankEntries,
-      cashEntries,
-      settings.openingCashBalance,
-      lookups.expenseCategories,
-      lookups.sites,
-      lookups.investors,
-      lookups.vendors,
-      pnlFrom,
-      pnlTo,
-    ],
-  )
 
   const kpis = [
     {
@@ -178,10 +116,10 @@ export default function DashboardApi() {
             type="button"
             className="btn"
             onClick={() => { void refreshDashboard() }}
-            disabled={dashboard.loading}
+            disabled={dashboard.loading || reports.loading}
             title="Refresh dashboard data"
           >
-            <RefreshCw size={16} className={dashboard.loading ? 'spin' : undefined} />
+            <RefreshCw size={16} className={dashboard.loading || reports.loading ? 'spin' : undefined} />
             Refresh
           </button>
         }
@@ -238,7 +176,7 @@ export default function DashboardApi() {
               {reportTab === 'balance-sheet'
                 ? 'Balance Sheet'
                 : pnlSiteName
-                  ? `${pnlSiteName} Income`
+                  ? pnlSiteName
                   : 'Profit & Loss'}
             </div>
             <div className="card__subtitle">
@@ -265,30 +203,22 @@ export default function DashboardApi() {
               to={pnlTo}
               data={balanceSheet}
             />
-          ) : pnlSiteId && sitePnl ? (
+          ) : pnlSiteId && sitePnlData ? (
             <PnlSheet
               from={pnlFrom}
               to={pnlTo}
-              expenseRows={sitePnl.expenseByCategory}
-              incomeRows={sitePnl.incomeByCategory}
-              totalExpense={sitePnl.totalExpense}
-              totalIncome={sitePnl.totalIncome}
-              profit={sitePnl.profit}
+              expenseRows={sitePnlData.expenseByCategory}
+              incomeRows={sitePnlData.incomeByCategory}
+              totalExpense={sitePnlData.totalExpense}
+              totalIncome={sitePnlData.totalIncome}
+              profit={sitePnlData.profit}
             />
           ) : (
             <PnlSheet
               from={pnlFrom}
               to={pnlTo}
-              expenseRows={pnl.expenseBySite.map((r) => ({
-                siteId: r.siteId,
-                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
-                value: r.value,
-              }))}
-              incomeRows={pnl.incomeBySite.map((r) => ({
-                siteId: r.siteId,
-                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
-                value: r.value,
-              }))}
+              expenseRows={pnl.expenseBySite}
+              incomeRows={pnl.incomeBySite}
               totalExpense={pnl.totalExpense}
               totalIncome={pnl.totalIncome}
               profit={pnl.profit}

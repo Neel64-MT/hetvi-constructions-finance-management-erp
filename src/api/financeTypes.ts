@@ -25,6 +25,14 @@ export interface LedgerEntryDto {
   agencyName?: string
   districtId?: string
   districtName?: string
+  siteId?: string
+  siteName?: string
+  refSiteId?: string
+  refSiteName?: string
+  vendorId?: string
+  vendorName?: string
+  paymentByEmployeeId?: string
+  paymentByEmployeeName?: string
   reference?: string
   notes?: string
   capexOpex?: CapexOpex | string
@@ -98,6 +106,10 @@ export interface CreateCashEntryBody {
   subCategoryId?: string
   agencyId?: string
   districtId?: string
+  siteId?: string
+  refSiteId?: string
+  vendorId?: string
+  paymentByEmployeeId?: string
   reference?: string
   notes?: string
   capexOpex?: CapexOpex

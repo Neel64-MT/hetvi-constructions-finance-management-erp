@@ -64,8 +64,15 @@ export interface ExpenseSubCategory extends BaseRow {
 
 export interface Site extends BaseRow {
   name: string
+  parentSiteId?: string | null
   district?: string
   notes?: string
+  status: Status
+}
+
+export interface SecondarySite extends BaseRow {
+  name: string
+  siteId: ID
   status: Status
 }
 
@@ -196,6 +203,7 @@ export interface CashEntry extends BaseRow {
   subCategoryId?: ID | null
   vendorId?: ID | null
   siteId?: ID | null
+  refSiteId?: ID | null
   receiverEmployeeId?: ID | null
   paymentByEmployeeId?: ID | null
   capexOpex: CapexOpex
@@ -362,6 +370,7 @@ export interface Collections {
   expenseCategories: ExpenseCategory[]
   expenseSubCategories: ExpenseSubCategory[]
   sites: Site[]
+  secondarySites: SecondarySite[]
   employeeCategories: EmployeeCategory[]
   employees: Employee[]
   vendorCategories: VendorCategory[]

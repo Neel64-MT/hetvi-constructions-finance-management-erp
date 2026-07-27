@@ -20,7 +20,9 @@ import BrandMark from './BrandMark'
 import GlobalSearch from './GlobalSearch'
 import NotificationBell from './NotificationBell'
 import BankEntryImportProgress from './BankEntryImportProgress'
+import CashEntryImportProgress from './CashEntryImportProgress'
 import { BankEntryImportProvider } from '../context/BankEntryImportContext'
+import { CashEntryImportProvider } from '../context/CashEntryImportContext'
 import { usePageLoading } from '../context/PageLoadingContext'
 
 type NavNode =
@@ -31,7 +33,7 @@ const NAV: NavNode[] = [
   { type: 'leaf', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={18} />, end: true },
   { type: 'leaf', to: '/bank', label: 'Bank Register', icon: <Landmark size={18} /> },
   { type: 'leaf', to: '/cash', label: 'Cash Register', icon: <Wallet size={18} /> },
-  { type: 'leaf', to: '/bills/inward', label: 'Bill Inward', icon: <ReceiptText size={18} /> },
+  { type: 'leaf', to: '/bills/inward', label: 'Bill Register', icon: <ReceiptText size={18} /> },
   {
     type: 'group', label: 'Masters', icon: <Database size={18} />,
     children: [
@@ -51,6 +53,7 @@ const NAV: NavNode[] = [
         ],
       },
       { type: 'leaf', to: '/masters/sites', label: 'Site' },
+      { type: 'leaf', to: '/masters/secondary-sites', label: 'Secondary Site' },
       { type: 'leaf', to: '/masters/employees', label: 'Employee' },
       { type: 'leaf', to: '/masters/employee-categories', label: 'Employee Category' },
       { type: 'leaf', to: '/masters/vendors', label: 'Vendor (Contractor)' },
@@ -278,8 +281,9 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p === '/', title: 'Dashboard', subtitle: 'Financial overview across bank, cash & bills', icon: <LayoutDashboard size={18} /> },
   { match: (p) => p.startsWith('/bank/imports'), title: 'Bank Import History', subtitle: 'Excel import jobs for bank entries', icon: <Landmark size={18} /> },
   { match: (p) => p.startsWith('/bank'), title: 'Bank Register', subtitle: 'Bank register — credits & debits', icon: <Landmark size={18} /> },
+  { match: (p) => p.startsWith('/cash/imports'), title: 'Cash Import History', subtitle: 'Excel import jobs for cash entries', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/cash'), title: 'Cash Register', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
-  { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
+  { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Register', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
   { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
   { match: (p) => p.startsWith('/admin/audit-trail'), title: 'Audit Trail', subtitle: 'Data change history', icon: <ScrollText size={18} /> },
   { match: (p) => p.startsWith('/admin/activity-logs'), title: 'Activity Logs', subtitle: 'User and system activity', icon: <Activity size={18} /> },
@@ -398,10 +402,15 @@ export default function Layout({ children }: { children: ReactNode }) {
       </div>
       {pageLoading && <PageLoadingInset fullscreen />}
       {isApiEnabled() && <BankEntryImportProgress />}
+      {isApiEnabled() && <CashEntryImportProgress />}
     </div>
   )
 
   if (!isApiEnabled()) return shell
 
-  return <BankEntryImportProvider>{shell}</BankEntryImportProvider>
+  return (
+    <BankEntryImportProvider>
+      <CashEntryImportProvider>{shell}</CashEntryImportProvider>
+    </BankEntryImportProvider>
+  )
 }

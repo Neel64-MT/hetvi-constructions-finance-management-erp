@@ -7,6 +7,8 @@ export interface LookupItemDto {
   status: Status | string
   districtId?: string
   categoryId?: string
+  parentSiteId?: string | null
+  siteId?: string
 }
 
 export interface LookupRoleDto {
@@ -22,6 +24,10 @@ export interface MasterLookupsBundle {
   agencies: Array<LookupItemDto & { districtId: string }>
   categories: LookupItemDto[]
   subCategories: Array<LookupItemDto & { categoryId: string }>
+  sites: LookupItemDto[]
+  secondarySites: Array<LookupItemDto & { siteId: string }>
+  vendors: LookupItemDto[]
+  employees: LookupItemDto[]
   roles: LookupRoleDto[]
 }
 

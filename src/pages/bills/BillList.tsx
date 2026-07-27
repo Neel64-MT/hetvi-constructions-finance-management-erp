@@ -119,11 +119,14 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   }
 
   const save = () => {
-    const e = validate(form)
+    const payload = isInward
+      ? { ...form, billKind: 'purchase' as const, tdsPercent: 0 }
+      : form
+    const e = validate(payload)
     setErrors(e)
     if (Object.keys(e).length) return
-    const bill = createBill(form as BillInput)
-    toast(`${isInward ? 'Inward' : 'Outward'} bill created`)
+    const bill = createBill(payload as BillInput)
+    toast(isInward ? 'Bill created' : 'Outward bill created')
     setModalOpen(false)
     navigate(`/bills/${direction}/${bill.id}`)
   }
@@ -166,8 +169,8 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   return (
     <div>
       <PageHeader
-        title={isInward ? 'Bill Inward' : 'Bill Outward'}
-        actions={<button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> New {isInward ? 'Inward' : 'Outward'} Bill</button>}
+        title={isInward ? 'Bill Register' : 'Bill Outward'}
+        actions={<button className="btn btn--primary" onClick={openCreate}><Plus size={16} /> New {isInward ? 'Bill' : 'Outward Bill'}</button>}
       />
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
@@ -260,15 +263,15 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         searchPlaceholder="Search bill no / reference / notes…"
-        emptyTitle={`No ${isInward ? 'inward' : 'outward'} bills`}
+        emptyTitle={isInward ? 'No bills' : `No ${direction} bills`}
         emptyDesc="Create a bill to start tracking settlements."
         pageSize={10}
       />
 
       <Modal
         open={modalOpen}
-        title={`New ${isInward ? 'Inward' : 'Outward'} Bill`}
-        subtitle={isInward ? 'Bill Inward — Receivable' : 'Bill Outward — Payable'}
+        title={isInward ? 'New Bill' : 'New Outward Bill'}
+        subtitle={isInward ? 'Bill Register — Receivable' : 'Bill Outward — Payable'}
         size="lg"
         onClose={() => setModalOpen(false)}
         footer={<>

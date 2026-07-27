@@ -500,6 +500,7 @@ export function seedDB(): Collections {
     expenseCategories,
     expenseSubCategories,
     sites,
+    secondarySites: [],
     employeeCategories,
     employees,
     vendorCategories,

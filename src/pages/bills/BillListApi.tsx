@@ -121,28 +121,31 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   }
 
   const save = async () => {
-    const e = validate(form)
+    const payload = direction === 'inward'
+      ? { ...form, billKind: 'purchase' as const, tdsPercent: 0 }
+      : form
+    const e = validate(payload)
     setErrors(e)
     if (Object.keys(e).length) return
     try {
       await bills.createBill({
-        direction: form.direction,
-        date: form.date,
-        billNumber: form.billNumber,
-        reference: form.reference,
-        vendorId: form.vendorId,
-        siteId: form.siteId,
-        siteName: form.siteName,
-        itemId: form.itemId,
-        itemName: form.itemName,
-        netAmount: form.netAmount,
-        gstPercent: form.gstPercent,
-        commissionPercent: form.commissionPercent,
-        tdsPercent: form.tdsPercent,
-        billKind: form.billKind,
-        notes: form.notes,
+        direction: payload.direction,
+        date: payload.date,
+        billNumber: payload.billNumber,
+        reference: payload.reference,
+        vendorId: payload.vendorId,
+        siteId: payload.siteId,
+        siteName: payload.siteName,
+        itemId: payload.itemId,
+        itemName: payload.itemName,
+        netAmount: payload.netAmount,
+        gstPercent: payload.gstPercent,
+        commissionPercent: payload.commissionPercent,
+        tdsPercent: payload.tdsPercent,
+        billKind: payload.billKind,
+        notes: payload.notes,
       })
-      toast(`${isInward ? 'Inward' : 'Outward'} bill created`)
+      toast(isInward ? 'Bill created' : 'Outward bill created')
       setModalOpen(false)
       await bills.refresh(filters)
     } catch (err) {
@@ -195,10 +198,10 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   return (
     <div>
       <PageHeader
-        title={isInward ? 'Bill Inward' : 'Bill Outward'}
+        title={isInward ? 'Bill Register' : 'Bill Outward'}
         actions={
           <button className="btn btn--primary" onClick={openCreate}>
-            <Plus size={16} /> New {isInward ? 'Inward' : 'Outward'} Bill
+            <Plus size={16} /> New {isInward ? 'Bill' : 'Outward Bill'}
           </button>
         }
       />
@@ -297,7 +300,7 @@ export default function BillListApi({ direction }: { direction: BillDirection })
         searchQuery={bills.search}
         onSearchChange={bills.setSearch}
         searchPlaceholder="Search bill no / reference / notes…"
-        emptyTitle={`No ${isInward ? 'inward' : 'outward'} bills`}
+        emptyTitle={isInward ? 'No bills' : `No ${direction} bills`}
         emptyDesc="Create a bill to start tracking settlements."
         pageSize={bills.limit}
         serverSide
@@ -310,8 +313,8 @@ export default function BillListApi({ direction }: { direction: BillDirection })
 
       <Modal
         open={modalOpen}
-        title={`New ${isInward ? 'Inward' : 'Outward'} Bill`}
-        subtitle={isInward ? 'Bill Inward — Receivable' : 'Bill Outward — Payable'}
+        title={isInward ? 'New Bill' : 'New Outward Bill'}
+        subtitle={isInward ? 'Bill Register — Receivable' : 'Bill Outward — Payable'}
         size="lg"
         onClose={() => setModalOpen(false)}
         footer={<>

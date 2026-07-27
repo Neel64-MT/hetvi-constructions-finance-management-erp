@@ -17,6 +17,7 @@ import {
   type CashFormLike,
 } from '../../lib/financeMappers'
 import type { FlowType } from '../../types'
+import type { SortOrder } from '../../lib/tableSort'
 
 export type RegisterKind = 'bank' | 'cash'
 
@@ -34,21 +35,34 @@ export interface CashRegisterFilters {
   to: string
 }
 
+function apiSortForRequest(kind: RegisterKind, sortBy: string, sortOrder: SortOrder) {
+  if (kind === 'cash' && (sortBy === 'date' || sortBy === 'title' || sortBy === 'site')) {
+    return { sortBy, sortOrder }
+  }
+  if (kind === 'bank' && (sortBy === 'date' || sortBy === 'title')) {
+    return { sortBy, sortOrder }
+  }
+  return { sortBy: 'date', sortOrder: 'desc' as const }
+}
+
 function filtersToQuery(
   kind: RegisterKind,
   filters: BankRegisterFilters | CashRegisterFilters,
   page: number,
   limit: number,
   debouncedSearch: string,
+  sortBy: string,
+  sortOrder: SortOrder,
 ): FinanceListParams {
+  const apiSort = apiSortForRequest(kind, sortBy, sortOrder)
   const base: FinanceListParams = {
     page,
     limit,
     search: debouncedSearch || undefined,
     fromDate: filters.from || undefined,
     toDate: filters.to || undefined,
-    sortBy: 'date',
-    sortOrder: 'desc',
+    sortBy: apiSort.sortBy,
+    sortOrder: apiSort.sortOrder,
   }
   if (kind === 'bank') {
     const f = filters as BankRegisterFilters
@@ -74,6 +88,8 @@ export function useServerRegister(kind: RegisterKind) {
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [sortBy, setSortBy] = useState('date')
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [summary, setSummary] = useState<FinanceListSummary | undefined>()
@@ -87,7 +103,7 @@ export function useServerRegister(kind: RegisterKind) {
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search), 300)
+    const t = window.setTimeout(() => setDebouncedSearch(search), 1000)
     return () => window.clearTimeout(t)
   }, [search])
 
@@ -99,6 +115,12 @@ export function useServerRegister(kind: RegisterKind) {
     abortRef.current?.abort()
   }, [])
 
+  const setSort = useCallback((nextSortBy: string, nextSortOrder: SortOrder) => {
+    setSortBy(nextSortBy)
+    setSortOrder(nextSortOrder)
+    setPage(1)
+  }, [])
+
   const refresh = useCallback(
     async (filters: BankRegisterFilters | CashRegisterFilters) => {
       abortRef.current?.abort()
@@ -107,7 +129,7 @@ export function useServerRegister(kind: RegisterKind) {
       const token = ++refreshRef.current
       setLoading(true)
       try {
-        const params = filtersToQuery(kind, filters, page, limit, debouncedSearch)
+        const params = filtersToQuery(kind, filters, page, limit, debouncedSearch, sortBy, sortOrder)
         const result =
           kind === 'bank'
             ? await bankEntriesApi.listBankEntries(params, ac.signal)
@@ -134,7 +156,7 @@ export function useServerRegister(kind: RegisterKind) {
         if (token === refreshRef.current) setLoading(false)
       }
     },
-    [kind, page, limit, debouncedSearch],
+    [kind, page, limit, debouncedSearch, sortBy, sortOrder],
   )
 
   const createEntry = useCallback(
@@ -195,6 +217,9 @@ export function useServerRegister(kind: RegisterKind) {
     search,
     setSearch,
     debouncedSearch,
+    sortBy,
+    sortOrder,
+    setSort,
     loading,
     saving,
     summary,

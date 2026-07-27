@@ -14,6 +14,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const ManageBank = lazy(() => import('./pages/bank/ManageBank'))
 const BankImportHistoryPage = lazy(() => import('./pages/finance/BankImportHistoryPage'))
+const CashImportHistoryPage = lazy(() => import('./pages/finance/CashImportHistoryPage'))
 const ManageCash = lazy(() => import('./pages/cash/ManageCash'))
 const BillList = lazy(() => import('./pages/bills/BillList'))
 const BillDetail = lazy(() => import('./pages/bills/BillDetail'))
@@ -81,6 +82,16 @@ export default function App() {
           <Protected>
             <RequirePermission permission="import:execute">
               <LazyPage><BankImportHistoryPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
+      <Route
+        path="/cash/imports"
+        element={
+          <Protected>
+            <RequirePermission permission="import:execute">
+              <LazyPage><CashImportHistoryPage /></LazyPage>
             </RequirePermission>
           </Protected>
         }

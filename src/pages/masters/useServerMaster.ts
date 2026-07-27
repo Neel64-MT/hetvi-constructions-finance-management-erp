@@ -114,18 +114,18 @@ export function useServerMaster(config: MasterConfig) {
   )
 
   const createRow = useCallback(
-    async (payload: Row) => {
+    async (payload: Row): Promise<Row | undefined> => {
       if (apiMode && apiResource) {
         setSaving(true)
         try {
-          await MASTER_API[apiResource].create(payload as Record<string, unknown>)
+          const created = await MASTER_API[apiResource].create(payload as Record<string, unknown>)
           await refresh()
+          return created as Row
         } finally {
           setSaving(false)
         }
-        return
       }
-      insert(config.collection, payload as never)
+      return insert(config.collection, payload as never) as Row
     },
     [apiMode, apiResource, config.collection, refresh],
   )
