@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight,
@@ -61,6 +62,7 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<BillRow | null>(null)
   const [filters, setFilters] = useState<BillListFilters>(emptyFilters)
+  const debouncedFilters = useDebouncedValue(filters)
 
   const isInward = direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
@@ -87,15 +89,15 @@ export default function BillListApi({ direction }: { direction: BillDirection })
 
   useEffect(() => {
     bills.setPage(1)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset page when filters change
-  }, [filters.from, filters.to, filters.agencyId, filters.billKind, filters.status])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset page when debounced filters change
+  }, [debouncedFilters.from, debouncedFilters.to, debouncedFilters.agencyId, debouncedFilters.billKind, debouncedFilters.status])
 
   useEffect(() => {
-    void bills.refresh(filters).catch((e) => {
+    void bills.refresh(debouncedFilters).catch((e) => {
       void handleAuthError(e)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when list query inputs change
-  }, [filters, bills.page, bills.debouncedSearch, direction, bills.refresh])
+  }, [debouncedFilters, bills.page, bills.debouncedSearch, direction, bills.refresh])
 
   const dash = bills.kpi ?? {
     totalBillAmount: 0,
@@ -115,7 +117,6 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   const validate = (f: BillFormState): Record<string, string> => {
     const e: Record<string, string> = {}
     if (!f.date) e.date = 'Required'
-    if (!f.billNumber.trim()) e.billNumber = 'Required'
     if (!f.netAmount || f.netAmount <= 0) e.netAmount = 'Net amount must be > 0'
     return e
   }

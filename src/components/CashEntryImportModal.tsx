@@ -270,8 +270,9 @@ export default function CashEntryImportModal({ open, onClose }: CashEntryImportM
           {CASH_ENTRY_IMPORT_HEADERS.join(' · ')}
         </div>
         <div className="muted" style={{ marginTop: 6 }}>
-          Required: Date, Party Name, Income or Expense (not both). Site Name (or Site) is the main site;
-          Ref is the linked sub-site (e.g. Office under Meerut). Contractor → Vendor, Paymentor → Employee.
+          Required: Date, Party Name, Income or Expense (not both). Site Name is matched as a whole
+          value against Site and Reference Site masters (e.g. Amethi-2 stays Amethi-2).
+          Ref → Employee. Contractor → Vendor. Paymentor → Employee.
           Cash W/d rows import as expense. Ch No. and Bank Type are not stored.
         </div>
       </div>

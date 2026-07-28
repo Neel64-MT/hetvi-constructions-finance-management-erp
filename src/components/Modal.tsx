@@ -74,7 +74,7 @@ export default function Modal({ open, title, subtitle, onClose, children, footer
   const sizeClass = size === 'lg' ? 'modal--lg' : size === 'sm' ? 'modal--sm' : ''
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-overlay">
       <div
         ref={dialogRef}
         className={`modal ${sizeClass}`}

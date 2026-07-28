@@ -250,7 +250,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     apiResource: 'secondarySites',
     title: 'Secondary Site Master',
     singular: 'Secondary Site',
-    desc: 'Reference / sub-sites linked to a main site (Excel Ref column — e.g. Office under Meerut).',
+    desc: 'Reference / sub-sites linked to a main site. Managed in masters or via Site Name composites on import (Excel Ref is Employee, not this master).',
     fields: [
       { name: 'name', label: 'Reference Site Name', type: 'text', required: true },
       {
@@ -260,7 +260,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
         lookup: 'sites',
         required: true,
         filterable: true,
-        hint: 'Parent main site this reference belongs to',
+        hint: 'Parent site only',
       },
     ],
     referencedBy: [{ collection: 'cashEntries', fields: ['refSiteId'], label: 'cash entries' }],

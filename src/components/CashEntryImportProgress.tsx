@@ -203,11 +203,11 @@ export default function CashEntryImportProgress() {
       <Modal
         open={summaryOpen}
         title={needsMapping ? 'Map masters' : 'Cash import'}
-        subtitle={
-          needsMapping
-            ? 'Select or create Site, Vendor, and Employee records for each Excel value'
-            : statusLabel
-        }
+        // subtitle={
+        //   needsMapping
+        //     ? 'Select or create Site, Vendor, and Employee records for each Excel value'
+        //     : statusLabel
+        // }
         size={needsMapping ? 'lg' : 'md'}
         onClose={() => setSummaryOpen(false)}
         footer={

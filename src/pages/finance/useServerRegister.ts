@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { ApiError } from '../../api/client'
 import type { FinanceListParams, FinanceListSummary } from '../../api/financeTypes'
 import * as bankEntriesApi from '../../api/resources/bankEntries'
@@ -87,7 +88,7 @@ export function useServerRegister(kind: RegisterKind) {
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search)
   const [sortBy, setSortBy] = useState('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [loading, setLoading] = useState(false)
@@ -101,11 +102,6 @@ export function useServerRegister(kind: RegisterKind) {
   })
   const refreshRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search), 1000)
-    return () => window.clearTimeout(t)
-  }, [search])
 
   useEffect(() => {
     setPage(1)

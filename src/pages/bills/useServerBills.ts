@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { ApiError } from '../../api/client'
 import type { BillListParams, BillReportSummary } from '../../api/billTypes'
 import * as billsApi from '../../api/resources/bills'
@@ -52,17 +53,12 @@ export function useServerBills(direction: BillDirection) {
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [kpi, setKpi] = useState<BillReportSummary | null>(null)
   const refreshRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedSearch(search), 300)
-    return () => window.clearTimeout(t)
-  }, [search])
 
   useEffect(() => {
     setPage(1)

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { Link } from 'react-router-dom'
 import {
   Landmark, Wallet, ArrowDownLeft, ChevronRight, ArrowLeft, RefreshCw,
@@ -30,7 +31,10 @@ export default function DashboardApi() {
   const [pnlSiteId, setPnlSiteId] = useState<string | null>(null)
   const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
 
-  const reports = useServerDashboardReports(pnlFrom, pnlTo, pnlSiteId)
+  const pnlRange = useMemo(() => ({ from: pnlFrom, to: pnlTo }), [pnlFrom, pnlTo])
+  const debouncedPnlRange = useDebouncedValue(pnlRange)
+
+  const reports = useServerDashboardReports(debouncedPnlRange.from, debouncedPnlRange.to, pnlSiteId)
   useSyncPageLoading(dashboard.loading || reports.loading)
 
   const handleAuthError = async (e: unknown) => {
@@ -199,14 +203,14 @@ export default function DashboardApi() {
         <div className="card__body card__body--tight" style={{ padding: 0 }}>
           {reportTab === 'balance-sheet' ? (
             <BalanceSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               data={balanceSheet}
             />
           ) : pnlSiteId && sitePnlData ? (
             <PnlSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               expenseRows={sitePnlData.expenseByCategory}
               incomeRows={sitePnlData.incomeByCategory}
               totalExpense={sitePnlData.totalExpense}
@@ -215,8 +219,8 @@ export default function DashboardApi() {
             />
           ) : (
             <PnlSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               expenseRows={pnl.expenseBySite}
               incomeRows={pnl.incomeBySite}
               totalExpense={pnl.totalExpense}

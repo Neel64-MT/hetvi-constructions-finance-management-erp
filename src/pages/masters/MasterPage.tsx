@@ -564,7 +564,14 @@ function FieldInput({
       )}
       {field.type === 'select' && field.lookup && !siteSecondaryOptions && (
         <SearchSelect
-          options={toOptions(lookups[field.lookup] as any, { selectedId: value })}
+          options={toOptions(
+            field.lookup === 'sites'
+              ? (lookups.sites as { id: string; name: string; status: string; parentSiteId?: string | null }[]).filter(
+                  (s) => !s.parentSiteId || s.id === value,
+                )
+              : (lookups[field.lookup] as any),
+            { selectedId: value },
+          )}
           value={value ?? null}
           onChange={(v) => onChange(v)}
           placeholder={`Select ${field.label.toLowerCase()}…`}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { Link } from 'react-router-dom'
 import {
   Landmark, Wallet, ArrowDownLeft, ChevronRight, ArrowLeft, RefreshCw,
@@ -36,6 +37,9 @@ export default function DashboardLocal() {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
 
+  const pnlRange = useMemo(() => ({ from: pnlFrom, to: pnlTo }), [pnlFrom, pnlTo])
+  const debouncedPnlRange = useDebouncedValue(pnlRange)
+
   const refreshDashboard = () => {
     if (refreshing) return
     setRefreshing(true)
@@ -60,10 +64,10 @@ export default function DashboardLocal() {
       cashEntries,
       lookups.sites,
       nameMap(lookups.expenseCategories),
-      pnlFrom,
-      pnlTo,
+      debouncedPnlRange.from,
+      debouncedPnlRange.to,
     ),
-    [bankEntries, cashEntries, lookups.sites, lookups.expenseCategories, pnlFrom, pnlTo],
+    [bankEntries, cashEntries, lookups.sites, lookups.expenseCategories, debouncedPnlRange.from, debouncedPnlRange.to],
   )
 
   const sitePnl = useMemo(
@@ -74,11 +78,11 @@ export default function DashboardLocal() {
         cashEntries,
         nameMap(lookups.expenseCategories),
         nameMap(lookups.incomeCategories),
-        pnlFrom,
-        pnlTo,
+        debouncedPnlRange.from,
+        debouncedPnlRange.to,
       )
       : null),
-    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, lookups.incomeCategories, pnlFrom, pnlTo],
+    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, lookups.incomeCategories, debouncedPnlRange.from, debouncedPnlRange.to],
   )
 
   const pnlSiteName = pnlSiteId
@@ -100,8 +104,8 @@ export default function DashboardLocal() {
       investorNames: nameMap(lookups.investors),
       bankNames: nameMap(banks),
       partyNames: nameMap(lookups.vendors),
-      from: pnlFrom,
-      to: pnlTo,
+      from: debouncedPnlRange.from,
+      to: debouncedPnlRange.to,
     }),
     [
       investors,
@@ -116,8 +120,8 @@ export default function DashboardLocal() {
       lookups.sites,
       lookups.investors,
       lookups.vendors,
-      pnlFrom,
-      pnlTo,
+      debouncedPnlRange.from,
+      debouncedPnlRange.to,
     ],
   )
 
@@ -219,14 +223,14 @@ export default function DashboardLocal() {
         <div className="card__body card__body--tight" style={{ padding: 0 }}>
           {reportTab === 'balance-sheet' ? (
             <BalanceSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               data={balanceSheet}
             />
           ) : pnlSiteId && sitePnl ? (
             <PnlSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               expenseRows={sitePnl.expenseByCategory}
               incomeRows={sitePnl.incomeByCategory}
               totalExpense={sitePnl.totalExpense}
@@ -235,8 +239,8 @@ export default function DashboardLocal() {
             />
           ) : (
             <PnlSheet
-              from={pnlFrom}
-              to={pnlTo}
+              from={debouncedPnlRange.from}
+              to={debouncedPnlRange.to}
               expenseRows={pnl.expenseBySite}
               incomeRows={pnl.incomeBySite}
               totalExpense={pnl.totalExpense}

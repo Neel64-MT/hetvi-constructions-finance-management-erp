@@ -15,8 +15,6 @@ import type { Employee, SecondarySite, Site, Vendor } from '../types'
 import * as cashEntryImportApi from '../api/resources/cashEntryImport'
 import { isApiEnabled } from '../config/env'
 import { syncMasterLookups } from '../data/masterLookupsSync'
-import { parseSiteComposite } from '../lib/siteComposite'
-import { secondarySiteLabel } from '../lib/secondarySiteLabels'
 
 interface CashEntryImportMasterMappingProps {
   unresolved: UnresolvedMastersBundle
@@ -55,18 +53,31 @@ export default function CashEntryImportMasterMapping({
   const [createAlias, setCreateAlias] = useState('')
   const [createName, setCreateName] = useState('')
   const [createMainSiteId, setCreateMainSiteId] = useState<string | null>(null)
+  const [createIsMainSite, setCreateIsMainSite] = useState(false)
   const [creating, setCreating] = useState(false)
 
   const totalUnresolved = useMemo(() => countUnresolvedMasters(unresolved), [unresolved])
   const activeSites = useMemo(() => activeOnly(sites).filter((site) => !site.parentSiteId), [sites])
   const activeSecondarySites = useMemo(() => activeOnly(secondarySites), [secondarySites])
-  const secondarySiteSelectOptions = useMemo(
-    () =>
-      activeSecondarySites.map((row) => ({
+  const secondarySiteIdSet = useMemo(
+    () => new Set(activeSecondarySites.map((row) => row.id)),
+    [activeSecondarySites],
+  )
+  const siteNameById = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const site of sites) map[site.id] = site.name
+    return map
+  }, [sites])
+  /** Site map-masters picker: Site + Reference Site (same Excel Site Name column). */
+  const siteOrRefSelectOptions = useMemo(
+    () => [
+      ...activeSites.map((row) => ({ ...row, _siteKind: 'site' as const })),
+      ...activeSecondarySites.map((row) => ({
         ...row,
-        name: secondarySiteLabel(row, sites),
+        _siteKind: 'secondary' as const,
       })),
-    [activeSecondarySites, sites],
+    ],
+    [activeSites, activeSecondarySites],
   )
 
   useEffect(() => {
@@ -82,20 +93,18 @@ export default function CashEntryImportMasterMapping({
     setCreateKind(kind)
     setCreateAlias(alias)
     if (kind === 'secondarySite') {
-      const parsed = parseSiteComposite(alias)
-      if (parsed) {
-        setCreateName(parsed.child)
-        const main = activeSites.find(
-          (site) => site.name.trim().toLowerCase() === parsed.parent.trim().toLowerCase(),
-        )
-        setCreateMainSiteId(main?.id ?? null)
-      } else {
-        setCreateName(alias)
-        setCreateMainSiteId(null)
-      }
+      // Keep full alias as the name — do not split "Amethi-2" into Amethi + 2.
+      setCreateName(alias)
+      setCreateMainSiteId(null)
+      setCreateIsMainSite(false)
+    } else if (kind === 'site') {
+      setCreateName(alias)
+      setCreateMainSiteId(null)
+      setCreateIsMainSite(true)
     } else {
       setCreateName(alias)
       setCreateMainSiteId(null)
+      setCreateIsMainSite(false)
     }
     setCreateOpen(true)
   }
@@ -124,7 +133,7 @@ export default function CashEntryImportMasterMapping({
 
   const ensureInStore = (
     kind: MasterKind,
-    item: { id: string; name: string; siteId?: string },
+    item: { id: string; name: string; siteId?: string; parentSiteId?: string | null },
   ) => {
     const now = new Date().toISOString()
     if (kind === 'site') {
@@ -132,7 +141,13 @@ export default function CashEntryImportMasterMapping({
       if (!current.some((s) => s.id === item.id)) {
         replaceCollection('sites', [
           ...current,
-          { id: item.id, name: item.name, status: 'active', createdAt: now } as Site,
+          {
+            id: item.id,
+            name: item.name,
+            status: 'active',
+            parentSiteId: item.parentSiteId ?? null,
+            createdAt: now,
+          } as Site,
         ])
       }
     } else if (kind === 'secondarySite') {
@@ -171,22 +186,40 @@ export default function CashEntryImportMasterMapping({
   const createMaster = async () => {
     const name = createName.trim()
     if (!name) return
-    if (createKind === 'secondarySite' && !createMainSiteId) {
-      toast('Select main site for the secondary site', 'error')
+    const creatingSiteOrSecondary = createKind === 'site' || createKind === 'secondarySite'
+    if (creatingSiteOrSecondary && !createIsMainSite && !createMainSiteId) {
+      toast('Select a main site, or check Main Site', 'error')
       return
     }
     setCreating(true)
     try {
-      const created =
-        createKind === 'site'
-          ? await cashEntryImportApi.createCashImportSite(name)
-          : createKind === 'secondarySite'
-            ? await cashEntryImportApi.createCashImportSecondarySite(name, createMainSiteId!)
-            : createKind === 'vendor'
-              ? await cashEntryImportApi.createCashImportVendor(name)
-              : await cashEntryImportApi.createCashImportEmployee(name)
-      ensureInStore(createKind, created)
-      assign(createKind, createAlias, created.id)
+      if (createKind === 'site') {
+        const site = await cashEntryImportApi.createCashImportSite(
+          name,
+          createIsMainSite ? null : createMainSiteId,
+        )
+        ensureInStore('site', site)
+        assign('site', createAlias, site.id)
+      } else if (createKind === 'secondarySite' && createIsMainSite) {
+        // Marked as Main Site: create site master, then a reference site under it for mapping.
+        const site = await cashEntryImportApi.createCashImportSite(name)
+        ensureInStore('site', site)
+        const secondary = await cashEntryImportApi.createCashImportSecondarySite(name, site.id)
+        ensureInStore('secondarySite', secondary)
+        assign('secondarySite', createAlias, secondary.id)
+      } else if (createKind === 'secondarySite') {
+        const created = await cashEntryImportApi.createCashImportSecondarySite(name, createMainSiteId!)
+        ensureInStore('secondarySite', created)
+        assign('secondarySite', createAlias, created.id)
+      } else if (createKind === 'vendor') {
+        const created = await cashEntryImportApi.createCashImportVendor(name)
+        ensureInStore('vendor', created)
+        assign('vendor', createAlias, created.id)
+      } else {
+        const created = await cashEntryImportApi.createCashImportEmployee(name)
+        ensureInStore('employee', created)
+        assign('employee', createAlias, created.id)
+      }
       if (isApiEnabled()) void syncMasterLookups()
       setCreateOpen(false)
       toast(`Created ${name}`, 'success')
@@ -205,9 +238,13 @@ export default function CashEntryImportMasterMapping({
     const employeeMappings: { alias: string; employeeId: string }[] = []
 
     for (const u of unresolved.sites) {
-      const siteId = siteSelections[u.alias]
-      if (!siteId) nextErrors[`site:${u.alias}`] = 'Select a site'
-      else siteMappings.push({ alias: u.alias, siteId })
+      const selectedId = siteSelections[u.alias]
+      if (!selectedId) nextErrors[`site:${u.alias}`] = 'Select a site or reference site'
+      else if (secondarySiteIdSet.has(selectedId)) {
+        secondarySiteMappings.push({ alias: u.alias, secondarySiteId: selectedId })
+      } else {
+        siteMappings.push({ alias: u.alias, siteId: selectedId })
+      }
     }
     for (const u of unresolved.secondarySites ?? []) {
       const secondarySiteId = secondarySiteSelections[u.alias]
@@ -258,8 +295,12 @@ export default function CashEntryImportMasterMapping({
           error={errors[errKey]}
           full
           hint={
-            kind === 'secondarySite'
-              ? 'Map to a Secondary Site (Reference Site Name) under the main site'
+            kind === 'site'
+              ? 'Excel Site Name — match Site or Reference Site master'
+              : kind === 'secondarySite'
+              ? 'Reference Site master'
+              : kind === 'employee'
+              ? 'Excel Ref or Paymentor — Employee master'
               : u.sampleRows?.length
               ? `Sample Excel rows: ${u.sampleRows.slice(0, 5).join(', ')}`
               : undefined
@@ -268,7 +309,25 @@ export default function CashEntryImportMasterMapping({
           <div className="row" style={{ gap: 8, alignItems: 'stretch' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <SearchSelect
-                options={toOptions(activeOnly(options), { selectedId: selections[u.alias] ?? null })}
+                options={toOptions(activeOnly(options), {
+                  selectedId: selections[u.alias] ?? null,
+                  hint:
+                    kind === 'site'
+                      ? (row) => {
+                          const kindTag = (row as { _siteKind?: string })._siteKind
+                          if (kindTag === 'secondary') {
+                            const mainName = siteNameById[(row as SecondarySite).siteId]
+                            return mainName ? `Reference site · ${mainName}` : 'Reference site'
+                          }
+                          return 'Site'
+                        }
+                      : kind === 'secondarySite'
+                      ? (row) => {
+                          const mainName = siteNameById[(row as SecondarySite).siteId]
+                          return mainName ? `Main site: ${mainName}` : ''
+                        }
+                      : undefined,
+                })}
                 value={selections[u.alias] ?? null}
                 onChange={(v) => {
                   if (v) assign(kind, u.alias, v)
@@ -302,17 +361,17 @@ export default function CashEntryImportMasterMapping({
       <div style={{ marginBottom: 12 }}>
         <div className="row" style={{ gap: 6, marginBottom: 10, color: 'var(--orange)', fontSize: 13 }}>
           <AlertTriangle size={15} />
-          These Site, Secondary Site, Vendor, or Employee values from the Excel were not found. Map each to an existing master or create a new one.
+          Site Name → Site or Reference Site (whole name). Ref → Employee. Paymentor → Employee.
         </div>
         <div className="form-grid" style={{ gap: 12 }}>
-          {renderGroup('site', 'Main Site', unresolved.sites, activeSites, siteSelections, (alias, id) => {
+          {renderGroup('site', 'Site', unresolved.sites, siteOrRefSelectOptions, siteSelections, (alias, id) => {
             setSiteSelections((prev) => ({ ...prev, [alias]: id }))
           })}
           {renderGroup(
             'secondarySite',
             'Reference Site',
             unresolved.secondarySites ?? [],
-            secondarySiteSelectOptions,
+            activeSecondarySites,
             secondarySiteSelections,
             (alias, id) => {
               setSecondarySiteSelections((prev) => ({ ...prev, [alias]: id }))
@@ -344,15 +403,17 @@ export default function CashEntryImportMasterMapping({
 
       <Modal
         open={createOpen}
-        title={`Create ${
-          createKind === 'site'
-            ? 'Main Site'
-            : createKind === 'secondarySite'
-              ? 'Secondary Site'
-              : createKind === 'vendor'
-                ? 'Vendor'
-                : 'Employee'
-        }`}
+        title={
+          createKind === 'vendor'
+            ? 'Create Vendor'
+            : createKind === 'employee'
+              ? 'Create Employee'
+              : createIsMainSite
+                ? 'Create Main Site'
+                : createKind === 'secondarySite'
+                  ? 'Create Reference Site'
+                  : 'Create Site'
+        }
         subtitle={`For Excel alias “${createAlias}”`}
         onClose={() => setCreateOpen(false)}
         footer={
@@ -363,7 +424,13 @@ export default function CashEntryImportMasterMapping({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={creating || !createName.trim()}
+              disabled={
+                creating ||
+                !createName.trim() ||
+                ((createKind === 'site' || createKind === 'secondarySite') &&
+                  !createIsMainSite &&
+                  !createMainSiteId)
+              }
               onClick={() => void createMaster()}
             >
               {creating ? 'Creating…' : 'Create'}
@@ -371,16 +438,60 @@ export default function CashEntryImportMasterMapping({
           </>
         }
       >
-        <Field label={createKind === 'secondarySite' ? 'Reference Site Name' : 'Name'} required>
+        {(createKind === 'site' || createKind === 'secondarySite') && (
+          <label
+            className="login-remember"
+            style={{ marginBottom: 12, display: 'flex' }}
+          >
+            <input
+              type="checkbox"
+              checked={createIsMainSite}
+              disabled={creating}
+              onChange={(e) => {
+                const checked = e.target.checked
+                setCreateIsMainSite(checked)
+                if (checked) setCreateMainSiteId(null)
+              }}
+            />
+            <span>Main Site</span>
+          </label>
+        )}
+        <Field
+          label={
+            createKind === 'employee'
+              ? 'Employee Name'
+              : createKind === 'vendor'
+                ? 'Vendor Name'
+                : createIsMainSite
+                  ? 'Site Name'
+                  : 'Reference Site Name'
+          }
+          required
+          hint={
+            createKind === 'secondarySite' && !createIsMainSite
+              ? 'Reference site name from Site Name column only'
+              : createKind === 'site' || createIsMainSite
+                ? 'Site Name only — not Ref / employee'
+                : createKind === 'employee'
+                  ? 'Employee from Excel Ref or Paymentor'
+                  : undefined
+          }
+        >
           <input
             className="input"
             value={createName}
             onChange={(e) => setCreateName(e.target.value)}
-            placeholder="Master name"
+            placeholder={
+              createIsMainSite || createKind === 'site'
+                ? 'Site name'
+                : createKind === 'secondarySite'
+                  ? 'Reference site name'
+                  : 'Master name'
+            }
           />
         </Field>
-        {createKind === 'secondarySite' && (
-          <Field label="Main Site" required hint="Parent main site for this reference site">
+        {(createKind === 'site' || createKind === 'secondarySite') && !createIsMainSite && (
+          <Field label="Main Site" required hint="Parent site from Site Name — sites list only">
             <SearchSelect
               options={toOptions(activeSites, { selectedId: createMainSiteId })}
               value={createMainSiteId}

@@ -47,13 +47,24 @@ export default function BillForm({
             onChange={(e) => set({ date: e.target.value })}
           />
         </Field>
-        <Field label="Bill Number" required error={errors.billNumber}>
+        <Field label="Bill Number" error={errors.billNumber}>
           <input className="input" value={value.billNumber} placeholder="e.g. INW-1001" onChange={(e) => set({ billNumber: e.target.value })} />
         </Field>
         <Field label="Reference" hint="Separate from bill number" error={errors.reference}>
           <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
         </Field>
 
+        <Field label="Item" error={errors.itemId || errors.itemName}>
+          <SearchSelect
+            options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })}
+            value={value.itemId ?? null}
+            onChange={(v) => {
+              const item = lookups.items.find((it) => it.id === v)
+              set({ itemId: v, itemName: item?.name ?? '' })
+            }}
+            placeholder="Select item…"
+          />
+        </Field>
         <Field label="Party / Vendor" error={partyError}>
           <SearchSelect
             options={apiMode
@@ -73,17 +84,6 @@ export default function BillForm({
               set({ siteId: v, siteName: site?.name ?? '' })
             }}
             placeholder="Select site…"
-          />
-        </Field>
-        <Field label="Item" error={errors.itemId || errors.itemName}>
-          <SearchSelect
-            options={toOptions(lookups.items, { selectedId: value.itemId, hint: (it) => it.unit ?? '' })}
-            value={value.itemId ?? null}
-            onChange={(v) => {
-              const item = lookups.items.find((it) => it.id === v)
-              set({ itemId: v, itemName: item?.name ?? '' })
-            }}
-            placeholder="Select item…"
           />
         </Field>
 

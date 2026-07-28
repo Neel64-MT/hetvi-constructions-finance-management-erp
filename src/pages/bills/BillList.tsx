@@ -1,4 +1,5 @@
 import { useMemo, useState, useCallback } from 'react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight,
@@ -62,6 +63,8 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 
   const filters = filtersByDir[direction]
   const searchQuery = searchByDir[direction]
+  const debouncedFilters = useDebouncedValue(filters)
+  const debouncedSearch = useDebouncedValue(searchQuery)
   const setFilters = (next: BillFilters | ((prev: BillFilters) => BillFilters)) => {
     setFiltersByDir((all) => ({
       ...all,
@@ -83,22 +86,22 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 
   const rows = useMemo(() => bills
     .filter((b) => b.direction === direction)
-    .filter((b) => !filters.from || b.date >= filters.from)
-    .filter((b) => !filters.to || b.date <= filters.to)
-    .filter((b) => !filters.vendorId || b.vendorId === filters.vendorId)
-    .filter((b) => !filters.siteId || b.siteId === filters.siteId)
-    .filter((b) => !filters.itemId || b.itemId === filters.itemId)
-    .filter((b) => !filters.billKind || b.billKind === filters.billKind)
-    .filter((b) => !filters.status || b.status === filters.status)
+    .filter((b) => !debouncedFilters.from || b.date >= debouncedFilters.from)
+    .filter((b) => !debouncedFilters.to || b.date <= debouncedFilters.to)
+    .filter((b) => !debouncedFilters.vendorId || b.vendorId === debouncedFilters.vendorId)
+    .filter((b) => !debouncedFilters.siteId || b.siteId === debouncedFilters.siteId)
+    .filter((b) => !debouncedFilters.itemId || b.itemId === debouncedFilters.itemId)
+    .filter((b) => !debouncedFilters.billKind || b.billKind === debouncedFilters.billKind)
+    .filter((b) => !debouncedFilters.status || b.status === debouncedFilters.status)
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : -1)),
-  [bills, direction, filters])
+  [bills, direction, debouncedFilters])
 
   const searchedRows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase()
+    const q = debouncedSearch.trim().toLowerCase()
     if (!q) return rows
     return rows.filter((b) => billSearchText(b).toLowerCase().includes(q))
-  }, [rows, searchQuery, billSearchText])
+  }, [rows, debouncedSearch, billSearchText])
 
   const dash = useMemo(
     () => billDashboardTotals(searchedRows, settlements, direction),
@@ -110,8 +113,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   const validate = (f: BillFormState): Record<string, string> => {
     const e: Record<string, string> = {}
     if (!f.date) e.date = 'Required'
-    if (!f.billNumber.trim()) e.billNumber = 'Required'
-    else if (bills.some((b) => b.billNumber.trim().toLowerCase() === f.billNumber.trim().toLowerCase())) {
+    if (f.billNumber.trim() && bills.some((b) => b.billNumber.trim().toLowerCase() === f.billNumber.trim().toLowerCase())) {
       e.billNumber = 'Bill number already exists (inward & outward)'
     }
     if (!f.netAmount || f.netAmount <= 0) e.netAmount = 'Net amount must be > 0'

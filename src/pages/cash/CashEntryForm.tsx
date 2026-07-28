@@ -6,7 +6,7 @@ import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import { isApiEnabled } from '../../config/env'
-import { secondarySiteLabel, secondarySitesForMainSite } from '../../lib/secondarySiteLabels'
+import { secondarySitesForMainSite } from '../../lib/secondarySiteLabels'
 
 export type CashForm = Partial<CashEntry>
 
@@ -35,13 +35,10 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
     () => lookups.sites.filter((s) => s.status === 'active' && !s.parentSiteId),
     [lookups.sites],
   )
-  const refSiteOptions = useMemo(() => {
-    const rows = secondarySitesForMainSite(lookups.secondarySites, value.siteId)
-    return rows.map((row) => ({
-      ...row,
-      name: secondarySiteLabel(row, lookups.sites),
-    }))
-  }, [lookups.secondarySites, lookups.sites, value.siteId])
+  const refSiteOptions = useMemo(
+    () => secondarySitesForMainSite(lookups.secondarySites, value.siteId),
+    [lookups.secondarySites, value.siteId],
+  )
   const set = (patch: CashForm) => onChange(patch)
 
   return (
@@ -118,17 +115,17 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
 
-      <Field label="Site" error={errors.siteId}>
+      <Field label="Site" error={errors.siteId} hint="Site master only">
         <SearchSelect
           options={toOptions(mainSites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })}
           value={value.siteId ?? null}
           onChange={(v) => set({ siteId: v, refSiteId: null })}
-          placeholder="Select main site…"
+          placeholder="Select site…"
         />
       </Field>
       <Field
         label="Reference Site Name"
-        hint={value.siteId ? undefined : 'Select main site first'}
+        hint={value.siteId ? 'Reference site under the selected site (not an employee)' : 'Select site first'}
         error={errors.refSiteId}
       >
         <SearchSelect
