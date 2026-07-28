@@ -18,16 +18,9 @@ interface Props {
 export default function BankEntryForm({ value, errors, lookups, onChange }: Props) {
   const flow: FlowType = value.flowType ?? 'expense'
   const apiMode = isApiEnabled()
-  const categories = apiMode
-    ? lookups.categories
-    : flow === 'income'
-      ? lookups.incomeCategories
-      : lookups.expenseCategories
-  const subCategories = apiMode
-    ? lookups.subCategories
-    : flow === 'income'
-      ? lookups.incomeSubCategories
-      : lookups.expenseSubCategories
+  const showCategories = flow === 'expense'
+  const categories = apiMode ? lookups.categories : lookups.expenseCategories
+  const subCategories = apiMode ? lookups.subCategories : lookups.expenseSubCategories
   const subOptions = subCategories.filter((s) => s.categoryId === value.categoryId)
 
   const set = (patch: BankForm) => onChange(patch)
@@ -92,28 +85,32 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
 
-      <Field label={flow === 'income' ? 'Income Category' : 'Expense Category'} error={errors.categoryId}>
-        <SearchSelect
-          options={toOptions(categories, { selectedId: value.categoryId })}
-          value={value.categoryId ?? null}
-          onChange={(v) => set({ categoryId: v, subCategoryId: null })}
-          placeholder="Select category…"
-        />
-      </Field>
+      {showCategories && (
+        <>
+          <Field label="Expense Category" error={errors.categoryId}>
+            <SearchSelect
+              options={toOptions(categories, { selectedId: value.categoryId })}
+              value={value.categoryId ?? null}
+              onChange={(v) => set({ categoryId: v, subCategoryId: null })}
+              placeholder="Select category…"
+            />
+          </Field>
 
-      <Field
-        label={flow === 'income' ? 'Income Sub Category' : 'Expense Sub Category'}
-        hint={value.categoryId ? undefined : 'Select a category first'}
-        error={errors.subCategoryId}
-      >
-        <SearchSelect
-          options={toOptions(subOptions, { selectedId: value.subCategoryId })}
-          value={value.subCategoryId ?? null}
-          onChange={(v) => set({ subCategoryId: v })}
-          disabled={!value.categoryId}
-          placeholder="Select sub category…"
-        />
-      </Field>
+          <Field
+            label="Expense Sub Category"
+            hint={value.categoryId ? undefined : 'Select a category first'}
+            error={errors.subCategoryId}
+          >
+            <SearchSelect
+              options={toOptions(subOptions, { selectedId: value.subCategoryId })}
+              value={value.subCategoryId ?? null}
+              onChange={(v) => set({ subCategoryId: v })}
+              disabled={!value.categoryId}
+              placeholder="Select sub category…"
+            />
+          </Field>
+        </>
+      )}
       <Field label="Vendor (Contractor)" error={errors.vendorId}>
         <SearchSelect
           options={toOptions(lookups.vendors, { selectedId: value.vendorId })}

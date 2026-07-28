@@ -75,12 +75,12 @@ function ManageBankLocal() {
 
   const maps = useMemo(() => ({
     bank: nameMap(banks), site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
-    inc: nameMap(lookups.incomeCategories), exp: nameMap(lookups.expenseCategories),
-    incSub: nameMap(lookups.incomeSubCategories), expSub: nameMap(lookups.expenseSubCategories),
+    exp: nameMap(lookups.expenseCategories),
+    expSub: nameMap(lookups.expenseSubCategories),
   }), [banks, lookups])
 
   const catName = (e: BankEntry) =>
-    e.flowType === 'income' ? nameFrom(maps.inc, e.categoryId) : nameFrom(maps.exp, e.categoryId)
+    e.flowType === 'expense' ? nameFrom(maps.exp, e.categoryId) : ''
 
   const filtered = useMemo(() => {
     return entries
@@ -187,10 +187,16 @@ function ManageBankLocal() {
 
     const bank = resolveByName(banks, raw.Bank)
     if (mode === 'bank') { if (!norm(raw.Bank)) errs.push('Bank required'); else if (bank.error) errs.push(bank.error) }
-    const cats = dir === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-    const subs = dir === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
-    const cat = resolveByName(cats, raw.Category); if (cat.error) errs.push(cat.error)
-    const sub = resolveByName(subs, raw.SubCategory); if (sub.error) errs.push(sub.error)
+    let categoryId: string | null = null
+    let subCategoryId: string | null = null
+    if (dir === 'expense') {
+      const cat = resolveByName(lookups.expenseCategories, raw.Category)
+      if (cat.error) errs.push(cat.error)
+      categoryId = cat.id ?? null
+      const sub = resolveByName(lookups.expenseSubCategories, raw.SubCategory)
+      if (sub.error) errs.push(sub.error)
+      subCategoryId = sub.id ?? null
+    }
     const vendor = resolveByName(lookups.vendors, raw.Vendor); if (vendor.error) errs.push(vendor.error)
     const site = resolveByName(lookups.sites, raw.Site); if (site.error) errs.push(site.error)
     const payBy = resolveByName(lookups.employees, raw.PaymentBy); if (payBy.error) errs.push(payBy.error)
@@ -203,7 +209,8 @@ function ManageBankLocal() {
       data: {
         date: norm(raw.Date), title: norm(raw.Title), entryType: type as 'credit' | 'debit', amount,
         paymentMode: mode, bankId: bank.id ?? null, capexOpex: capex, flowType: dir,
-        categoryId: cat.id ?? null, subCategoryId: sub.id ?? null, vendorId: vendor.id ?? null,
+        categoryId,
+        subCategoryId, vendorId: vendor.id ?? null,
         siteId: site.id ?? null, paymentByEmployeeId: payBy.id ?? null, paidByEmployeeId: paidBy.id ?? null,
         notes: norm(raw.Notes), source: 'manual', billId: null,
       },
@@ -217,9 +224,9 @@ function ManageBankLocal() {
   const columns: Column<BankEntry>[] = [
     { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
     { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
-      const sub = e.flowType === 'income'
-        ? (e.subCategoryId ? nameFrom(maps.incSub, e.subCategoryId) : '')
-        : (e.subCategoryId ? nameFrom(maps.expSub, e.subCategoryId) : '')
+      const sub = e.flowType === 'expense' && e.subCategoryId
+        ? nameFrom(maps.expSub, e.subCategoryId)
+        : ''
       const subLabel = sub && sub !== '—' ? sub : ''
       return (
         <div>

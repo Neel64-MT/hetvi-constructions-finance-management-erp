@@ -28,6 +28,7 @@ export interface MasterLookupsBundle {
   secondarySites: Array<LookupItemDto & { siteId: string }>
   vendors: LookupItemDto[]
   employees: LookupItemDto[]
+  partners: LookupItemDto[]
   roles: LookupRoleDto[]
 }
 

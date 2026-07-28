@@ -75,12 +75,12 @@ function ManageCashLocal() {
 
   const maps = useMemo(() => ({
     site: nameMap(lookups.sites), refSite: nameMap(lookups.secondarySites), vendor: nameMap(lookups.vendors), emp: nameMap(lookups.employees),
-    inc: nameMap(lookups.incomeCategories), exp: nameMap(lookups.expenseCategories),
-    incSub: nameMap(lookups.incomeSubCategories), expSub: nameMap(lookups.expenseSubCategories),
+    exp: nameMap(lookups.expenseCategories),
+    expSub: nameMap(lookups.expenseSubCategories),
   }), [lookups])
 
   const catName = (e: CashEntry) =>
-    e.flowType === 'income' ? nameFrom(maps.inc, e.categoryId) : nameFrom(maps.exp, e.categoryId)
+    e.flowType === 'expense' ? nameFrom(maps.exp, e.categoryId) : ''
 
   const filtered = useMemo(() => {
     return entries
@@ -168,10 +168,16 @@ function ManageCashLocal() {
     const dir = norm(raw.Direction).toLowerCase() === 'income' ? 'income' : 'expense'
     const capex = ['capex', 'opex', 'other'].includes(norm(raw.CapexOpex).toLowerCase())
       ? (norm(raw.CapexOpex).toLowerCase() as 'capex' | 'opex' | 'other') : 'other'
-    const cats = dir === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-    const subs = dir === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
-    const cat = resolveByName(cats, raw.Category); if (cat.error) errs.push(cat.error)
-    const sub = resolveByName(subs, raw.SubCategory); if (sub.error) errs.push(sub.error)
+    let categoryId: string | null = null
+    let subCategoryId: string | null = null
+    if (dir === 'expense') {
+      const cat = resolveByName(lookups.expenseCategories, raw.Category)
+      if (cat.error) errs.push(cat.error)
+      categoryId = cat.id ?? null
+      const sub = resolveByName(lookups.expenseSubCategories, raw.SubCategory)
+      if (sub.error) errs.push(sub.error)
+      subCategoryId = sub.id ?? null
+    }
     const site = resolveByName(lookups.sites, raw.Site); if (site.error) errs.push(site.error)
     const vendor = resolveByName(lookups.vendors, raw.Vendor); if (vendor.error) errs.push(vendor.error)
     const recv = resolveByName(lookups.employees, raw.Receiver); if (recv.error) errs.push(recv.error)
@@ -182,7 +188,8 @@ function ManageCashLocal() {
       errors: [],
       data: {
         date: norm(raw.Date), title: norm(raw.Title), entryType: type as 'credit' | 'debit', amount, flowType: dir,
-        categoryId: cat.id ?? null, subCategoryId: sub.id ?? null, siteId: site.id ?? null, vendorId: vendor.id ?? null,
+        categoryId,
+        subCategoryId, siteId: site.id ?? null, vendorId: vendor.id ?? null,
         receiverEmployeeId: recv.id ?? null, paymentByEmployeeId: payBy.id ?? null, capexOpex: capex,
         notes: norm(raw.Notes), source: 'manual', billId: null,
       },
@@ -270,16 +277,6 @@ function ManageCashLocal() {
           <Field label="Receiver (Lenar)"><SearchSelect options={toOptions(lookups.employees, { selectedId: filters.receiverEmployeeId })} value={filters.receiverEmployeeId} onChange={(v) => setFilters({ ...filters, receiverEmployeeId: v })} placeholder="All receivers" /></Field>
           <Field label="Payment From / By"><SearchSelect options={toOptions(lookups.employees, { selectedId: filters.paymentByEmployeeId })} value={filters.paymentByEmployeeId} onChange={(v) => setFilters({ ...filters, paymentByEmployeeId: v })} placeholder="All employees" /></Field>
          
-          {filters.flowType === 'income' && (
-            <Field label="Income Sub Category">
-              <SearchSelect
-                options={toOptions(lookups.incomeSubCategories, { selectedId: filters.subCategoryId })}
-                value={filters.subCategoryId}
-                onChange={(v) => setFilters({ ...filters, subCategoryId: v })}
-                placeholder="All sub categories"
-              />
-            </Field>
-          )}
           {filters.flowType === 'expense' && (
             <Field label="Expense Sub Category">
               <SearchSelect

@@ -23,14 +23,19 @@ function flowToCashOperation(flowType: FlowType): CashOperation {
 
 export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
   const flowType = form.flowType ?? 'expense'
+  const includeCategories = flowType === 'expense'
   return {
     operation: flowToBankOperation(flowType),
     date: form.date!,
     title: (form.title ?? '').trim() || 'Entry',
     amount: Number(form.amount),
     bankId: form.bankId!,
-    categoryId: form.categoryId ?? undefined,
-    subCategoryId: form.subCategoryId ?? undefined,
+    ...(includeCategories
+      ? {
+          categoryId: form.categoryId ?? undefined,
+          subCategoryId: form.subCategoryId ?? undefined,
+        }
+      : {}),
     reference: form.reference?.trim() || undefined,
     notes: form.notes?.trim() || undefined,
     capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
@@ -55,13 +60,18 @@ export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
 
 export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
   const flowType = form.flowType ?? 'expense'
+  const includeCategories = flowType === 'expense'
   return {
     operation: flowToCashOperation(flowType),
     date: form.date!,
     title: (form.title ?? '').trim() || 'Entry',
     amount: Number(form.amount),
-    categoryId: form.categoryId ?? undefined,
-    subCategoryId: form.subCategoryId ?? undefined,
+    ...(includeCategories
+      ? {
+          categoryId: form.categoryId ?? undefined,
+          subCategoryId: form.subCategoryId ?? undefined,
+        }
+      : {}),
     siteId: form.siteId ?? undefined,
     refSiteId: form.refSiteId ?? undefined,
     vendorId: form.vendorId ?? undefined,

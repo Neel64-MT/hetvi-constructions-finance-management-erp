@@ -19,6 +19,7 @@ const TYPE_LABELS: Record<string, string> = {
   districts: 'Districts',
   banks: 'Banks',
   categories: 'Categories',
+  partners: 'Partners',
 }
 
 function routeForHit(hit: SearchHitDto): string | null {
@@ -39,6 +40,8 @@ function routeForHit(hit: SearchHitDto): string | null {
       return '/masters/banks'
     case 'categories':
       return '/masters/categories'
+    case 'partners':
+      return '/masters/partners'
     default:
       return null
   }

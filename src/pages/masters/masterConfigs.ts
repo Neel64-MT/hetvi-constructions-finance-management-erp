@@ -11,6 +11,7 @@ export type ApiResource =
   | 'agencies'
   | 'roles'
   | 'secondarySites'
+  | 'partners'
 
 export interface MasterFieldConfig {
   name: string
@@ -83,6 +84,29 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     ],
   },
 
+  partners: {
+    key: 'partners',
+    collection: 'partners',
+    apiResource: 'partners',
+    title: 'Partner Master',
+    singular: 'Partner',
+    desc: 'Business partners with contact and tax details.',
+    fields: [
+      { name: 'name', label: 'Partner Name', type: 'text', required: true },
+      { name: 'contactPerson', label: 'Contact Person', type: 'text' },
+      { name: 'mobile', label: 'Mobile Number', type: 'text' },
+      { name: 'email', label: 'Email', type: 'text' },
+      { name: 'gstNumber', label: 'GST Number', type: 'text', hint: 'Optional — 15 character GSTIN' },
+      { name: 'panNumber', label: 'PAN Number', type: 'text', hint: 'Optional — 10 character PAN' },
+      { name: 'address', label: 'Address', type: 'textarea', full: true },
+      { name: 'city', label: 'City', type: 'text' },
+      { name: 'state', label: 'State', type: 'text' },
+      { name: 'pincode', label: 'Pincode', type: 'text' },
+      { name: 'notes', label: 'Notes', type: 'textarea', full: true },
+    ],
+    referencedBy: [],
+  },
+
   districts: {
     key: 'districts',
     collection: 'districts',
@@ -146,40 +170,6 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
     referencedBy: [],
-  },
-
-  'income-categories': {
-    key: 'income-categories',
-    collection: 'incomeCategories',
-    title: 'Income Category Master',
-    singular: 'Income Category',
-    desc: 'Top-level income classifications (separate from expense). e.g. Deposit, Commission, Capital.',
-    fields: [
-      { name: 'name', label: 'Category Name', type: 'text', required: true },
-      { name: 'description', label: 'Description', type: 'textarea', full: true },
-    ],
-    referencedBy: [
-      { collection: 'incomeSubCategories', fields: ['categoryId'], label: 'income sub categories' },
-      { collection: 'bankEntries', fields: ['categoryId'], label: 'bank entries' },
-      { collection: 'cashEntries', fields: ['categoryId'], label: 'cash entries' },
-    ],
-  },
-
-  'income-sub-categories': {
-    key: 'income-sub-categories',
-    collection: 'incomeSubCategories',
-    title: 'Income Sub Category Master',
-    singular: 'Income Sub Category',
-    desc: 'Always dependent on a parent Income Category. Filter the list by parent below.',
-    fields: [
-      { name: 'categoryId', label: 'Income Category', type: 'select', lookup: 'incomeCategories', required: true, filterable: true },
-      { name: 'name', label: 'Sub Category Name', type: 'text', required: true },
-      { name: 'description', label: 'Description', type: 'textarea', full: true },
-    ],
-    referencedBy: [
-      { collection: 'bankEntries', fields: ['subCategoryId'], label: 'bank entries' },
-      { collection: 'cashEntries', fields: ['subCategoryId'], label: 'cash entries' },
-    ],
   },
 
   'expense-categories': {

@@ -1,9 +1,9 @@
 {
-  "name": "erp-finance-system",
+  "name": "finerp-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "ERP Finance System — Bank, Cash, Bills & Masters (v1)",
+  "description": "FinERP ERP Finance System — Bank, Cash, Bills & Masters (v1)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

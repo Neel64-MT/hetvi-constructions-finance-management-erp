@@ -38,13 +38,7 @@ const NAV: NavNode[] = [
     type: 'group', label: 'Masters', icon: <Database size={18} />,
     children: [
       { type: 'leaf', to: '/masters/banks', label: 'Bank' },
-      {
-        type: 'group', label: 'Income',
-        children: [
-          { type: 'leaf', to: '/masters/income-categories', label: 'Income Category' },
-          { type: 'leaf', to: '/masters/income-sub-categories', label: 'Income Sub Category' },
-        ],
-      },
+      { type: 'leaf', to: '/masters/partners', label: 'Partner' },
       {
         type: 'group', label: 'Expense',
         children: [

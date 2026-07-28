@@ -370,12 +370,35 @@ function ensureInvestmentTxsHavePaymentMode(db: Collections): boolean {
   return changed
 }
 
+/** Remove deprecated income category masters and clear categories on income entries. */
+function ensurePartnerAndIncomeCleanup(db: Collections): boolean {
+  let changed = false
+  const legacy = db as Collections & { incomeCategories?: unknown; incomeSubCategories?: unknown }
+  if (legacy.incomeCategories !== undefined || legacy.incomeSubCategories !== undefined) {
+    delete legacy.incomeCategories
+    delete legacy.incomeSubCategories
+    changed = true
+  }
+  if (!Array.isArray(db.partners)) {
+    db.partners = []
+    changed = true
+  }
+  for (const list of [db.bankEntries ?? [], db.cashEntries ?? []]) {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]
+      if (e.flowType === 'income' && (e.categoryId || e.subCategoryId)) {
+        list[i] = { ...e, categoryId: null, subCategoryId: null }
+        changed = true
+      }
+    }
+  }
+  return changed
+}
+
 /** Insert sample multi-site income/expense entries for FY 2026-27 (existing local DBs). */
 function ensureSampleSiteIncomeEntries(db: Collections): boolean {
   const sites = db.sites ?? []
   const banks = db.banks ?? []
-  const incomeCats = db.incomeCategories ?? []
-  const incomeSubs = db.incomeSubCategories ?? []
   const expenseCats = db.expenseCategories ?? []
   const expenseSubs = db.expenseSubCategories ?? []
   const employees = db.employees ?? []
@@ -386,20 +409,11 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
   const jalna = sites.find((s) => /jalna/i.test(s.name) || s.district === 'Jalna')
   const latur = sites.find((s) => /latur/i.test(s.name) || s.district === 'Latur')
 
-  const incomeCat = incomeCats.find((c) => c.name === 'Income') ?? incomeCats[1]
-  const depositCat = incomeCats.find((c) => c.name === 'Deposit') ?? incomeCats[0]
-  const commissionCat = incomeCats.find((c) => c.name === 'Commission') ?? incomeCats[2]
-  const consultancyCat = incomeCats.find((c) => c.name === 'Consultancy') ?? incomeCats[3]
-  const capitalCat = incomeCats.find((c) => c.name === 'Capital') ?? incomeCats[4]
   const workExp = expenseCats.find((c) => c.name === 'Work') ?? expenseCats[0]
   const salaryExp = expenseCats.find((c) => c.name === 'Salary') ?? expenseCats[1]
   const lightExp = expenseCats.find((c) => c.name === 'Light Bill') ?? expenseCats[2]
   const rentExp = expenseCats.find((c) => c.name === 'House Rent') ?? expenseCats[3]
 
-  const workSub = incomeSubs.find((s) => s.name === 'Work Income') ?? incomeSubs.find((s) => s.categoryId === incomeCat?.id)
-  const bankDepositSub = incomeSubs.find((s) => s.name === 'Bank Deposit') ?? incomeSubs.find((s) => s.categoryId === depositCat?.id)
-  const commissionSub = incomeSubs.find((s) => s.name === 'Bill Commission') ?? incomeSubs.find((s) => s.categoryId === commissionCat?.id)
-  const capitalSub = incomeSubs.find((s) => s.name === 'Owner Capital') ?? incomeSubs.find((s) => s.categoryId === capitalCat?.id)
   const layingSub = expenseSubs.find((s) => /laying/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === workExp?.id)
   const salarySub = expenseSubs.find((s) => /salary/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === salaryExp?.id)
   const rentSub = expenseSubs.find((s) => /camp house/i.test(s.name)) ?? expenseSubs.find((s) => s.categoryId === rentExp?.id)
@@ -432,72 +446,6 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
     }
   }
 
-  // Convert uncategorized Aurangabad FY income into categorized demo rows.
-  if (aurangabad && incomeCat) {
-    const isAbdFyUncategorizedIncome = (e: {
-      id?: string
-      siteId?: string | null
-      flowType?: string
-      entryType?: string
-      categoryId?: string | null
-      date?: string
-      title?: string
-    }) => (
-      e.siteId === aurangabad.id
-      && e.flowType === 'income'
-      && e.entryType === 'credit'
-      && !e.categoryId
-      && (e.date ?? '') >= '2026-04-01'
-      && (e.date ?? '') <= '2027-03-31'
-      && !String(e.id ?? '').startsWith('bnk_abd_')
-      && !String(e.id ?? '').startsWith('csh_abd_')
-    )
-
-    const hasAbdDemoIncome = bankNext.some((e) => e.id === 'bnk_abd_work_income')
-      || cashNext.some((e) => e.id === 'csh_abd_consultancy')
-
-    if (!hasAbdDemoIncome) {
-      let converted = false
-      for (const list of [bankNext, cashNext]) {
-        for (let i = 0; i < list.length; i++) {
-          if (!isAbdFyUncategorizedIncome(list[i])) continue
-          if (!converted) {
-            // Keep the first uncategorized row as Work Income (part of the 20k demo split).
-            list[i] = {
-              ...list[i],
-              id: list === bankNext ? 'bnk_abd_work_income' : list[i].id,
-              title: 'Aurangabad Zone 1 work income',
-              date: '2026-05-12',
-              amount: 10000,
-              categoryId: incomeCat.id,
-              subCategoryId: workSub?.id ?? null,
-            }
-            converted = true
-            changed = true
-          } else {
-            // Drop extra uncategorized FY income so demo totals stay clean.
-            list.splice(i, 1)
-            i--
-            changed = true
-          }
-        }
-      }
-    } else {
-      // Demo rows already exist — just categorize leftover uncategorized site income.
-      for (const list of [bankNext, cashNext]) {
-        for (let i = 0; i < list.length; i++) {
-          if (!isAbdFyUncategorizedIncome(list[i])) continue
-          list[i] = {
-            ...list[i],
-            categoryId: incomeCat.id,
-            subCategoryId: workSub?.id ?? null,
-          }
-          changed = true
-        }
-      }
-    }
-  }
-
   const bankSamples = [
     {
       id: 'bnk_abd_work_income',
@@ -506,8 +454,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 10000,
       site: aurangabad,
       bank: banks[0],
-      categoryId: incomeCat?.id ?? null,
-      subCategoryId: workSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -519,8 +467,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 5000,
       site: aurangabad,
       bank: banks[0],
-      categoryId: depositCat?.id ?? null,
-      subCategoryId: bankDepositSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -532,8 +480,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 3000,
       site: aurangabad,
       bank: banks[0],
-      categoryId: commissionCat?.id ?? null,
-      subCategoryId: commissionSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -571,8 +519,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 200000,
       site: beed,
       bank: banks[1] ?? banks[0],
-      categoryId: incomeCat?.id ?? null,
-      subCategoryId: workSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -584,8 +532,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 150000,
       site: jalna,
       bank: banks[2] ?? banks[0],
-      categoryId: incomeCat?.id ?? null,
-      subCategoryId: workSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -597,8 +545,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       amount: 80000,
       site: latur,
       bank: banks[3] ?? banks[0],
-      categoryId: depositCat?.id ?? null,
-      subCategoryId: bankDepositSub?.id ?? null,
+      categoryId: null,
+      subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
       capexOpex: 'other' as const,
@@ -606,7 +554,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
   ]
 
   for (const s of bankSamples) {
-    if (!s.site || !s.bank || !s.categoryId) continue
+    if (!s.site || !s.bank || (s.flowType === 'expense' && !s.categoryId)) continue
     const existsInBank = bankNext.some((e) => e.id === s.id || e.title === s.title)
     const existsInCash = s.flowType === 'income'
       && cashNext.some((e) => e.title === s.title)
@@ -678,7 +626,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       date: '2026-07-10',
       amount: 2000,
       site: aurangabad,
-      categoryId: consultancyCat?.id ?? null,
+      categoryId: null,
       subCategoryId: null,
       entryType: 'credit' as const,
       flowType: 'income' as const,
@@ -753,7 +701,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
   }
 
   // Ensure owner capital / laying / cash seed rows for Aurangabad exist with categories in FY.
-  if (aurangabad && banks[0] && capitalCat) {
+  if (aurangabad && banks[0]) {
     const capitalTitle = 'Owner capital deposit'
     if (!bankNext.some((e) => e.title === capitalTitle)) {
       bankNext.push({
@@ -766,8 +714,8 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
         bankId: banks[0].id,
         capexOpex: 'other',
         flowType: 'income',
-        categoryId: capitalCat.id,
-        subCategoryId: capitalSub?.id ?? null,
+        categoryId: null,
+        subCategoryId: null,
         vendorId: null,
         siteId: aurangabad.id,
         paymentByEmployeeId: empId,
@@ -790,10 +738,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
     for (let i = 0; i < list.length; i++) {
       const e = list[i]
       if (!e.siteId || e.categoryId) continue
-      if (e.flowType === 'income' && e.entryType === 'credit' && incomeCat) {
-        list[i] = { ...e, categoryId: incomeCat.id, subCategoryId: workSub?.id ?? null }
-        changed = true
-      } else if (e.flowType === 'expense' && e.entryType === 'debit' && workExp) {
+      if (e.flowType === 'expense' && e.entryType === 'debit' && workExp) {
         list[i] = { ...e, categoryId: workExp.id, subCategoryId: layingSub?.id ?? null }
         changed = true
       }
@@ -827,6 +772,7 @@ function loadDB(): Collections {
     if (raw) {
       cache = JSON.parse(raw) as Collections
       let changed = false
+      if (ensurePartnerAndIncomeCleanup(cache)) changed = true
       if (ensurePhase2MasterCollections(cache)) changed = true
       if (ensureInvestorCollections(cache)) changed = true
       if (ensureLoansCollection(cache)) changed = true
@@ -965,8 +911,8 @@ export function resetToSeed(): void {
 
 export function clearAll(): void {
   cache = {
-    banks: [], districts: [], categories: [], subCategories: [], agencies: [], roles: [],
-    incomeCategories: [], incomeSubCategories: [], expenseCategories: [],
+    banks: [], districts: [], categories: [], subCategories: [], agencies: [], roles: [], partners: [],
+    expenseCategories: [],
     expenseSubCategories: [], sites: [], secondarySites: [], employeeCategories: [], employees: [],
     vendorCategories: [], vendors: [], items: [], bankEntries: [], cashEntries: [],
     bills: [], billSettlements: [],

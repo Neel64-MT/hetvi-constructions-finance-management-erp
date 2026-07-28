@@ -7,14 +7,7 @@ function defaultBillSettlementCategory(direction: BillDirection): {
   subCategoryId: string | null
 } {
   if (direction === 'inward') {
-    const cats = getCollection('incomeCategories')
-    const subs = getCollection('incomeSubCategories')
-    const cat = cats.find((c) => c.name === 'Income' && c.status !== 'inactive') ?? cats.find((c) => c.status !== 'inactive')
-    const sub = cat
-      ? (subs.find((s) => s.categoryId === cat.id && s.name === 'Work Income')
-        ?? subs.find((s) => s.categoryId === cat.id && s.status !== 'inactive'))
-      : undefined
-    return { categoryId: cat?.id ?? null, subCategoryId: sub?.id ?? null }
+    return { categoryId: null, subCategoryId: null }
   }
   const cats = getCollection('expenseCategories')
   const subs = getCollection('expenseSubCategories')

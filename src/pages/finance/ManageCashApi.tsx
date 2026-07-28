@@ -205,7 +205,7 @@ export default function ManageCashApi() {
   const columns: Column<CashEntryRow>[] = [
     { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
     { key: 'title', header: 'Particular', render: (e) => {
-      const cat = e.categoryId ? catName(e) : ''
+      const cat = e.flowType === 'expense' && e.categoryId ? catName(e) : ''
       const catLabel = cat && cat !== '—' ? cat : ''
       return (
         <div>

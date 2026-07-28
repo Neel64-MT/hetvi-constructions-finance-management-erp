@@ -134,7 +134,7 @@ export default function ManageBankApi() {
     cat: nameMap(lookups.categories), sub: nameMap(lookups.subCategories),
   }), [banks, lookups])
 
-  const catName = (e: BankEntry) => nameFrom(maps.cat, e.categoryId)
+  const catName = (e: BankEntry) => (e.flowType === 'expense' ? nameFrom(maps.cat, e.categoryId) : '')
 
   const rows = register.items as BankEntryRow[]
 

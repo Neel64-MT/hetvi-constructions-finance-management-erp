@@ -77,12 +77,12 @@ export default function DashboardLocal() {
         bankEntries,
         cashEntries,
         nameMap(lookups.expenseCategories),
-        nameMap(lookups.incomeCategories),
+        {},
         debouncedPnlRange.from,
         debouncedPnlRange.to,
       )
       : null),
-    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, lookups.incomeCategories, debouncedPnlRange.from, debouncedPnlRange.to],
+    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, debouncedPnlRange.from, debouncedPnlRange.to],
   )
 
   const pnlSiteName = pnlSiteId

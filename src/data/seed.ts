@@ -16,22 +16,6 @@ const banks = [
   { id: sid('bank'), name: 'Bank of Maharashtra Latur', accountNumber: '600000112233', ifsc: 'MAHB0003456', branchAddress: 'Ganj Golai, Latur', openingBalance: 210000, ccLimit: 0, status: 'active' as const, ...base },
 ]
 
-const incomeCategories = [
-  { id: sid('inc'), name: 'Deposit', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Income', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Commission', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Consultancy', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Capital', status: 'active' as const, ...base },
-]
-
-const incomeSubCategories = [
-  { id: sid('incsub'), name: 'Bank Deposit', categoryId: incomeCategories[0].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Cash Deposit', categoryId: incomeCategories[0].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Work Income', categoryId: incomeCategories[1].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Bill Commission', categoryId: incomeCategories[2].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Owner Capital', categoryId: incomeCategories[4].id, status: 'active' as const, ...base },
-]
-
 const expenseCategories = [
   { id: sid('exp'), name: 'Work', status: 'active' as const, ...base },
   { id: sid('exp'), name: 'Salary', status: 'active' as const, ...base },
@@ -94,28 +78,28 @@ const bankEntries = [
   {
     id: sid('bnk'), date: '2026-04-05', title: 'Owner capital deposit', entryType: 'credit' as const,
     amount: 500000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[4].id, subCategoryId: incomeSubCategories[4].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: 'bnk_abd_work_income', date: '2026-05-12', title: 'Aurangabad Zone 1 work income', entryType: 'credit' as const,
     amount: 10000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-05-12T00:00:00.000Z',
   },
   {
     id: 'bnk_abd_deposit', date: '2026-06-08', title: 'Aurangabad Zone 1 bank deposit', entryType: 'credit' as const,
     amount: 5000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-06-08T00:00:00.000Z',
   },
   {
     id: 'bnk_abd_commission', date: '2026-07-02', title: 'Aurangabad Zone 1 commission', entryType: 'credit' as const,
     amount: 3000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[2].id, subCategoryId: incomeSubCategories[3].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-07-02T00:00:00.000Z',
   },
@@ -150,21 +134,21 @@ const bankEntries = [
   {
     id: sid('bnk'), date: '2026-05-03', title: 'Beed site work income', entryType: 'credit' as const,
     amount: 200000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[1].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: sid('bnk'), date: '2026-06-18', title: 'Jalna pipeline receipt', entryType: 'credit' as const,
     amount: 150000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[2].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: sid('bnk'), date: '2026-07-05', title: 'Latur camp deposit', entryType: 'credit' as const,
     amount: 80000, paymentMode: 'bank' as const, bankId: banks[3].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[3].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
@@ -194,13 +178,13 @@ const bankEntries = [
 const cashEntries = [
   {
     id: sid('csh'), date: '2026-04-06', title: 'Cash received from site owner', entryType: 'credit' as const,
-    amount: 50000, flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    amount: 50000, flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
     capexOpex: 'other' as const, source: 'manual' as const, ...base,
   },
   {
     id: 'csh_abd_consultancy', date: '2026-07-10', title: 'Aurangabad Zone 1 consultancy', entryType: 'credit' as const,
-    amount: 2000, flowType: 'income' as const, categoryId: incomeCategories[3].id, subCategoryId: null,
+    amount: 2000, flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
     capexOpex: 'other' as const, source: 'manual' as const, createdAt: '2026-07-10T00:00:00.000Z',
   },
@@ -495,8 +479,7 @@ export function seedDB(): Collections {
     subCategories,
     agencies,
     roles,
-    incomeCategories,
-    incomeSubCategories,
+    partners: [],
     expenseCategories,
     expenseSubCategories,
     sites,

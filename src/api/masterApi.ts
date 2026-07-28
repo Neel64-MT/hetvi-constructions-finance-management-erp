@@ -8,6 +8,7 @@ import * as subCategoriesApi from '../api/resources/subCategories'
 import * as agenciesApi from '../api/resources/agencies'
 import * as rolesApi from '../api/resources/roles'
 import * as secondarySitesApi from '../api/resources/secondarySites'
+import * as partnersApi from '../api/resources/partners'
 import type { ApiResource } from '../pages/masters/masterConfigs'
 
 export interface MasterApiAdapter<T extends { id: string }> {
@@ -93,6 +94,14 @@ export const MASTER_API: Record<ApiResource, MasterApiAdapter<{ id: string }>> =
     update: (id, b) => secondarySitesApi.updateSecondarySite(id, b),
     setStatus: secondarySitesApi.setSecondarySiteStatus,
     remove: secondarySitesApi.deleteSecondarySite,
+  }),
+  partners: statusMaster({
+    list: (p) => partnersApi.listPartners(p),
+    get: partnersApi.getPartner,
+    create: (b) => partnersApi.createPartner(b as partnersApi.PartnerInput),
+    update: (id, b) => partnersApi.updatePartner(id, b),
+    setStatus: partnersApi.setPartnerStatus,
+    remove: partnersApi.deletePartner,
   }),
 }
 

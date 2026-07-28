@@ -8,6 +8,11 @@ const bundle: MasterLookupsBundle = {
   agencies: [{ id: 'a1', name: 'Agency', status: 'active', districtId: 'd1' }],
   categories: [{ id: 'c1', name: 'Income', status: 'active' }],
   subCategories: [{ id: 's1', name: 'Interest', status: 'active', categoryId: 'c1' }],
+  sites: [],
+  secondarySites: [],
+  vendors: [],
+  employees: [],
+  partners: [{ id: 'p1', name: 'Acme Partner', status: 'active' }],
   roles: [{ id: 'r1', code: 'admin', name: 'Admin', isActive: true }],
 }
 

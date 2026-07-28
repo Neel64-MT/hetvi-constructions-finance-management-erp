@@ -36,17 +36,20 @@ export interface Bank extends BaseRow {
   notes?: string
 }
 
-export interface IncomeCategory extends BaseRow {
+export interface Partner extends BaseRow {
   name: string
-  description?: string
+  contactPerson?: string | null
+  mobile?: string | null
+  email?: string | null
+  gstNumber?: string | null
+  panNumber?: string | null
+  address?: string | null
+  city?: string | null
+  state?: string | null
+  pincode?: string | null
+  notes?: string | null
   status: Status
-}
-
-export interface IncomeSubCategory extends BaseRow {
-  name: string
-  categoryId: ID // FK -> IncomeCategory
-  description?: string
-  status: Status
+  updatedAt?: string
 }
 
 export interface ExpenseCategory extends BaseRow {
@@ -365,8 +368,7 @@ export interface Collections {
   subCategories: SubCategory[]
   agencies: Agency[]
   roles: Role[]
-  incomeCategories: IncomeCategory[]
-  incomeSubCategories: IncomeSubCategory[]
+  partners: Partner[]
   expenseCategories: ExpenseCategory[]
   expenseSubCategories: ExpenseSubCategory[]
   sites: Site[]
