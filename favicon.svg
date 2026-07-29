@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42" role="img" aria-label="FinERP">
+  <!-- Matches sidebar BrandMark: 42×42, radius 11, accent green -->
+  <rect width="42" height="42" rx="11" ry="11" fill="#01a452"/>
+  <path
+    fill="#ffffff"
+    d="M12.5 10.5h17.5v4.2H17.2v4.1h11.2v4H17.2V31.5H12.5V10.5z"
+  />
+</svg>
