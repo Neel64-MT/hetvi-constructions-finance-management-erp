@@ -30,6 +30,7 @@ const emptyForm = (): ApiLoanForm => ({
   partyKind: 'company',
   lenderBankId: null,
   agencyId: null,
+  vendorId: null,
   title: '',
   principalAmount: 0,
   interestType: 'none',
@@ -71,6 +72,7 @@ function mapFieldErrors(raw: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = { ...raw }
   if (raw.lenderBankId) out.bankId = raw.lenderBankId
   if (raw.agencyId) out.partyId = raw.agencyId
+  if (raw.vendorId) out.partyId = raw.vendorId
   if (raw.principalAmount) out.amount = raw.principalAmount
   if (raw.loanDate) out.date = raw.loanDate
   if (raw.referenceNumber) out.referenceNo = raw.referenceNumber
@@ -97,9 +99,13 @@ export default function LoanListApi() {
   const [filters, setFilters] = useState(emptyFilters)
 
   const activeBanks = useMemo(() => banks.filter((b) => b.status === 'active'), [banks])
-  const activeParties = useMemo(
+  const activeAgencies = useMemo(
     () => lookups.agencies.filter((a) => a.status === 'active'),
     [lookups.agencies],
+  )
+  const activeVendors = useMemo(
+    () => lookups.vendors.filter((v) => v.status === 'active'),
+    [lookups.vendors],
   )
 
   const handleAuthError = async (e: unknown) => {
@@ -168,7 +174,8 @@ export default function LoanListApi() {
     if (f.loanType === 'taken' && f.loanSource === 'bank' && !f.lenderBankId) e.bankId = 'Required'
     if (
       (f.loanType === 'given' || (f.loanType === 'taken' && f.loanSource === 'party')) &&
-      !f.agencyId
+      ((f.partyKind === 'company' && !f.agencyId) ||
+        (f.partyKind === 'individual' && !f.vendorId))
     ) {
       e.partyId = 'Required'
     }
@@ -250,7 +257,7 @@ export default function LoanListApi() {
       {
         key: 'party',
         header: 'Party',
-        render: (l) => <span>{l.agencyName || '—'}</span>,
+        render: (l) => <span>{l.vendorName || l.agencyName || '—'}</span>,
       },
       {
         key: 'bank',
@@ -329,6 +336,7 @@ export default function LoanListApi() {
       loanSource: nextSource,
       lenderBankId: loanType === 'given' ? null : form.lenderBankId,
       agencyId: loanType === 'taken' && nextSource === 'bank' ? null : form.agencyId,
+      vendorId: loanType === 'taken' && nextSource === 'bank' ? null : form.vendorId,
       fundingMode: nextSource === 'bank' ? 'bank' : form.fundingMode,
       fundingBankId:
         nextSource === 'bank'
@@ -345,6 +353,7 @@ export default function LoanListApi() {
       loanSource,
       lenderBankId: loanSource === 'bank' ? form.lenderBankId : null,
       agencyId: loanSource === 'party' ? form.agencyId : null,
+      vendorId: loanSource === 'party' ? form.vendorId : null,
       fundingMode: loanSource === 'bank' ? 'bank' : form.fundingMode,
       fundingBankId:
         loanSource === 'bank'
@@ -357,6 +366,32 @@ export default function LoanListApi() {
 
   const showPartyFields =
     form.loanType === 'given' || (form.loanType === 'taken' && form.loanSource === 'party')
+
+  const partyOptions =
+    form.partyKind === 'individual' ? activeVendors : activeAgencies
+  const partySelectedId =
+    form.partyKind === 'individual' ? form.vendorId : form.agencyId
+  const partyHint =
+    form.partyKind === 'individual'
+      ? 'Uses Vendor master — add under Masters → Vendor if missing'
+      : 'Uses Agency master (party) — add under Masters → Agency if missing'
+
+  const onPartyKindChange = (partyKind: 'individual' | 'company') => {
+    setForm({
+      ...form,
+      partyKind,
+      agencyId: partyKind === 'company' ? form.agencyId : null,
+      vendorId: partyKind === 'individual' ? form.vendorId : null,
+    })
+  }
+
+  const onPartyChange = (id: string | null) => {
+    if (form.partyKind === 'individual') {
+      setForm({ ...form, vendorId: id, agencyId: null })
+    } else {
+      setForm({ ...form, agencyId: id, vendorId: null })
+    }
+  }
 
   return (
     <div>
@@ -494,7 +529,7 @@ export default function LoanListApi() {
             Date: formatDateDMY(l.loanDate),
             'Loan Type': loanTypeLabel(l.loanType),
             Source: l.loanType === 'taken' ? loanSourceLabel(l.loanSource) : 'Party',
-            Party: l.agencyName ?? '',
+            Party: l.vendorName || l.agencyName || '',
             Bank: l.lenderBankName || l.fundingBankName || '',
             Title: l.title,
             Reference: l.referenceNumber ?? '',
@@ -576,7 +611,7 @@ export default function LoanListApi() {
               <Field label="Party Type" required full>
                 <RadioGroup<'individual' | 'company'>
                   value={form.partyKind}
-                  onChange={(v) => setForm({ ...form, partyKind: v })}
+                  onChange={onPartyKindChange}
                   options={[
                     { value: 'company', label: 'Company' },
                     { value: 'individual', label: 'Individual' },
@@ -586,14 +621,16 @@ export default function LoanListApi() {
               <Field
                 label="Party"
                 required
-                error={errors.partyId || errors.agencyId}
-                hint="Uses Agency master (party) — add under Masters → Agency if missing"
+                error={errors.partyId || errors.agencyId || errors.vendorId}
+                hint={partyHint}
                 full
               >
                 <SearchSelect
-                  options={toOptions(activeParties, { selectedId: form.agencyId })}
-                  value={form.agencyId}
-                  onChange={(v) => setForm({ ...form, agencyId: v })}
+                  options={toOptions(partyOptions as Array<{ id: string; name: string; status?: string }>, {
+                    selectedId: partySelectedId,
+                  })}
+                  value={partySelectedId}
+                  onChange={onPartyChange}
                   placeholder="Select party…"
                 />
               </Field>

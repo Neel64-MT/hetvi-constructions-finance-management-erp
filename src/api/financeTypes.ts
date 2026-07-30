@@ -15,6 +15,7 @@ export interface LedgerEntryDto {
   entryClass: string
   flowType: FlowType | null
   source: EntrySource | string
+  refundApply: boolean
   bankId?: string
   bankName?: string
   categoryId?: string
@@ -40,6 +41,11 @@ export interface LedgerEntryDto {
   previousBalance: number
   balanceAfter: number
   transferId?: string
+  refundOfEntryId?: string
+  refundedTotal?: number
+  remainingRefundable?: number
+  isFullyRefunded?: boolean
+  refundEligible?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -89,6 +95,7 @@ export interface CreateBankEntryBody {
   reference?: string
   notes?: string
   capexOpex?: CapexOpex
+  refundApply?: boolean
   attachmentKey?: string
 }
 
@@ -113,6 +120,7 @@ export interface CreateCashEntryBody {
   reference?: string
   notes?: string
   capexOpex?: CapexOpex
+  refundApply?: boolean
   attachmentKey?: string
 }
 

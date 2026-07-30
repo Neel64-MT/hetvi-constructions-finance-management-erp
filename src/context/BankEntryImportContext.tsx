@@ -95,10 +95,10 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const notifyMapping = useCallback((next: BankEntryImportJobDto) => {
+    // Toast once; do not auto-open modal (user opens via Map on the progress pill).
     if (notifiedMappingIdRef.current === next.jobId) return
     notifiedMappingIdRef.current = next.jobId
     toast(bankImportSummaryMessage(next), 'warning')
-    setSummaryOpen(true)
   }, [toast])
 
   const trackJob = useCallback((next: BankEntryImportJobDto) => {

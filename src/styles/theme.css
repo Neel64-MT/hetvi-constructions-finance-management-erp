@@ -1729,6 +1729,31 @@ input[type='number']::-webkit-inner-spin-button {
   color: var(--text-muted);
 }
 
+/* Text-style button/link for table cells (Party, file names, etc.) */
+.linkish {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.linkish:hover {
+  color: #2563eb;
+}
+
+.linkish:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .amount-pos {
   color: var(--credit);
   font-weight: 700;
@@ -2601,8 +2626,22 @@ input[type='number']::-webkit-inner-spin-button {
   grid-template-columns: 1fr 1fr;
 }
 
+.bs-sheet__col {
+  display: flex;
+  flex-direction: column;
+}
+
 .bs-sheet__col + .bs-sheet__col {
   border-left: 1px solid var(--border);
+}
+
+/* Keeps Profit / grand totals pinned to the bottom so both columns line up. */
+.bs-sheet__col-foot {
+  margin-top: auto;
+}
+
+.bs-sheet__col-foot > .bs-section:last-child {
+  border-bottom: none;
 }
 
 .bs-sheet__col-head {

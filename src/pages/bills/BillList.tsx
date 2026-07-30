@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import type { Bill, BillDirection } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
-import { PageHeader, Field, Badge } from '../../components/ui'
+import { PageHeader, Field } from '../../components/ui'
 import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -22,10 +22,12 @@ import { createBill, deleteBillCascade, type BillInput } from '../../lib/bills'
 import { isApiEnabled } from '../../config/env'
 import BillForm, { type BillFormState } from './BillForm'
 import BillListApi from './BillListApi'
+import BillPartyListApi from './BillPartyListApi'
+import { EmptyState } from '../../components/ui'
 
 const emptyForm = (direction: BillDirection): BillFormState => ({
   direction, date: todayISO(), billNumber: '', reference: '', vendorId: null, siteId: null, itemId: null,
-  netAmount: 0, gstPercent: 18, commissionPercent: 0, tdsPercent: 0, billKind: 'purchase', notes: '',
+  netAmount: 0, gstPercent: 18, commissionPercent: 0, commissionBase: 'total', tdsPercent: 0, billKind: 'purchase', refundApply: false, notes: '',
 })
 
 const emptyFilters = () => ({
@@ -35,7 +37,6 @@ const emptyFilters = () => ({
   siteId: null as string | null,
   itemId: null as string | null,
   billKind: '' as '' | 'purchase' | 'service',
-  status: '' as '' | 'open' | 'partial' | 'closed',
 })
 
 type BillFilters = ReturnType<typeof emptyFilters>
@@ -92,7 +93,6 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
     .filter((b) => !debouncedFilters.siteId || b.siteId === debouncedFilters.siteId)
     .filter((b) => !debouncedFilters.itemId || b.itemId === debouncedFilters.itemId)
     .filter((b) => !debouncedFilters.billKind || b.billKind === debouncedFilters.billKind)
-    .filter((b) => !debouncedFilters.status || b.status === debouncedFilters.status)
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : -1)),
   [bills, direction, debouncedFilters])
@@ -122,7 +122,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 
   const save = () => {
     const payload = isInward
-      ? { ...form, billKind: 'purchase' as const, tdsPercent: 0 }
+      ? { ...form, billKind: 'purchase' as const }
       : form
     const e = validate(payload)
     setErrors(e)
@@ -141,7 +141,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   }
 
   const activeFilterCount = [
-    filters.vendorId, filters.siteId, filters.itemId, filters.billKind, filters.status,
+    filters.vendorId, filters.siteId, filters.itemId, filters.billKind,
     filters.from !== monthStartISO() ? filters.from : null,
     filters.to !== todayISO() ? filters.to : null,
   ].filter(Boolean).length
@@ -157,9 +157,8 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
     { key: 'total', header: 'Total (Inc. GST)', align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.totalAmount)}</span> },
     { key: 'due', header: dueWord, align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.initialDueAmount)}</span> },
     { key: 'remaining', header: 'Remaining', align: 'right', render: (b) => (
-      <span className={b.remainingAmount > 0 ? 'amount-neg' : 'amount-pos'}>{formatCurrency(b.remainingAmount)}</span>
+      <span className="amount-neg">{formatCurrency(b.remainingAmount)}</span>
     ) },
-    { key: 'status', header: 'Status', render: (b) => <Badge kind={b.status}>{b.status}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (b) => (
       <span className="row-actions">
         <button className="icon-btn" title="Open" onClick={() => navigate(`/bills/${direction}/${b.id}`)}><Eye size={15} /></button>
@@ -185,11 +184,6 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
           <Field label="Bill Type">
             <select className="select" value={filters.billKind} onChange={(e) => setFilters({ ...filters, billKind: e.target.value as '' | 'purchase' | 'service' })}>
               <option value="">All</option><option value="purchase">Purchase</option><option value="service">Service</option>
-            </select>
-          </Field>
-          <Field label="Status">
-            <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as '' | 'open' | 'partial' | 'closed' })}>
-              <option value="">All</option><option value="open">Open</option><option value="partial">Partial</option><option value="closed">Closed</option>
             </select>
           </Field>
           <div style={{ display: 'flex', alignItems: 'end' }}>
@@ -297,6 +291,12 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 }
 
 export default function BillList({ direction }: { direction: BillDirection }) {
+  if (isApiEnabled() && direction === 'inward') return <BillPartyListApi />
   if (isApiEnabled()) return <BillListApi direction={direction} />
-  return <BillListDemo direction={direction} />
+  return (
+    <EmptyState
+      title="Bill Register"
+      desc="Connect to the backend API to view and manage bills from the database."
+    />
+  )
 }

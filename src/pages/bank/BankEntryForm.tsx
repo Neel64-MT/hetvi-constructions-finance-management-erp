@@ -148,6 +148,10 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
       <Field label="Notes" full>
         <textarea className="textarea" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
       </Field>
+      <label className="row" style={{ gap: 8, alignItems: 'center', flexDirection: 'row', minHeight: 38 }}>
+        <input type="checkbox" checked={value.refundApply ?? false} onChange={(e) => set({ refundApply: e.target.checked })} />
+        <span className="field__label" style={{ margin: 0 }}>Refund Apply</span>
+      </label>
     </div>
   )
 }

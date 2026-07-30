@@ -21,6 +21,7 @@ export interface ApiLoanForm {
   partyKind: 'individual' | 'company'
   lenderBankId: string | null
   agencyId: string | null
+  vendorId: string | null
   title: string
   principalAmount: number
   interestType: InterestTypeDto
@@ -55,6 +56,8 @@ export type LoanRow = {
   lenderBankName?: string
   agencyId?: string | null
   agencyName?: string
+  vendorId?: string | null
+  vendorName?: string
   title: string
   principalAmount: number
   interestType: InterestTypeDto
@@ -120,6 +123,8 @@ export function dtoToLoanRow(dto: LoanDto): LoanRow {
     lenderBankName: dto.lenderBankName,
     agencyId: dto.agencyId ?? null,
     agencyName: dto.agencyName,
+    vendorId: dto.vendorId ?? null,
+    vendorName: dto.vendorName,
     title: dto.title,
     principalAmount: dto.principalAmount,
     interestType: dto.interestType,
@@ -178,7 +183,8 @@ export function loanToApiForm(row: LoanRow): ApiLoanForm {
     loanSource: row.loanType === 'taken' ? row.loanSource : null,
     partyKind,
     lenderBankId: row.lenderBankId ?? null,
-    agencyId: row.agencyId ?? null,
+    agencyId: row.partyType === 'company' ? (row.agencyId ?? null) : null,
+    vendorId: row.partyType === 'individual' ? (row.vendorId ?? null) : null,
     title: row.title,
     principalAmount: row.principalAmount,
     interestType: row.interestType,
@@ -201,7 +207,8 @@ export function loanFormToCreateBody(form: ApiLoanForm): CreateLoanBody {
     loanType: form.loanType,
     partyType,
     lenderBankId: partyType === 'bank' ? form.lenderBankId || null : null,
-    agencyId: partyType === 'bank' ? null : form.agencyId || null,
+    agencyId: partyType === 'company' ? form.agencyId || null : null,
+    vendorId: partyType === 'individual' ? form.vendorId || null : null,
     title: form.title.trim(),
     principalAmount: Number(form.principalAmount),
     interestType: form.interestType,

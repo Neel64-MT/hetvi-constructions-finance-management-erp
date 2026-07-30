@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History, ArrowLeftRight, RotateCcw } from 'lucide-react'
 import type { BankEntry } from '../../types'
 import { useCollection, useLookups } from '../../data/hooks'
 import { PageHeader, Field, Badge } from '../../components/ui'
@@ -11,6 +11,9 @@ import SearchSelect from '../../components/SearchSelect'
 import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import BankEntryImportModal from '../../components/BankEntryImportModal'
+import FinanceTransferModal from '../../components/FinanceTransferModal'
+import ExpenseRefundModal from '../../components/ExpenseRefundModal'
+import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel } from '../../lib/financeEntryGuards'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
 import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
@@ -23,6 +26,7 @@ import type { BankEntryRow } from '../../lib/financeMappers'
 import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import * as bankEntriesApi from '../../api/resources/bankEntries'
+import * as transfersApi from '../../api/resources/transfers'
 import { useAuth } from '../../context/AuthContext'
 import { useBankEntryImport } from '../../context/BankEntryImportContext'
 import { canImport, canWriteFinance } from '../../lib/permissions'
@@ -32,13 +36,13 @@ const emptyForm = (): BankForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
   bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
   vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
-  reference: '', notes: '', source: 'manual',
+  reference: '', notes: '', source: 'manual', refundApply: false,
 })
 
 const BANK_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
   'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
-  'reference', 'notes',
+  'reference', 'notes', 'refundApply',
 ]
 
 const EXPORT_HEADERS = [
@@ -57,6 +61,9 @@ export default function ManageBankApi() {
   useSyncPageLoading(register.loading)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [editingTransfer, setEditingTransfer] = useState<transfersApi.TransferDetailDto | null>(null)
+  const [refundTarget, setRefundTarget] = useState<BankEntryRow | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<BankEntryRow | null>(null)
   const [form, setForm] = useState<BankForm>(emptyForm())
@@ -113,7 +120,7 @@ export default function ManageBankApi() {
       }
     })()
     return () => { cancelled = true }
-  }, [debouncedFilters.bankId, register.items.length])
+  }, [debouncedFilters.bankId, register.items])
 
   const handleAuthError = async (e: unknown) => {
     const { fieldErrors, message, status } = register.parseApiError(e)
@@ -161,9 +168,19 @@ export default function ManageBankApi() {
   ].filter(Boolean).length
 
   const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
-  const openEdit = (e: BankEntryRow) => {
-    if (e.source !== 'manual') {
-      toast('This entry is linked to a bill, loan, or transfer and cannot be edited here', 'error')
+  const openEdit = async (e: BankEntryRow) => {
+    if (e.transferId) {
+      try {
+        const transfer = await transfersApi.getTransfer(e.transferId)
+        setEditingTransfer(transfer)
+        setTransferOpen(true)
+      } catch (err) {
+        await handleAuthError(err)
+      }
+      return
+    }
+    if (!isManualEditable(e.source)) {
+      toast('This entry is linked to a bill, loan, transfer, or refund and cannot be edited here', 'error')
       return
     }
     setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true)
@@ -202,14 +219,19 @@ export default function ManageBankApi() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
-    if (deleteTarget.source !== 'manual') {
-      toast('This entry is linked to a bill, loan, or transfer and cannot be deleted here', 'error')
+    if (!isManualEditable(deleteTarget.source) && !deleteTarget.transferId) {
+      toast('This entry is linked to a bill, loan, transfer, or refund and cannot be deleted here', 'error')
       setDeleteTarget(null)
       return
     }
     try {
-      await register.removeEntry(deleteTarget.id)
-      toast('Bank entry deleted', 'info')
+      if (deleteTarget.transferId) {
+        await transfersApi.deleteTransfer(deleteTarget.transferId)
+        toast('Transfer deleted and linked balances reversed', 'info')
+      } else {
+        await register.removeEntry(deleteTarget.id)
+        toast('Bank entry deleted', 'info')
+      }
       setDeleteTarget(null)
       await register.refresh(apiFilters)
     } catch (err) {
@@ -237,7 +259,15 @@ export default function ManageBankApi() {
       const subLabel = sub && sub !== '—' ? sub : ''
       return (
         <div>
-          <div className="cell-strong">{e.title || '—'}</div>
+          <div className="cell-strong">
+            {formatRegisterParticular(e.title)}
+            {linkedEntryLabel(e) && (
+              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{linkedEntryLabel(e)}]</span>
+            )}
+            {e.isFullyRefunded && !e.refundOfEntryId && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refunded</Badge></span>
+            )}
+          </div>
           {subLabel && <div className="faint" style={{ fontSize: 11 }}>{subLabel}</div>}
         </div>
       )
@@ -260,13 +290,23 @@ export default function ManageBankApi() {
     { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
-        {canWrite && e.source === 'manual' && (
+        {canWrite && canRefundEntry(e) && (
+          <button
+            type="button"
+            className="icon-btn"
+            title="Record refund"
+            onClick={() => setRefundTarget(e)}
+          >
+            <RotateCcw size={15} />
+          </button>
+        )}
+        {canWrite && (isManualEditable(e.source) || Boolean(e.transferId)) && (
           <>
             <button
               type="button"
               className="icon-btn"
               title="Edit"
-              onClick={() => openEdit(e)}
+              onClick={() => void openEdit(e)}
             >
               <Pencil size={15} />
             </button>
@@ -311,6 +351,11 @@ export default function ManageBankApi() {
                 title={hasActiveJob ? 'Import already running' : undefined}
               >
                 <FileUp size={16} /> Excel Import
+              </button>
+            )}
+            {canWrite && (
+              <button className="btn" onClick={() => { setEditingTransfer(null); setTransferOpen(true) }}>
+                <ArrowLeftRight size={16} /> Transfer
               </button>
             )}
             {canWrite && (
@@ -429,8 +474,10 @@ export default function ManageBankApi() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete bank entry?"
-        message={`This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
+        title={deleteTarget?.transferId ? 'Delete transfer?' : 'Delete bank entry?'}
+        message={deleteTarget?.transferId
+          ? `This will remove both linked transfer entries and reverse ${formatCurrency(deleteTarget.amount)} in every affected balance.`
+          : `This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
         confirmLabel="Delete" danger
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
@@ -439,6 +486,23 @@ export default function ManageBankApi() {
       {canRunImport && (
         <BankEntryImportModal open={importOpen} onClose={() => setImportOpen(false)} />
       )}
+
+      <FinanceTransferModal
+        open={transferOpen}
+        onClose={() => { setTransferOpen(false); setEditingTransfer(null) }}
+        onSuccess={() => void register.refresh(apiFilters)}
+        banks={banks}
+        lookups={lookups}
+        defaultBankId={debouncedFilters.bankId}
+        editingTransfer={editingTransfer}
+      />
+
+      <ExpenseRefundModal
+        open={!!refundTarget}
+        expense={refundTarget}
+        onClose={() => setRefundTarget(null)}
+        onSuccess={() => void register.refresh(apiFilters)}
+      />
     </div>
   )
 }

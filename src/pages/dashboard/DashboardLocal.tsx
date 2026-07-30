@@ -58,16 +58,30 @@ export default function DashboardLocal() {
   const totalCash = balanceAsOf(cashEntries, settings.openingCashBalance, todayISO())
   const receivable = openBillTotal(bills, 'inward')
 
+  const expenseCategoryNames = useMemo(
+    () => ({
+      ...nameMap(lookups.expenseCategories),
+      ...nameMap(lookups.categories),
+    }),
+    [lookups.expenseCategories, lookups.categories],
+  )
+  const incomeCategoryNames = useMemo(
+    () => nameMap(lookups.categories),
+    [lookups.categories],
+  )
+
   const pnl = useMemo(
     () => pnlBySiteAndCategory(
       bankEntries,
       cashEntries,
       lookups.sites,
-      nameMap(lookups.expenseCategories),
+      expenseCategoryNames,
       debouncedPnlRange.from,
       debouncedPnlRange.to,
+      bills,
+      { ...expenseCategoryNames, ...incomeCategoryNames },
     ),
-    [bankEntries, cashEntries, lookups.sites, lookups.expenseCategories, debouncedPnlRange.from, debouncedPnlRange.to],
+    [bankEntries, cashEntries, lookups.sites, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills],
   )
 
   const sitePnl = useMemo(
@@ -76,13 +90,15 @@ export default function DashboardLocal() {
         pnlSiteId,
         bankEntries,
         cashEntries,
-        nameMap(lookups.expenseCategories),
-        {},
+        expenseCategoryNames,
+        incomeCategoryNames,
         debouncedPnlRange.from,
         debouncedPnlRange.to,
+        bills,
+        lookups.sites,
       )
       : null),
-    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, debouncedPnlRange.from, debouncedPnlRange.to],
+    [pnlSiteId, bankEntries, cashEntries, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills, lookups.sites],
   )
 
   const pnlSiteName = pnlSiteId

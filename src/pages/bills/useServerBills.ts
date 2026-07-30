@@ -20,8 +20,9 @@ export interface BillListFilters {
   from: string
   to: string
   agencyId: string | null
+  siteId: string | null
   billKind: '' | BillKind
-  status: '' | BillStatus
+  status?: '' | BillStatus
 }
 
 function filtersToQuery(
@@ -30,6 +31,7 @@ function filtersToQuery(
   page: number,
   limit: number,
   debouncedSearch: string,
+  siteName?: string,
 ): BillListParams {
   return {
     page,
@@ -39,6 +41,7 @@ function filtersToQuery(
     fromDate: filters.from || undefined,
     toDate: filters.to || undefined,
     agencyId: filters.agencyId ?? undefined,
+    siteName,
     billKind: filters.billKind || undefined,
     status: filters.status || undefined,
     sortBy: 'date',
@@ -69,22 +72,24 @@ export function useServerBills(direction: BillDirection) {
   }, [])
 
   const refresh = useCallback(
-    async (filters: BillListFilters) => {
+    async (filters: BillListFilters, siteName?: string) => {
       abortRef.current?.abort()
       const ac = new AbortController()
       abortRef.current = ac
       const token = ++refreshRef.current
       setLoading(true)
       try {
-        const params = filtersToQuery(direction, filters, page, limit, debouncedSearch)
+        const params = filtersToQuery(direction, filters, page, limit, debouncedSearch, siteName)
+        const reportParams = {
+          direction,
+          fromDate: filters.from || undefined,
+          toDate: filters.to || undefined,
+          agencyId: filters.agencyId ?? undefined,
+          siteName,
+        }
         const [result, summary] = await Promise.all([
           billsApi.listBills(params, ac.signal),
-          billsApi.getBillReportSummary({
-            direction,
-            fromDate: filters.from || undefined,
-            toDate: filters.to || undefined,
-            agencyId: filters.agencyId ?? undefined,
-          }, ac.signal),
+          billsApi.getBillReportSummary(reportParams, ac.signal),
         ])
         if (token !== refreshRef.current || ac.signal.aborted) return
         setItems(result.items.map(dtoToBillRow))

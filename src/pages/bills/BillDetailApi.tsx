@@ -35,7 +35,7 @@ interface SettleForm {
 
 const BILL_EDIT_KEYS = [
   'billNumber', 'reference', 'vendorId', 'siteId', 'siteName', 'itemId', 'itemName',
-  'netAmount', 'gstPercent', 'commissionPercent', 'tdsPercent', 'billKind', 'notes',
+  'netAmount', 'gstPercent', 'commissionPercent', 'commissionBase', 'tdsPercent', 'billKind', 'refundApply', 'notes',
 ]
 
 const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
@@ -215,8 +215,10 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
       netAmount: api.netAmount,
       gstPercent: api.gstPercent,
       commissionPercent: api.commissionPercent,
+      commissionBase: api.commissionBase ?? 'total',
       tdsPercent: api.tdsPercent,
       billKind: api.billKind,
+      refundApply: api.refundApply,
       notes: api.notes ?? '',
     }
     setEditForm(initial)
@@ -247,8 +249,10 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
         netAmount: editForm.netAmount,
         gstPercent: editForm.gstPercent,
         commissionPercent: editForm.commissionPercent,
+        commissionBase: editForm.commissionBase,
         tdsPercent: editForm.tdsPercent,
         billKind: editForm.billKind,
+        refundApply: editForm.refundApply,
         notes: editForm.notes,
       })
       toast('Bill updated')
@@ -315,7 +319,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
               <InfoRow label="Net Amount" value={formatCurrency(bill.netAmount)} />
               <InfoRow label={`GST (${bill.gstPercent}%) — on full net`} value={formatCurrency(bill.gstAmount)} />
               <InfoRow label="Total (pay to party)" value={<strong>{formatCurrency(bill.totalAmount)}</strong>} />
-              <InfoRow label={`Commission (${bill.commissionPercent}%)`} value={'− ' + formatCurrency(bill.commissionAmount)} />
+              <InfoRow label={`Commission (${bill.commissionPercent}% on ${bill.commissionBase === 'net' ? 'Net' : 'Total'})`} value={'− ' + formatCurrency(bill.commissionAmount)} />
               <InfoRow label={`TDS (${bill.tdsPercent}%)`} value={'− ' + formatCurrency(bill.tdsAmount)} />
               <InfoRow label={`${dueWord} (net − commission − TDS)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
             </div>

@@ -27,13 +27,13 @@ const emptyForm = (): BankForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
   bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
   vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
-  reference: '', notes: '', source: 'manual',
+  reference: '', notes: '', source: 'manual', refundApply: false,
 })
 
 const BANK_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
   'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
-  'reference', 'notes',
+  'reference', 'notes', 'refundApply',
 ]
 
 const IMPORT_HEADERS = [
@@ -212,7 +212,7 @@ function ManageBankLocal() {
         categoryId,
         subCategoryId, vendorId: vendor.id ?? null,
         siteId: site.id ?? null, paymentByEmployeeId: payBy.id ?? null, paidByEmployeeId: paidBy.id ?? null,
-        notes: norm(raw.Notes), source: 'manual', billId: null,
+        notes: norm(raw.Notes), source: 'manual', refundApply: false, billId: null,
       },
     }
   }

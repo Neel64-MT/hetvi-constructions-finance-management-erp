@@ -219,7 +219,7 @@ export default function LoanDetailApi() {
   const counterparty =
     loan.loanSource === 'bank'
       ? loan.lenderBankName || '—'
-      : loan.agencyName || '—'
+      : loan.vendorName || loan.agencyName || '—'
 
   const fundingLabel =
     loan.fundingMode === 'bank'

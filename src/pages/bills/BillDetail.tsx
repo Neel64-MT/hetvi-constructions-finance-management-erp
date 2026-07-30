@@ -24,7 +24,7 @@ interface SettleForm { date: string; title: string; amount: number; mode: Settle
 
 const BILL_EDIT_KEYS = [
   'billNumber', 'reference', 'vendorId', 'siteId', 'itemId',
-  'netAmount', 'gstPercent', 'commissionPercent', 'tdsPercent', 'billKind', 'notes',
+  'netAmount', 'gstPercent', 'commissionPercent', 'commissionBase', 'tdsPercent', 'billKind', 'refundApply', 'notes',
 ]
 
 const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
@@ -35,7 +35,12 @@ const emptySettle = (): SettleForm => ({
 
 export default function BillDetail({ direction }: { direction: BillDirection }) {
   if (isApiEnabled()) return <BillDetailApi direction={direction} />
-  return <BillDetailDemo direction={direction} />
+  return (
+    <EmptyState
+      title="Bill detail"
+      desc="Connect to the backend API to view bill details from the database."
+    />
+  )
 }
 
 function BillDetailDemo({ direction }: { direction: BillDirection }) {
@@ -134,7 +139,8 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
       direction: bill.direction, date: bill.date, billNumber: bill.billNumber, reference: bill.reference ?? '',
       vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null, itemId: bill.itemId ?? null,
       netAmount: bill.netAmount, gstPercent: bill.gstPercent, commissionPercent: bill.commissionPercent,
-      tdsPercent: bill.tdsPercent, billKind: bill.billKind, notes: bill.notes ?? '',
+      commissionBase: bill.commissionBase ?? 'total',
+      tdsPercent: bill.tdsPercent, billKind: bill.billKind, refundApply: bill.refundApply ?? false, notes: bill.notes ?? '',
     }
     setEditForm(initial)
     setEditBaseline(initial)
@@ -207,7 +213,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
               <InfoRow label="Net Amount" value={formatCurrency(bill.netAmount)} />
               <InfoRow label={`GST (${bill.gstPercent}%) — on full net`} value={formatCurrency(bill.gstAmount)} />
               <InfoRow label="Total (pay to party)" value={<strong>{formatCurrency(bill.totalAmount)}</strong>} />
-              <InfoRow label={`Commission (${bill.commissionPercent}%)`} value={'− ' + formatCurrency(bill.commissionAmount)} />
+              <InfoRow label={`Commission (${bill.commissionPercent}% on ${bill.commissionBase === 'net' ? 'Net' : 'Total'})`} value={'− ' + formatCurrency(bill.commissionAmount)} />
               <InfoRow label={`TDS (${bill.tdsPercent}%)`} value={'− ' + formatCurrency(bill.tdsAmount)} />
               <InfoRow label={`${dueWord} (net − commission − TDS)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
             </div>

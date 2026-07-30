@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { getCollection, insert } from '../data/store'
+import { getCollection, insert, clearLocalBillData } from '../data/store'
 import { isApiEnabled } from '../config/env'
 import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
 import { registerSessionExpiredHandler } from '../api/sessionEvents'
@@ -87,6 +87,7 @@ async function hydrateUserFromApi(base: AuthUser): Promise<AuthUser> {
 async function afterApiLogin(user: AuthUser, rememberMe: boolean) {
   const hydrated = await hydrateUserFromApi(user)
   persistUser(hydrated, rememberMe)
+  clearLocalBillData()
   await syncMasterLookups()
   return hydrated
 }
@@ -115,6 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authUser = await hydrateUserFromApi(authUser)
         setUser(authUser)
         persistUser(authUser, rememberMe)
+        clearLocalBillData()
         await syncMasterLookups()
       }
       setBootstrapping(false)

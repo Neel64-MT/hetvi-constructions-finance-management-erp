@@ -105,10 +105,10 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
   }, [toast])
 
   const notifyMapping = useCallback((next: CashEntryImportJobDto) => {
+    // Toast once; do not auto-open modal (user opens via Map on the progress pill).
     if (notifiedMappingIdRef.current === next.jobId) return
     notifiedMappingIdRef.current = next.jobId
     toast(cashImportSummaryMessage(next), 'warning')
-    setSummaryOpen(true)
   }, [toast])
 
   const trackJob = useCallback((next: CashEntryImportJobDto) => {

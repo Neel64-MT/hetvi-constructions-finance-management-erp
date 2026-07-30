@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History } from 'lucide-react'
+import { Plus, Pencil, Trash2, FileUp, Wallet, TrendingUp, TrendingDown, History, ArrowLeftRight, RotateCcw } from 'lucide-react'
 import type { CashEntry } from '../../types'
-import { useLookups } from '../../data/hooks'
+import { useCollection, useLookups } from '../../data/hooks'
 import { PageHeader, Field, Badge } from '../../components/ui'
 import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
@@ -18,10 +18,14 @@ import { isDirty } from '../../lib/dirty'
 import { downloadFinanceCsv } from '../../lib/serverExport'
 import CashEntryForm, { type CashForm } from '../cash/CashEntryForm'
 import CashEntryImportModal from '../../components/CashEntryImportModal'
+import FinanceTransferModal from '../../components/FinanceTransferModal'
+import ExpenseRefundModal from '../../components/ExpenseRefundModal'
+import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel } from '../../lib/financeEntryGuards'
 import { useServerRegister, type CashRegisterFilters } from './useServerRegister'
 import type { CashEntryRow } from '../../lib/financeMappers'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
 import * as cashEntriesApi from '../../api/resources/cashEntries'
+import * as transfersApi from '../../api/resources/transfers'
 import { useAuth } from '../../context/AuthContext'
 import { useCashEntryImport } from '../../context/CashEntryImportContext'
 import { canImport, canWriteFinance } from '../../lib/permissions'
@@ -31,14 +35,17 @@ const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
   categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
+  refundApply: false,
 })
 
 const CASH_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
   'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'refundApply',
 ]
 
 export default function ManageCashApi() {
+  const banks = useCollection('banks')
   const lookups = useLookups()
   const { toast } = useToast()
   const { user, logout } = useAuth()
@@ -49,6 +56,9 @@ export default function ManageCashApi() {
   useSyncPageLoading(register.loading)
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [editingTransfer, setEditingTransfer] = useState<transfersApi.TransferDetailDto | null>(null)
+  const [refundTarget, setRefundTarget] = useState<CashEntryRow | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [editing, setEditing] = useState<CashEntryRow | null>(null)
   const [form, setForm] = useState<CashForm>(emptyForm())
@@ -143,9 +153,19 @@ export default function ManageCashApi() {
   ].filter(Boolean).length
 
   const openCreate = () => { setForm(emptyForm()); setEditing(null); setErrors({}); setModalOpen(true) }
-  const openEdit = (e: CashEntryRow) => {
-    if (e.source !== 'manual') {
-      toast('This entry is linked to a bill, loan, or transfer and cannot be edited here', 'error')
+  const openEdit = async (e: CashEntryRow) => {
+    if (e.transferId) {
+      try {
+        const transfer = await transfersApi.getTransfer(e.transferId)
+        setEditingTransfer(transfer)
+        setTransferOpen(true)
+      } catch (err) {
+        await handleAuthError(err)
+      }
+      return
+    }
+    if (!isManualEditable(e.source)) {
+      toast('This entry is linked to a bill, loan, transfer, or refund and cannot be edited here', 'error')
       return
     }
     setForm({ ...e }); setEditing(e); setErrors({}); setModalOpen(true)
@@ -183,14 +203,19 @@ export default function ManageCashApi() {
 
   const confirmDelete = async () => {
     if (!deleteTarget) return
-    if (deleteTarget.source !== 'manual') {
-      toast('This entry is linked to a bill or transfer and cannot be deleted here', 'error')
+    if (!isManualEditable(deleteTarget.source) && !deleteTarget.transferId) {
+      toast('This entry is linked to a bill, loan, transfer, or refund and cannot be deleted here', 'error')
       setDeleteTarget(null)
       return
     }
     try {
-      await register.removeEntry(deleteTarget.id)
-      toast('Cash entry deleted', 'info')
+      if (deleteTarget.transferId) {
+        await transfersApi.deleteTransfer(deleteTarget.transferId)
+        toast('Transfer deleted and linked balances reversed', 'info')
+      } else {
+        await register.removeEntry(deleteTarget.id)
+        toast('Cash entry deleted', 'info')
+      }
       setDeleteTarget(null)
       await register.refresh(apiFilters)
     } catch (err) {
@@ -209,7 +234,15 @@ export default function ManageCashApi() {
       const catLabel = cat && cat !== '—' ? cat : ''
       return (
         <div>
-          <div className="cell-strong">{e.title || '—'}</div>
+          <div className="cell-strong">
+            {formatRegisterParticular(e.title)}
+            {linkedEntryLabel(e) && (
+              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{linkedEntryLabel(e)}]</span>
+            )}
+            {e.isFullyRefunded && !e.refundOfEntryId && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refunded</Badge></span>
+            )}
+          </div>
           {catLabel && <div className="faint" style={{ fontSize: 11 }}>{catLabel}</div>}
         </div>
       )
@@ -235,13 +268,23 @@ export default function ManageCashApi() {
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
-        {canWrite && e.source === 'manual' && (
+        {canWrite && canRefundEntry(e) && (
+          <button
+            type="button"
+            className="icon-btn"
+            title="Record refund"
+            onClick={() => setRefundTarget(e)}
+          >
+            <RotateCcw size={15} />
+          </button>
+        )}
+        {canWrite && (isManualEditable(e.source) || Boolean(e.transferId)) && (
           <>
             <button
               type="button"
               className="icon-btn"
               title="Edit"
-              onClick={() => openEdit(e)}
+              onClick={() => void openEdit(e)}
             >
               <Pencil size={15} />
             </button>
@@ -286,6 +329,11 @@ export default function ManageCashApi() {
                 title={hasActiveJob ? 'Import already running' : undefined}
               >
                 <FileUp size={16} /> Excel Import
+              </button>
+            )}
+            {canWrite && (
+              <button className="btn" onClick={() => { setEditingTransfer(null); setTransferOpen(true) }}>
+                <ArrowLeftRight size={16} /> Transfer
               </button>
             )}
             {canWrite && (
@@ -420,8 +468,10 @@ export default function ManageCashApi() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        title="Delete cash entry?"
-        message={`This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
+        title={deleteTarget?.transferId ? 'Delete transfer?' : 'Delete cash entry?'}
+        message={deleteTarget?.transferId
+          ? `This will remove both linked transfer entries and reverse ${formatCurrency(deleteTarget.amount)} in every affected balance.`
+          : `This will remove "${deleteTarget?.title || 'entry'}" of ${formatCurrency(deleteTarget?.amount ?? 0)}.`}
         confirmLabel="Delete" danger
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
@@ -430,6 +480,22 @@ export default function ManageCashApi() {
       {canRunImport && (
         <CashEntryImportModal open={importOpen} onClose={() => setImportOpen(false)} />
       )}
+
+      <FinanceTransferModal
+        open={transferOpen}
+        onClose={() => { setTransferOpen(false); setEditingTransfer(null) }}
+        onSuccess={() => void register.refresh(apiFilters)}
+        banks={banks}
+        lookups={lookups}
+        editingTransfer={editingTransfer}
+      />
+
+      <ExpenseRefundModal
+        open={!!refundTarget}
+        expense={refundTarget}
+        onClose={() => setRefundTarget(null)}
+        onSuccess={() => void register.refresh(apiFilters)}
+      />
     </div>
   )
 }

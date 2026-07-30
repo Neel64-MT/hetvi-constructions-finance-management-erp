@@ -10,8 +10,12 @@ import type {
 import type { BankEntry, CapexOpex, CashEntry, EntrySource, FlowType } from '../types'
 
 /** Row used in register tables when API mode attaches server balance. */
-export type BankEntryRow = BankEntry & { balanceAfter?: number }
-export type CashEntryRow = CashEntry & { balanceAfter?: number }
+type RefundMetadata = Pick<
+  LedgerEntryDto,
+  'refundedTotal' | 'remainingRefundable' | 'isFullyRefunded' | 'refundEligible'
+>
+export type BankEntryRow = BankEntry & { balanceAfter?: number } & RefundMetadata
+export type CashEntryRow = CashEntry & { balanceAfter?: number } & RefundMetadata
 
 function flowToBankOperation(flowType: FlowType): BankOperation {
   return flowType === 'income' ? 'income' : 'expense'
@@ -39,6 +43,7 @@ export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
     reference: form.reference?.trim() || undefined,
     notes: form.notes?.trim() || undefined,
     capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
+    refundApply: form.refundApply ?? false,
   }
 }
 
@@ -55,6 +60,7 @@ export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
     reference: base.reference,
     notes: base.notes,
     capexOpex: base.capexOpex,
+    refundApply: base.refundApply,
   }
 }
 
@@ -78,6 +84,7 @@ export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
     paymentByEmployeeId: form.paymentByEmployeeId ?? undefined,
     notes: form.notes?.trim() || undefined,
     capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
+    refundApply: form.refundApply ?? false,
   }
 }
 
@@ -96,6 +103,7 @@ export function cashFormToUpdateBody(form: CashFormLike): UpdateCashEntryBody {
     paymentByEmployeeId: base.paymentByEmployeeId,
     notes: base.notes,
     capexOpex: base.capexOpex,
+    refundApply: base.refundApply,
   }
 }
 
@@ -122,7 +130,14 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
     reference: dto.reference ?? '',
     notes: dto.notes ?? '',
     source: (dto.source as EntrySource) ?? 'manual',
+    refundApply: dto.refundApply,
     billId: null,
+    transferId: dto.transferId ?? null,
+    refundOfEntryId: dto.refundOfEntryId ?? null,
+    refundedTotal: dto.refundedTotal,
+    remainingRefundable: dto.remainingRefundable,
+    isFullyRefunded: dto.isFullyRefunded,
+    refundEligible: dto.refundEligible,
     balanceAfter: dto.balanceAfter,
   }
 }
@@ -148,7 +163,14 @@ export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
     capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
     notes: dto.notes ?? '',
     source: (dto.source as EntrySource) ?? 'manual',
+    refundApply: dto.refundApply,
     billId: null,
+    transferId: dto.transferId ?? null,
+    refundOfEntryId: dto.refundOfEntryId ?? null,
+    refundedTotal: dto.refundedTotal,
+    remainingRefundable: dto.remainingRefundable,
+    isFullyRefunded: dto.isFullyRefunded,
+    refundEligible: dto.refundEligible,
     balanceAfter: dto.balanceAfter,
   }
 }
@@ -165,6 +187,7 @@ export interface BankFormLike {
   reference?: string
   notes?: string
   capexOpex?: CapexOpex
+  refundApply?: boolean
 }
 
 export interface CashFormLike {
@@ -180,4 +203,5 @@ export interface CashFormLike {
   paymentByEmployeeId?: string | null
   notes?: string
   capexOpex?: CapexOpex
+  refundApply?: boolean
 }

@@ -4,6 +4,7 @@ import type {
   BillDto,
   BillListParams,
   BillListResult,
+  BillReportByAgencyResult,
   BillReportFilterParams,
   BillReportSummary,
   BillSettlementDto,
@@ -24,6 +25,7 @@ function listQuery(params?: BillListParams) {
     toDate: params?.toDate,
     agencyId: params?.agencyId,
     districtId: params?.districtId,
+    siteName: params?.siteName,
     billKind: params?.billKind,
     status: params?.status,
     sortBy: params?.sortBy ?? 'date',
@@ -38,6 +40,7 @@ function reportQuery(params?: BillReportFilterParams) {
     toDate: params?.toDate,
     agencyId: params?.agencyId,
     districtId: params?.districtId,
+    siteName: params?.siteName,
   })
 }
 
@@ -98,4 +101,11 @@ export async function getBillReportSummary(
   signal?: AbortSignal,
 ): Promise<BillReportSummary> {
   return apiRequest<BillReportSummary>(`/bills/reports/summary${reportQuery(params)}`, { signal })
+}
+
+export async function getBillReportByAgency(
+  params?: BillReportFilterParams,
+  signal?: AbortSignal,
+): Promise<BillReportByAgencyResult> {
+  return apiRequest<BillReportByAgencyResult>(`/bills/reports/by-agency${reportQuery(params)}`, { signal })
 }

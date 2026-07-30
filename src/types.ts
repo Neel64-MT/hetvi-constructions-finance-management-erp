@@ -11,10 +11,11 @@ export type CapexOpex = 'capex' | 'opex' | 'other'
 export type FlowType = 'income' | 'expense'
 export type BillDirection = 'inward' | 'outward'
 export type BillKind = 'purchase' | 'service'
+export type CommissionBase = 'net' | 'total'
 export type BillStatus = 'open' | 'partial' | 'closed'
 export type SettlementMode = 'cash' | 'bank'
 /** Distinguishes hand-entered rows from ones auto-created by a bill settlement or loan. */
-export type EntrySource = 'manual' | 'bill' | 'loan' | 'investment'
+export type EntrySource = 'manual' | 'bill' | 'loan' | 'investment' | 'transfer' | 'refund' | 'import'
 
 export interface BaseRow {
   id: ID
@@ -193,7 +194,10 @@ export interface BankEntry extends BaseRow {
   reference?: string
   notes?: string
   source: EntrySource
+  refundApply: boolean
   billId?: ID | null // set when source === 'bill'
+  transferId?: ID | null
+  refundOfEntryId?: ID | null
 }
 
 export interface CashEntry extends BaseRow {
@@ -212,7 +216,10 @@ export interface CashEntry extends BaseRow {
   capexOpex: CapexOpex
   notes?: string
   source: EntrySource
+  refundApply: boolean
   billId?: ID | null
+  transferId?: ID | null
+  refundOfEntryId?: ID | null
 }
 
 // ---- Bills ----------------------------------------------------------------
@@ -231,12 +238,14 @@ export interface Bill extends BaseRow {
   totalAmount: number
   commissionPercent: number
   commissionAmount: number
+  commissionBase: CommissionBase
   tdsPercent: number
   tdsAmount: number
   billKind: BillKind
   initialDueAmount: number // Receivable (inward) or Payable (outward)
   remainingAmount: number
   status: BillStatus
+  refundApply?: boolean
   notes?: string
 }
 

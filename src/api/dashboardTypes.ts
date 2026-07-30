@@ -45,3 +45,4 @@ export interface DashboardBalanceSheet {
 }
 
 export const PNL_UNASSIGNED_SITE_ID = '__pnl_unassigned_site__'
+export const PNL_MISCELLANEOUS_ID = '__pnl_miscellaneous__'

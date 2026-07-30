@@ -1,5 +1,5 @@
 import type { Paginated } from './types'
-import type { BillDirection, BillKind, BillStatus, SettlementMode } from '../types'
+import type { BillDirection, BillKind, BillStatus, CommissionBase, SettlementMode } from '../types'
 
 export interface BillSettlementDto {
   id: string
@@ -35,6 +35,7 @@ export interface BillDto {
   totalAmount: number
   commissionPercent: number
   commissionAmount: number
+  commissionBase: CommissionBase
   tdsPercent: number
   tdsAmount: number
   billKind: BillKind
@@ -43,6 +44,7 @@ export interface BillDto {
   paidAmount: number
   outstandingAmount: number
   status: BillStatus
+  refundApply: boolean
   notes?: string
   settlements?: BillSettlementDto[]
   createdAt: string
@@ -60,6 +62,7 @@ export interface BillListParams {
   toDate?: string
   agencyId?: string
   districtId?: string
+  siteName?: string
   billKind?: BillKind
   status?: BillStatus
   sortBy?: 'date' | 'createdAt' | 'billNumber' | 'netAmount' | 'remainingAmount'
@@ -78,8 +81,10 @@ export interface CreateBillBody {
   netAmount: number
   gstPercent?: number
   commissionPercent?: number
+  commissionBase?: CommissionBase
   tdsPercent?: number
   billKind: BillKind
+  refundApply?: boolean
   notes?: string | null
   gstAmount?: number
   totalAmount?: number
@@ -123,4 +128,24 @@ export interface BillReportFilterParams {
   toDate?: string
   agencyId?: string
   districtId?: string
+  siteName?: string
+}
+
+export interface AgencyBillGroup {
+  agencyId: string | null
+  agencyName: string | null
+  siteName?: string | null
+  siteNames?: string[]
+  count: number
+  netAmount: number
+  totalAmount: number
+  commissionAmount: number
+  initialDueAmount: number
+  remainingAmount: number
+  settledAmount: number
+}
+
+export interface BillReportByAgencyResult {
+  items: AgencyBillGroup[]
+  grandTotal: Omit<AgencyBillGroup, 'agencyId' | 'agencyName'>
 }

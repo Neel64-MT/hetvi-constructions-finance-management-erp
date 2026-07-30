@@ -1,4 +1,4 @@
-import type { Bill, BillDirection, BillSettlement, BankEntry, CashEntry } from '../types'
+import type { Bill, BillDirection, BillSettlement, BankEntry, CashEntry, CommissionBase } from '../types'
 import { insert, update, remove, getCollection, getById } from '../data/store'
 import { computeBill, billStatusFor, round2 } from './calc'
 
@@ -30,14 +30,17 @@ export interface BillInput {
   netAmount: number
   gstPercent: number
   commissionPercent: number
+  commissionBase: CommissionBase
   tdsPercent: number
   billKind: 'purchase' | 'service'
+  refundApply: boolean
   notes?: string
 }
 
 /** Create a new bill with all derived amounts (Section 7 calculation rules). */
 export function createBill(input: BillInput): Bill {
-  const math = computeBill(input)
+  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
+  const math = computeBill({ ...input, commissionBase })
   return insert('bills', {
     direction: input.direction,
     date: input.date,
@@ -52,19 +55,22 @@ export function createBill(input: BillInput): Bill {
     totalAmount: math.totalAmount,
     commissionPercent: input.commissionPercent,
     commissionAmount: math.commissionAmount,
+    commissionBase,
     tdsPercent: input.tdsPercent,
     tdsAmount: math.tdsAmount,
     billKind: input.billKind,
     initialDueAmount: math.initialDueAmount,
     remainingAmount: math.initialDueAmount,
     status: billStatusFor(math.initialDueAmount, math.initialDueAmount),
+    refundApply: input.refundApply,
     notes: input.notes ?? '',
   })
 }
 
 /** Edit a bill's header/amounts and re-derive due while preserving settlements. */
 export function editBill(bill: Bill, input: BillInput): void {
-  const math = computeBill(input)
+  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
+  const math = computeBill({ ...input, commissionBase })
   const settled = settledTotal(bill.id)
   const remaining = round2(math.initialDueAmount - settled)
   update('bills', bill.id, {
@@ -80,9 +86,11 @@ export function editBill(bill: Bill, input: BillInput): void {
     totalAmount: math.totalAmount,
     commissionPercent: input.commissionPercent,
     commissionAmount: math.commissionAmount,
+    commissionBase,
     tdsPercent: input.tdsPercent,
     tdsAmount: math.tdsAmount,
     billKind: input.billKind,
+    refundApply: input.refundApply,
     initialDueAmount: math.initialDueAmount,
     remainingAmount: remaining,
     status: billStatusFor(math.initialDueAmount, remaining),

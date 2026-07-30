@@ -21,8 +21,10 @@ import GlobalSearch from './GlobalSearch'
 import NotificationBell from './NotificationBell'
 import BankEntryImportProgress from './BankEntryImportProgress'
 import CashEntryImportProgress from './CashEntryImportProgress'
+import BillImportProgress from './BillImportProgress'
 import { BankEntryImportProvider } from '../context/BankEntryImportContext'
 import { CashEntryImportProvider } from '../context/CashEntryImportContext'
+import { BillImportProvider } from '../context/BillImportContext'
 import { usePageLoading } from '../context/PageLoadingContext'
 
 type NavNode =
@@ -397,6 +399,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       {pageLoading && <PageLoadingInset fullscreen />}
       {isApiEnabled() && <BankEntryImportProgress />}
       {isApiEnabled() && <CashEntryImportProgress />}
+      {isApiEnabled() && <BillImportProgress />}
     </div>
   )
 
@@ -404,7 +407,9 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <BankEntryImportProvider>
-      <CashEntryImportProvider>{shell}</CashEntryImportProvider>
+      <CashEntryImportProvider>
+        <BillImportProvider>{shell}</BillImportProvider>
+      </CashEntryImportProvider>
     </BankEntryImportProvider>
   )
 }

@@ -1,6 +1,7 @@
 import type { Bill, Collections, CollectionName, Settings } from '../types'
 import { seedDB } from './seed'
 import { computeBill } from '../lib/calc'
+import { isApiEnabled } from '../config/env'
 
 // ============================================================================
 // Tiny localStorage-backed data store with pub/sub for React (useSyncExternalStore).
@@ -27,18 +28,22 @@ function migrateBills(bills: Bill[]): { bills: Bill[]; changed: boolean } {
     const missingCommission = b.commissionAmount == null || Number.isNaN(b.commissionAmount)
     const missingTds = b.tdsAmount == null || Number.isNaN(b.tdsAmount)
     const missingGst = b.gstAmount == null || Number.isNaN(b.gstAmount)
-    if (!missingCommission && !missingTds && !missingGst) return b
+    const missingBase = b.commissionBase !== 'net' && b.commissionBase !== 'total'
+    if (!missingCommission && !missingTds && !missingGst && !missingBase) return b
+    const commissionBase: Bill['commissionBase'] = b.commissionBase === 'net' ? 'net' : 'total'
     const math = computeBill({
       netAmount: b.netAmount ?? 0,
       gstPercent: b.gstPercent ?? 0,
       commissionPercent: b.commissionPercent ?? 0,
       tdsPercent: b.tdsPercent ?? 0,
+      commissionBase,
     })
     changed = true
     return {
       ...b,
       commissionPercent: b.commissionPercent ?? 0,
       commissionAmount: missingCommission ? math.commissionAmount : b.commissionAmount,
+      commissionBase,
       tdsPercent: b.tdsPercent ?? 0,
       tdsAmount: missingTds ? math.tdsAmount : b.tdsAmount,
       gstPercent: b.gstPercent ?? 0,
@@ -163,6 +168,7 @@ function ensureSampleOutwardBills(db: Collections): boolean {
         totalAmount: math.totalAmount,
         commissionPercent: sample.commissionPercent,
         commissionAmount: math.commissionAmount,
+        commissionBase: 'total',
         tdsPercent: sample.tdsPercent,
         tdsAmount: math.tdsAmount,
         billKind: sample.billKind,
@@ -614,6 +620,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       paymentByEmployeeId: s.entryType === 'credit' ? empId : null,
       paidByEmployeeId: s.entryType === 'debit' ? paidById : null,
       source: 'manual',
+      refundApply: false,
       createdAt: `${s.date}T00:00:00.000Z`,
     })
     changed = true
@@ -695,6 +702,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
       paymentByEmployeeId: empId,
       capexOpex: s.capexOpex,
       source: 'manual',
+      refundApply: false,
       createdAt: `${s.date}T00:00:00.000Z`,
     })
     changed = true
@@ -721,6 +729,7 @@ function ensureSampleSiteIncomeEntries(db: Collections): boolean {
         paymentByEmployeeId: empId,
         paidByEmployeeId: null,
         source: 'manual',
+        refundApply: false,
         createdAt: '2026-04-05T00:00:00.000Z',
       })
       changed = true
@@ -789,7 +798,14 @@ function loadDB(): Collections {
           cache.bills = migrated.bills
           changed = true
         }
-        if (ensureSampleOutwardBills(cache)) changed = true
+        if (!isApiEnabled() && ensureSampleOutwardBills(cache)) changed = true
+      }
+      if (isApiEnabled()) {
+        if ((cache.bills?.length ?? 0) > 0 || (cache.billSettlements?.length ?? 0) > 0) {
+          cache.bills = []
+          cache.billSettlements = []
+          changed = true
+        }
       }
       if (changed) persist()
       return cache
@@ -898,6 +914,14 @@ export function reloadFromStorage(): void {
   settingsCache = null
   loadDB()
   getSettings()
+  emit()
+}
+
+export function clearLocalBillData(): void {
+  const db = loadDB()
+  db.bills = []
+  db.billSettlements = []
+  persist()
   emit()
 }
 

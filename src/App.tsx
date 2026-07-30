@@ -17,6 +17,8 @@ const BankImportHistoryPage = lazy(() => import('./pages/finance/BankImportHisto
 const CashImportHistoryPage = lazy(() => import('./pages/finance/CashImportHistoryPage'))
 const ManageCash = lazy(() => import('./pages/cash/ManageCash'))
 const BillList = lazy(() => import('./pages/bills/BillList'))
+const BillPartyBillsApi = lazy(() => import('./pages/bills/BillPartyBillsApi'))
+const BillImportHistoryPage = lazy(() => import('./pages/bills/BillImportHistoryPage'))
 const BillDetail = lazy(() => import('./pages/bills/BillDetail'))
 const InvestorList = lazy(() => import('./pages/investors/InvestorList'))
 const InvestmentList = lazy(() => import('./pages/investors/InvestmentList'))
@@ -99,7 +101,18 @@ export default function App() {
       <Route path="/cash" element={<Protected><LazyPage><ManageCash /></LazyPage></Protected>} />
 
       <Route path="/bills/inward" element={<Protected><LazyPage><BillList key="inward" direction="inward" /></LazyPage></Protected>} />
+      <Route path="/bills/inward/party/:agencyId" element={<Protected><LazyPage><BillPartyBillsApi /></LazyPage></Protected>} />
       <Route path="/bills/inward/:id" element={<Protected><LazyPage><BillDetail key="inward-detail" direction="inward" /></LazyPage></Protected>} />
+      <Route
+        path="/bills/imports"
+        element={
+          <Protected>
+            <RequirePermission permission="import:execute">
+              <LazyPage><BillImportHistoryPage /></LazyPage>
+            </RequirePermission>
+          </Protected>
+        }
+      />
       <Route path="/bills/outward" element={<Navigate to="/bills/inward" replace />} />
       <Route path="/bills/outward/:id" element={<Navigate to="/bills/inward" replace />} />
 

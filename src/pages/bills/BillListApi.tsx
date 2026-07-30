@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useDebouncedValue } from '../../lib/useDebouncedValue'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
-  Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight,
+  Plus, Eye, Trash2, ArrowDownLeft, ArrowUpRight, ArrowLeft,
   Receipt, Percent, HandCoins, Clock,
 } from 'lucide-react'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import type { BillDirection } from '../../types'
 import { useLookups } from '../../data/hooks'
-import { PageHeader, Field, Badge } from '../../components/ui'
+import { PageHeader, Field } from '../../components/ui'
 import DataTable, { type Column } from '../../components/DataTable'
 import Modal from '../../components/Modal'
 import ConfirmDialog from '../../components/ConfirmDialog'
@@ -15,8 +15,8 @@ import SearchSelect from '../../components/SearchSelect'
 import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
-import { toOptions } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { toOptions, nameMap, nameFrom } from '../../lib/refs'
+import { formatCurrency, formatDate, todayISO } from '../../lib/format'
 import { useAuth } from '../../context/AuthContext'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 import type { BillRow } from '../../lib/billMappers'
@@ -36,26 +36,41 @@ const emptyForm = (direction: BillDirection): BillFormState => ({
   netAmount: 0,
   gstPercent: 18,
   commissionPercent: 0,
+  commissionBase: 'total' as const,
   tdsPercent: 0,
   billKind: 'purchase',
+  refundApply: false,
   notes: '',
 })
 
 const emptyFilters = (): BillListFilters => ({
-  from: monthStartISO(),
-  to: todayISO(),
+  from: '',
+  to: '',
   agencyId: null,
+  siteId: null,
   billKind: '',
-  status: '',
 })
 
-export default function BillListApi({ direction }: { direction: BillDirection }) {
+export interface BillListApiProps {
+  direction: BillDirection
+  fixedAgencyId?: string
+  partyTitle?: string
+  showBackToParties?: boolean
+}
+
+export default function BillListApi({
+  direction,
+  fixedAgencyId,
+  partyTitle,
+  showBackToParties,
+}: BillListApiProps) {
   const lookups = useLookups()
   const navigate = useNavigate()
   const { toast } = useToast()
   const { logout } = useAuth()
   const bills = useServerBills(direction)
   useSyncPageLoading(bills.loading)
+  const siteMap = useMemo(() => nameMap(lookups.sites), [lookups.sites])
 
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<BillFormState>(emptyForm(direction))
@@ -63,6 +78,10 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   const [deleteTarget, setDeleteTarget] = useState<BillRow | null>(null)
   const [filters, setFilters] = useState<BillListFilters>(emptyFilters)
   const debouncedFilters = useDebouncedValue(filters)
+  const siteFilterName = useMemo(() => {
+    const name = nameFrom(siteMap, debouncedFilters.siteId)
+    return name === '—' ? undefined : name
+  }, [debouncedFilters.siteId, siteMap])
 
   const isInward = direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
@@ -82,22 +101,25 @@ export default function BillListApi({ direction }: { direction: BillDirection })
   }
 
   useEffect(() => {
-    setFilters(emptyFilters())
+    setFilters({
+      ...emptyFilters(),
+      agencyId: fixedAgencyId ?? null,
+    })
     bills.setPage(1)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when direction changes
-  }, [direction])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when direction or party changes
+  }, [direction, fixedAgencyId])
 
   useEffect(() => {
     bills.setPage(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset page when debounced filters change
-  }, [debouncedFilters.from, debouncedFilters.to, debouncedFilters.agencyId, debouncedFilters.billKind, debouncedFilters.status])
+  }, [debouncedFilters.from, debouncedFilters.to, debouncedFilters.agencyId, debouncedFilters.siteId, debouncedFilters.billKind])
 
   useEffect(() => {
-    void bills.refresh(debouncedFilters).catch((e) => {
+    void bills.refresh(debouncedFilters, siteFilterName).catch((e) => {
       void handleAuthError(e)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh when list query inputs change
-  }, [debouncedFilters, bills.page, bills.debouncedSearch, direction, bills.refresh])
+  }, [debouncedFilters, siteFilterName, bills.page, bills.debouncedSearch, direction, bills.refresh])
 
   const dash = bills.kpi ?? {
     totalBillAmount: 0,
@@ -123,7 +145,7 @@ export default function BillListApi({ direction }: { direction: BillDirection })
 
   const save = async () => {
     const payload = direction === 'inward'
-      ? { ...form, billKind: 'purchase' as const, tdsPercent: 0 }
+      ? { ...form, billKind: 'purchase' as const }
       : form
     const e = validate(payload)
     setErrors(e)
@@ -142,13 +164,15 @@ export default function BillListApi({ direction }: { direction: BillDirection })
         netAmount: payload.netAmount,
         gstPercent: payload.gstPercent,
         commissionPercent: payload.commissionPercent,
+        commissionBase: payload.commissionBase,
         tdsPercent: payload.tdsPercent,
         billKind: payload.billKind,
+        refundApply: payload.refundApply,
         notes: payload.notes,
       })
       toast(isInward ? 'Bill created' : 'Outward bill created')
       setModalOpen(false)
-      await bills.refresh(filters)
+      await bills.refresh(filters, siteFilterName)
     } catch (err) {
       await handleAuthError(err)
     }
@@ -160,18 +184,18 @@ export default function BillListApi({ direction }: { direction: BillDirection })
       await bills.removeBill(deleteTarget.id)
       toast('Bill and its settlements deleted', 'info')
       setDeleteTarget(null)
-      await bills.refresh(filters)
+      await bills.refresh(filters, siteFilterName)
     } catch (err) {
       await handleAuthError(err)
     }
   }
 
   const activeFilterCount = [
-    filters.agencyId,
+    !fixedAgencyId && filters.agencyId,
+    filters.siteId,
     filters.billKind,
-    filters.status,
-    filters.from !== monthStartISO() ? filters.from : null,
-    filters.to !== todayISO() ? filters.to : null,
+    filters.from,
+    filters.to,
   ].filter(Boolean).length
 
   const columns: Column<BillRow>[] = useMemo(() => [
@@ -179,31 +203,39 @@ export default function BillListApi({ direction }: { direction: BillDirection })
     { key: 'billNumber', header: 'Bill No', render: (b) => (
       <div><div className="cell-strong">{b.billNumber}</div>{b.reference && <div className="faint" style={{ fontSize: 11 }}>Ref: {b.reference}</div>}</div>
     ) },
-    { key: 'party', header: 'Party', render: (b) => <span className="cell-muted">{b.agencyName || '—'}</span> },
+    ...(!fixedAgencyId ? [{ key: 'party', header: 'Party', render: (b: BillRow) => <span className="cell-muted">{b.agencyName || '—'}</span> }] as Column<BillRow>[] : []),
     { key: 'item', header: 'Item', render: (b) => <span className="cell-muted">{b.itemName || '—'}</span> },
     { key: 'net', header: 'Net', align: 'right', render: (b) => formatCurrency(b.netAmount) },
     { key: 'total', header: 'Total (Inc. GST)', align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.totalAmount)}</span> },
     { key: 'due', header: dueWord, align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.initialDueAmount)}</span> },
     { key: 'remaining', header: 'Remaining', align: 'right', render: (b) => (
-      <span className={b.remainingAmount > 0 ? 'amount-neg' : 'amount-pos'}>{formatCurrency(b.remainingAmount)}</span>
+      <span className="amount-neg">{formatCurrency(b.remainingAmount)}</span>
     ) },
-    { key: 'status', header: 'Status', render: (b) => <Badge kind={b.status}>{b.status}</Badge> },
+    { key: 'site', header: 'Site', render: (b) => <span className="cell-muted">{b.siteName || '—'}</span> },
     { key: 'actions', header: '', align: 'right', render: (b) => (
       <span className="row-actions">
         <button className="icon-btn" title="Open" onClick={() => navigate(`/bills/${direction}/${b.id}`)}><Eye size={15} /></button>
         <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(b)}><Trash2 size={15} /></button>
       </span>
     ) },
-  ], [direction, dueWord, navigate])
+  ], [direction, dueWord, navigate, fixedAgencyId])
 
   return (
     <div>
       <PageHeader
-        title={isInward ? 'Bill Register' : 'Bill Outward'}
+        title={partyTitle ?? (isInward ? 'Bill Register' : 'Bill Outward')}
+        desc={showBackToParties ? 'Bills for this party' : undefined}
         actions={
-          <button className="btn btn--primary" onClick={openCreate}>
-            <Plus size={16} /> New {isInward ? 'Bill' : 'Outward Bill'}
-          </button>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {showBackToParties && (
+              <Link to="/bills/inward" className="btn">
+                <ArrowLeft size={16} /> All parties
+              </Link>
+            )}
+            <button className="btn btn--primary" onClick={openCreate}>
+              <Plus size={16} /> New {isInward ? 'Bill' : 'Outward Bill'}
+            </button>
+          </div>
         }
       />
 
@@ -211,12 +243,22 @@ export default function BillListApi({ direction }: { direction: BillDirection })
         <div className="filters">
           <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
           <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
-          <Field label="Party/Vendor">
+          {!fixedAgencyId && (
+            <Field label="Party">
+              <SearchSelect
+                options={toOptions(lookups.agencies, { selectedId: filters.agencyId })}
+                value={filters.agencyId}
+                onChange={(v) => setFilters({ ...filters, agencyId: v })}
+                placeholder="All parties"
+              />
+            </Field>
+          )}
+          <Field label="Site">
             <SearchSelect
-              options={toOptions(lookups.agencies, { selectedId: filters.agencyId })}
-              value={filters.agencyId}
-              onChange={(v) => setFilters({ ...filters, agencyId: v })}
-              placeholder="All parties"
+              options={toOptions(lookups.sites, { selectedId: filters.siteId })}
+              value={filters.siteId}
+              onChange={(v) => setFilters({ ...filters, siteId: v })}
+              placeholder="All sites"
             />
           </Field>
           <Field label="Bill Type">
@@ -224,14 +266,9 @@ export default function BillListApi({ direction }: { direction: BillDirection })
               <option value="">All</option><option value="purchase">Purchase</option><option value="service">Service</option>
             </select>
           </Field>
-          <Field label="Status">
-            <select className="select" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as BillListFilters['status'] })}>
-              <option value="">All</option><option value="open">Open</option><option value="partial">Partial</option><option value="closed">Closed</option>
-            </select>
-          </Field>
           <div style={{ display: 'flex', alignItems: 'end' }}>
             {activeFilterCount > 0 && (
-              <button className="btn btn--block" onClick={() => setFilters(emptyFilters())}>Clear filters</button>
+              <button className="btn btn--block" onClick={() => setFilters({ ...emptyFilters(), agencyId: fixedAgencyId ?? null })}>Clear filters</button>
             )}
           </div>
         </div>

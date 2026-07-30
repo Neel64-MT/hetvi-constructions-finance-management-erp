@@ -27,11 +27,13 @@ const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
   categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
+  refundApply: false,
 })
 
 const CASH_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
   'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'refundApply',
 ]
 
 const IMPORT_HEADERS = [
@@ -191,7 +193,7 @@ function ManageCashLocal() {
         categoryId,
         subCategoryId, siteId: site.id ?? null, vendorId: vendor.id ?? null,
         receiverEmployeeId: recv.id ?? null, paymentByEmployeeId: payBy.id ?? null, capexOpex: capex,
-        notes: norm(raw.Notes), source: 'manual', billId: null,
+        notes: norm(raw.Notes), source: 'manual', refundApply: false, billId: null,
       },
     }
   }

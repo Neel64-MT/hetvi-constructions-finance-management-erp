@@ -7,7 +7,7 @@ import type {
   UpdateSettlementBody,
 } from '../api/billTypes'
 import { computeBill } from './calc'
-import type { Bill, BillDirection, BillKind, BillSettlement, SettlementMode } from '../types'
+import type { Bill, BillDirection, BillKind, BillSettlement, CommissionBase, SettlementMode } from '../types'
 
 /** Form shape for API-mode bill create/edit (party = agencyId via vendorId field). */
 export interface ApiBillForm {
@@ -26,8 +26,10 @@ export interface ApiBillForm {
   netAmount: number
   gstPercent: number
   commissionPercent: number
+  commissionBase: CommissionBase
   tdsPercent: number
   billKind: BillKind
+  refundApply: boolean
   notes?: string
 }
 
@@ -79,6 +81,7 @@ export function dtoToBillRow(dto: BillDto): BillRow {
     totalAmount: dto.totalAmount,
     commissionPercent: dto.commissionPercent,
     commissionAmount: dto.commissionAmount,
+    commissionBase: dto.commissionBase ?? 'total',
     tdsPercent: dto.tdsPercent,
     tdsAmount: dto.tdsAmount,
     billKind: dto.billKind,
@@ -87,6 +90,7 @@ export function dtoToBillRow(dto: BillDto): BillRow {
     paidAmount: dto.paidAmount,
     outstandingAmount: dto.outstandingAmount,
     status: dto.status,
+    refundApply: dto.refundApply,
     notes: dto.notes,
   }
 }
@@ -132,8 +136,10 @@ export function billToApiForm(
     netAmount: bill.netAmount,
     gstPercent: bill.gstPercent,
     commissionPercent: bill.commissionPercent,
+    commissionBase: bill.commissionBase ?? 'total',
     tdsPercent: bill.tdsPercent,
     billKind: bill.billKind,
+    refundApply: bill.refundApply ?? false,
     notes: bill.notes ?? '',
   }
 }
@@ -177,12 +183,14 @@ export function apiFormToCreateBody(
   sites?: { id: string; name: string }[],
   items?: { id: string; name: string }[],
 ): CreateBillBody {
-  const tdsPercent = form.billKind === 'purchase' ? 0 : form.tdsPercent
+  const tdsPercent = form.tdsPercent ?? 0
+  const commissionBase = form.commissionBase === 'net' ? 'net' : 'total'
   const math = computeBill({
     netAmount: form.netAmount,
     gstPercent: form.gstPercent,
     commissionPercent: form.commissionPercent,
     tdsPercent,
+    commissionBase,
   })
   const siteName =
     form.siteName?.trim()
@@ -203,8 +211,10 @@ export function apiFormToCreateBody(
     netAmount: Number(form.netAmount),
     gstPercent: form.gstPercent,
     commissionPercent: form.commissionPercent,
+    commissionBase,
     tdsPercent,
     billKind: form.billKind,
+    refundApply: form.refundApply,
     notes: form.notes?.trim() || null,
     gstAmount: math.gstAmount,
     totalAmount: math.totalAmount,

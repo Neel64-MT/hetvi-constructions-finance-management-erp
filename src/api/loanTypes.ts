@@ -38,6 +38,8 @@ export interface LoanDto {
   lenderBankName?: string
   agencyId?: string | null
   agencyName?: string
+  vendorId?: string | null
+  vendorName?: string
   title: string
   principalAmount: number
   interestType: InterestTypeDto
@@ -75,6 +77,7 @@ export interface LoanListParams {
   loanType?: LoanTypeDto
   partyType?: LoanPartyTypeDto
   agencyId?: string
+  vendorId?: string
   lenderBankId?: string
   status?: LoanStatusDto
   fromDate?: string
@@ -95,6 +98,7 @@ export interface CreateLoanBody {
   partyType: LoanPartyTypeDto
   lenderBankId?: string | null
   agencyId?: string | null
+  vendorId?: string | null
   title: string
   principalAmount: number
   interestType?: InterestTypeDto
