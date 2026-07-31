@@ -13,7 +13,7 @@ import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import {
   registerTotals, bankRunningBalanceById, incomeAmount, expenseAmount,
   openingBeforeDate, balanceAsOf,
@@ -91,6 +91,8 @@ function ManageBankLocal() {
       .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
       .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
       .filter((e) => !debouncedFilters.to || e.date <= debouncedFilters.to)
+      .slice()
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   }, [entries, debouncedFilters])
 
   const baseOpening = useMemo(() => {
@@ -113,7 +115,7 @@ function ManageBankLocal() {
     [scopeEntries, baseOpening, debouncedFilters.from],
   )
 
-  const flowTotals = useMemo(() => registerTotals(filtered, 0), [filtered])
+  const flowTotals = useMemo(() => registerTotals(filtered, 0, entries), [filtered, entries])
 
   const closingBalance = useMemo(
     () => balanceAsOf(scopeEntries, baseOpening, debouncedFilters.to || null),
@@ -230,7 +232,12 @@ function ManageBankLocal() {
       const subLabel = sub && sub !== '—' ? sub : ''
       return (
         <div>
-          <div className="cell-strong">{e.title || '—'}</div>
+          <div className="cell-strong">
+            {e.title || '—'}
+            {e.refundApply && e.source !== 'loan' && e.source !== 'transfer' && e.source !== 'investment' && e.source !== 'refund' && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refund</Badge></span>
+            )}
+          </div>
           {subLabel && <div className="faint" style={{ fontSize: 11 }}>{subLabel}</div>}
         </div>
       )
@@ -278,8 +285,8 @@ function ManageBankLocal() {
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>

@@ -37,13 +37,13 @@ export interface CashRegisterFilters {
 }
 
 function apiSortForRequest(kind: RegisterKind, sortBy: string, sortOrder: SortOrder) {
-  if (kind === 'cash' && (sortBy === 'date' || sortBy === 'title' || sortBy === 'site')) {
+  if (kind === 'cash' && (sortBy === 'createdAt' || sortBy === 'date' || sortBy === 'title' || sortBy === 'site')) {
     return { sortBy, sortOrder }
   }
-  if (kind === 'bank' && (sortBy === 'date' || sortBy === 'title')) {
+  if (kind === 'bank' && (sortBy === 'createdAt' || sortBy === 'date' || sortBy === 'title')) {
     return { sortBy, sortOrder }
   }
-  return { sortBy: 'date', sortOrder: 'desc' as const }
+  return { sortBy: 'createdAt', sortOrder: 'desc' as const }
 }
 
 function filtersToQuery(
@@ -89,7 +89,7 @@ export function useServerRegister(kind: RegisterKind) {
   const [totalPages, setTotalPages] = useState(1)
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search)
-  const [sortBy, setSortBy] = useState('date')
+  const [sortBy, setSortBy] = useState('createdAt')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)

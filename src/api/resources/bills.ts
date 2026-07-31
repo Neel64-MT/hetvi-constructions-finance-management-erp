@@ -28,7 +28,7 @@ function listQuery(params?: BillListParams) {
     siteName: params?.siteName,
     billKind: params?.billKind,
     status: params?.status,
-    sortBy: params?.sortBy ?? 'date',
+    sortBy: params?.sortBy ?? 'createdAt',
     sortOrder: params?.sortOrder ?? 'desc',
   })
 }

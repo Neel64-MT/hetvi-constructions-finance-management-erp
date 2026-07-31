@@ -69,7 +69,7 @@ const items = [
 ]
 
 const users = [
-  { id: sid('user'), email: 'admin@finerp.local', password: 'admin123', name: 'Admin', role: 'admin', ...base },
+  { id: sid('user'), email: 'admin@finerp.local', password: '#Admin@123', name: 'Admin', role: 'admin', ...base },
 ]
 
 // ---- Sample transactions ---------------------------------------------------

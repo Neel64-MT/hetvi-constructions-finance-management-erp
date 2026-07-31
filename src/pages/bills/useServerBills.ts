@@ -44,7 +44,7 @@ function filtersToQuery(
     siteName,
     billKind: filters.billKind || undefined,
     status: filters.status || undefined,
-    sortBy: 'date',
+    sortBy: 'createdAt',
     sortOrder: 'desc',
   }
 }

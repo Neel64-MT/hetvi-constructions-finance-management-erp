@@ -25,7 +25,7 @@ import { useSyncPageLoading } from '../../context/PageLoadingContext'
 import { useBillImport } from '../../context/BillImportContext'
 import { useLookups } from '../../data/hooks'
 import { canImport, canWriteBills } from '../../lib/permissions'
-import { formatCurrency, todayISO } from '../../lib/format'
+import { formatCurrency, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { nameFrom, nameMap, toOptions } from '../../lib/refs'
 import { ApiError } from '../../api/client'
 import { fieldErrorsFromApi, messageFromApi } from '../../lib/apiErrors'
@@ -42,8 +42,8 @@ type PartyFilters = {
 }
 
 const emptyFilters = (): PartyFilters => ({
-  from: '',
-  to: '',
+  from: monthStartISO(),
+  to: todayISO(),
   agencyId: null,
   siteId: null,
 })
@@ -143,8 +143,8 @@ export default function BillPartyListApi() {
   }
 
   const activeFilterCount = [
-    filters.from,
-    filters.to,
+    filters.from !== monthStartISO() ? filters.from : null,
+    filters.to !== todayISO() ? filters.to : null,
     filters.agencyId,
     filters.siteId,
   ].filter(Boolean).length
@@ -280,7 +280,7 @@ export default function BillPartyListApi() {
               className="input"
               type="date"
               value={filters.from}
-              onChange={(e) => setFilters({ ...filters, from: e.target.value })}
+              onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })}
             />
           </Field>
           <Field label="To date">
@@ -288,7 +288,7 @@ export default function BillPartyListApi() {
               className="input"
               type="date"
               value={filters.to}
-              onChange={(e) => setFilters({ ...filters, to: e.target.value })}
+              onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })}
             />
           </Field>
           <Field label="Party">

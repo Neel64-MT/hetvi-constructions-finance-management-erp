@@ -100,3 +100,15 @@ export function linkedEntryLabel(entry: {
   if (entry.source === 'transfer') return 'Transfer'
   return null
 }
+
+/** Show a Refund badge after Particular only when the Refund checkbox is enabled (not for loan/linked sources). */
+export function shouldShowRefundBadge(entry: {
+  source?: EntrySource | string
+  refundApply?: boolean
+}): boolean {
+  if (entry.refundApply !== true) return false
+  if (entry.source === 'loan' || entry.source === 'transfer' || entry.source === 'investment' || entry.source === 'refund') {
+    return false
+  }
+  return true
+}

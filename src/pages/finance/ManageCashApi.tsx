@@ -12,7 +12,7 @@ import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { incomeAmount, expenseAmount } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { downloadFinanceCsv } from '../../lib/serverExport'
@@ -20,7 +20,7 @@ import CashEntryForm, { type CashForm } from '../cash/CashEntryForm'
 import CashEntryImportModal from '../../components/CashEntryImportModal'
 import FinanceTransferModal from '../../components/FinanceTransferModal'
 import ExpenseRefundModal from '../../components/ExpenseRefundModal'
-import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel } from '../../lib/financeEntryGuards'
+import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel, shouldShowRefundBadge } from '../../lib/financeEntryGuards'
 import { useServerRegister, type CashRegisterFilters } from './useServerRegister'
 import type { CashEntryRow } from '../../lib/financeMappers'
 import * as openingBalancesApi from '../../api/resources/openingBalances'
@@ -232,15 +232,17 @@ export default function ManageCashApi() {
     { key: 'title', header: 'Particular', render: (e) => {
       const cat = e.flowType === 'expense' && e.categoryId ? catName(e) : ''
       const catLabel = cat && cat !== '—' ? cat : ''
+      const link = linkedEntryLabel(e)
+      const showRefundBadge = shouldShowRefundBadge(e)
       return (
         <div>
           <div className="cell-strong">
             {formatRegisterParticular(e.title)}
-            {linkedEntryLabel(e) && (
-              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{linkedEntryLabel(e)}]</span>
+            {link && (
+              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{link}]</span>
             )}
-            {e.isFullyRefunded && !e.refundOfEntryId && (
-              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refunded</Badge></span>
+            {showRefundBadge && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refund</Badge></span>
             )}
           </div>
           {catLabel && <div className="faint" style={{ fontSize: 11 }}>{catLabel}</div>}
@@ -345,8 +347,8 @@ export default function ManageCashApi() {
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
           <Field label="Type">
@@ -439,8 +441,8 @@ export default function ManageCashApi() {
             toDate: filters.to || undefined,
             flowType: filters.flowType || undefined,
             subCategoryId: filters.subCategoryId ?? undefined,
-            sortBy: 'date',
-            sortOrder: 'desc',
+            sortBy: register.sortBy === 'title' ? 'title' : register.sortBy === 'createdAt' ? 'createdAt' : 'date',
+            sortOrder: register.sortOrder,
           })
           downloadFinanceCsv(dto)
         }}

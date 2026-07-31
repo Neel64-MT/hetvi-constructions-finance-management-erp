@@ -61,3 +61,21 @@ export function formatPnlDateShort(iso?: string): string {
 export function titleCase(s: string): string {
   return s.replace(/\b\w/g, (c) => c.toUpperCase())
 }
+
+/**
+ * Keep From ≤ To when either date filter changes.
+ * If From moves past To, To follows; if To moves before From, From follows.
+ */
+export function patchDateRange(
+  current: { from: string; to: string },
+  patch: { from?: string; to?: string },
+): { from: string; to: string } {
+  let from = patch.from !== undefined ? patch.from : current.from
+  let to = patch.to !== undefined ? patch.to : current.to
+  if (from && to && from > to) {
+    if (patch.from !== undefined) to = from
+    else if (patch.to !== undefined) from = to
+    else to = from
+  }
+  return { from, to }
+}

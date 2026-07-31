@@ -147,21 +147,51 @@ export interface RegisterTotals {
   expenseCount: number
 }
 
-/** Single-pass income / expense / balance over pre-filtered register entries. */
+/** Single-pass income / expense / balance over pre-filtered register entries.
+ * Refund rows keep the notebook trail but net out of KPI amounts:
+ * expense refunds reduce expense; income refunds reduce income.
+ */
 export function registerTotals(
-  entries: Array<{ entryType: 'credit' | 'debit'; amount: number }>,
+  entries: Array<{
+    id?: string
+    entryType: 'credit' | 'debit'
+    amount: number
+    source?: string
+    refundOfEntryId?: string | null
+  }>,
   openingBalance = 0,
+  /** Optional wider set used only to resolve refunds (e.g. outside the date filter). */
+  refundLookupEntries?: Array<{
+    amount: number
+    source?: string
+    refundOfEntryId?: string | null
+  }>,
 ): RegisterTotals {
+  const refundedByOriginalId = new Map<string, number>()
+  for (const e of refundLookupEntries ?? entries) {
+    if (e.source !== 'refund' && !e.refundOfEntryId) continue
+    const originalId = e.refundOfEntryId
+    if (!originalId) continue
+    refundedByOriginalId.set(
+      originalId,
+      round2((refundedByOriginalId.get(originalId) ?? 0) + e.amount),
+    )
+  }
+
   let totalIncome = 0
   let totalExpense = 0
   let incomeCount = 0
   let expenseCount = 0
   for (const e of entries) {
+    if (e.source === 'refund' || e.refundOfEntryId) continue
+    const refunded = e.id ? (refundedByOriginalId.get(e.id) ?? 0) : 0
+    const remaining = round2(e.amount - refunded)
+    if (remaining <= 0.0001) continue
     if (e.entryType === 'credit') {
-      totalIncome += e.amount
+      totalIncome += remaining
       incomeCount += 1
     } else {
-      totalExpense += e.amount
+      totalExpense += remaining
       expenseCount += 1
     }
   }

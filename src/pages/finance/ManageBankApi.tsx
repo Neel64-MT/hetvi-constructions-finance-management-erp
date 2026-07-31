@@ -13,10 +13,10 @@ import CountUp from '../../components/CountUp'
 import BankEntryImportModal from '../../components/BankEntryImportModal'
 import FinanceTransferModal from '../../components/FinanceTransferModal'
 import ExpenseRefundModal from '../../components/ExpenseRefundModal'
-import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel } from '../../lib/financeEntryGuards'
+import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel, shouldShowRefundBadge } from '../../lib/financeEntryGuards'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { incomeAmount, expenseAmount } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { downloadFinanceCsv } from '../../lib/serverExport'
@@ -257,15 +257,17 @@ export default function ManageBankApi() {
       render: (e) => {
       const sub = e.subCategoryId ? nameFrom(maps.sub, e.subCategoryId) : ''
       const subLabel = sub && sub !== '—' ? sub : ''
+      const link = linkedEntryLabel(e)
+      const showRefundBadge = shouldShowRefundBadge(e)
       return (
         <div>
           <div className="cell-strong">
             {formatRegisterParticular(e.title)}
-            {linkedEntryLabel(e) && (
-              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{linkedEntryLabel(e)}]</span>
+            {link && (
+              <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{link}]</span>
             )}
-            {e.isFullyRefunded && !e.refundOfEntryId && (
-              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refunded</Badge></span>
+            {showRefundBadge && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refund</Badge></span>
             )}
           </div>
           {subLabel && <div className="faint" style={{ fontSize: 11 }}>{subLabel}</div>}
@@ -367,8 +369,8 @@ export default function ManageBankApi() {
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
@@ -445,7 +447,7 @@ export default function ManageBankApi() {
             toDate: debouncedFilters.to || undefined,
             bankId: debouncedFilters.bankId ?? undefined,
             entryType: debouncedFilters.entryType || undefined,
-            sortBy: register.sortBy === 'title' ? 'title' : 'date',
+            sortBy: register.sortBy === 'title' ? 'title' : register.sortBy === 'createdAt' ? 'createdAt' : 'date',
             sortOrder: register.sortOrder,
           })
           downloadFinanceCsv(dto)

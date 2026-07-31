@@ -16,7 +16,7 @@ import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { useAuth } from '../../context/AuthContext'
 import { useSyncPageLoading } from '../../context/PageLoadingContext'
 import type { BillRow } from '../../lib/billMappers'
@@ -44,8 +44,8 @@ const emptyForm = (direction: BillDirection): BillFormState => ({
 })
 
 const emptyFilters = (): BillListFilters => ({
-  from: '',
-  to: '',
+  from: monthStartISO(),
+  to: todayISO(),
   agencyId: null,
   siteId: null,
   billKind: '',
@@ -194,8 +194,8 @@ export default function BillListApi({
     !fixedAgencyId && filters.agencyId,
     filters.siteId,
     filters.billKind,
-    filters.from,
-    filters.to,
+    filters.from !== monthStartISO() ? filters.from : null,
+    filters.to !== todayISO() ? filters.to : null,
   ].filter(Boolean).length
 
   const columns: Column<BillRow>[] = useMemo(() => [
@@ -241,8 +241,8 @@ export default function BillListApi({
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           {!fixedAgencyId && (
             <Field label="Party">
               <SearchSelect

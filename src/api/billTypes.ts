@@ -65,7 +65,7 @@ export interface BillListParams {
   siteName?: string
   billKind?: BillKind
   status?: BillStatus
-  sortBy?: 'date' | 'createdAt' | 'billNumber' | 'netAmount' | 'remainingAmount'
+  sortBy?: 'createdAt' | 'date' | 'billNumber' | 'netAmount' | 'remainingAmount'
   sortOrder?: 'asc' | 'desc'
 }
 

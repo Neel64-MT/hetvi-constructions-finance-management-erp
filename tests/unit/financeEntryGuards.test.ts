@@ -5,6 +5,7 @@ import {
   isManualEditable,
   isOperatingExpense,
   linkedEntryLabel,
+  shouldShowRefundBadge,
 } from '../../src/lib/financeEntryGuards'
 
 describe('financeEntryGuards', () => {
@@ -74,5 +75,13 @@ describe('financeEntryGuards', () => {
     expect(linkedEntryLabel({ source: 'refund', refundOfEntryId: 'x' })).toBe('Refund')
     expect(linkedEntryLabel({ source: 'transfer', transferId: 'x' })).toBe('Transfer')
     expect(linkedEntryLabel({ source: 'manual' })).toBe(null)
+  })
+
+  it('shows Refund badge only when Refund checkbox is enabled', () => {
+    expect(shouldShowRefundBadge({ refundApply: true })).toBe(true)
+    expect(shouldShowRefundBadge({ refundApply: false })).toBe(false)
+    expect(shouldShowRefundBadge({})).toBe(false)
+    expect(shouldShowRefundBadge({ refundApply: true, source: 'loan' })).toBe(false)
+    expect(shouldShowRefundBadge({ refundApply: true, source: 'transfer' })).toBe(false)
   })
 })

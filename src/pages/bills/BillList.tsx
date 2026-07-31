@@ -16,7 +16,7 @@ import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { billDashboardTotals } from '../../lib/calc'
 import { createBill, deleteBillCascade, type BillInput } from '../../lib/bills'
 import { isApiEnabled } from '../../config/env'
@@ -94,7 +94,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
     .filter((b) => !debouncedFilters.itemId || b.itemId === debouncedFilters.itemId)
     .filter((b) => !debouncedFilters.billKind || b.billKind === debouncedFilters.billKind)
     .slice()
-    .sort((a, b) => (a.date < b.date ? 1 : -1)),
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
   [bills, direction, debouncedFilters])
 
   const searchedRows = useMemo(() => {
@@ -176,8 +176,8 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All parties" /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Item"><SearchSelect options={toOptions(lookups.items, { selectedId: filters.itemId, hint: (it) => it.unit ?? '' })} value={filters.itemId} onChange={(v) => setFilters({ ...filters, itemId: v })} placeholder="All items" /></Field>

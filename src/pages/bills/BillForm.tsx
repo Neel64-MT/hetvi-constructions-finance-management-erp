@@ -199,7 +199,7 @@ export default function BillForm({
             checked={value.refundApply}
             onChange={(e) => set({ refundApply: e.target.checked })}
           />
-          <span className="field__label" style={{ margin: 0 }}>Refund Apply</span>
+          <span className="field__label" style={{ margin: 0 }}>Refund</span>
         </label>
       </div>
 
