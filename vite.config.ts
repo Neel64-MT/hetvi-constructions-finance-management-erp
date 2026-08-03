@@ -1,11 +1,33 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Deployed under: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/
+const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/'
+
 // https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    port: 5173,
-    open: true,
-  },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, '.', '')
+  const base = env.VITE_BASE_PATH || (mode === 'production' ? PRODUCTION_BASE : '/')
+
+  return {
+    plugins: [react()],
+    // Required when the app is hosted in a subdirectory (not domain root)
+    base,
+    server: {
+      host: true, // listen on localhost + LAN
+      port: 5173,
+      strictPort: true,
+      open: true,
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3000',
+          changeOrigin: true,
+        },
+      },
+    },
+    preview: {
+      port: 5173,
+      strictPort: true,
+    },
+  }
 })
