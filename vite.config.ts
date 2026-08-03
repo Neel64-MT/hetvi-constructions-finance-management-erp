@@ -7,7 +7,10 @@ const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/dist/'
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  const base = env.VITE_BASE_PATH || (mode === 'production' ? PRODUCTION_BASE : '/')
+  // Prefer .env.[mode] VITE_BASE_PATH; staging/production fall back to shared-host path
+  const base =
+    env.VITE_BASE_PATH ||
+    (mode === 'development' || mode === 'test' ? '/' : PRODUCTION_BASE)
 
   return {
     plugins: [react()],
