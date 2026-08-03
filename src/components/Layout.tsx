@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
-  LogOut, Settings as SettingsIcon, PanelsTopLeft,
-  Building2, ArrowDownLeft, ArrowUpRight,
+  LogOut, Settings as SettingsIcon, X,
+  Building2, ArrowDownLeft, ArrowUpRight, Handshake, HandCoins,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from './ConfirmDialog'
@@ -49,6 +49,14 @@ const NAV: NavNode[] = [
       { type: 'leaf', to: '/masters/items', label: 'Item' },
     ],
   },
+  {
+    type: 'group', label: 'Investor', icon: <Handshake size={18} />,
+    children: [
+      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile' },
+      { type: 'leaf', to: '/investors/investments', label: 'Investment' },
+    ],
+  },
+  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={18} /> },
 ]
 
 function collectPaths(node: NavNode): string[] {
@@ -122,12 +130,13 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
 }
 
 function Sidebar({
-  open, collapsed, onNavigate, onExpandForGroup,
+  open, collapsed, onNavigate, onExpandForGroup, onClose,
 }: {
   open: boolean
   collapsed: boolean
   onNavigate: () => void
   onExpandForGroup: (label: string) => void
+  onClose: () => void
 }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -142,8 +151,19 @@ function Sidebar({
   return (
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''}`}>
       <div className="sidebar__brand">
-        <img className="brand__mark" src="/brand-mark.svg" alt="FinERP" />
-        <div className="brand__name">Fin<span>ERP</span></div>
+        <img className="brand__mark" src="/brand-logo.svg" alt="FinERP" />
+        <div className="brand__text">
+          <div className="brand__name">Fin<span>ERP</span></div>
+          <div className="brand__subtitle">Hetvi Constructions Ltd.</div>
+        </div>
+        <button
+          type="button"
+          className="icon-btn-dark sidebar__close"
+          onClick={onClose}
+          aria-label="Close sidebar"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       <nav className="sidebar__nav">
@@ -195,6 +215,10 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Inward', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
   { match: (p) => p.startsWith('/bills/outward'), title: 'Bill Outward', subtitle: 'Bills given — track payable & settlements', icon: <ArrowUpRight size={18} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
+  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/loans'), title: 'Loan', subtitle: 'Loans taken and given', icon: <HandCoins size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]
 
@@ -258,9 +282,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <Sidebar
         open={mobileOpen}
-        collapsed={collapsed}
+        collapsed={isMobile ? false : collapsed}
         onNavigate={() => setMobileOpen(false)}
         onExpandForGroup={() => setCollapsed(false)}
+        onClose={() => setMobileOpen(false)}
       />
       <div className="main">
         <Topbar onMenu={handleMenu} open={menuOpen} />

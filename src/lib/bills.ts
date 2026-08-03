@@ -2,6 +2,30 @@ import type { Bill, BillDirection, BillSettlement, BankEntry, CashEntry } from '
 import { insert, update, remove, getCollection, getById } from '../data/store'
 import { computeBill, billStatusFor, round2 } from './calc'
 
+function defaultBillSettlementCategory(direction: BillDirection): {
+  categoryId: string | null
+  subCategoryId: string | null
+} {
+  if (direction === 'inward') {
+    const cats = getCollection('incomeCategories')
+    const subs = getCollection('incomeSubCategories')
+    const cat = cats.find((c) => c.name === 'Income' && c.status !== 'inactive') ?? cats.find((c) => c.status !== 'inactive')
+    const sub = cat
+      ? (subs.find((s) => s.categoryId === cat.id && s.name === 'Work Income')
+        ?? subs.find((s) => s.categoryId === cat.id && s.status !== 'inactive'))
+      : undefined
+    return { categoryId: cat?.id ?? null, subCategoryId: sub?.id ?? null }
+  }
+  const cats = getCollection('expenseCategories')
+  const subs = getCollection('expenseSubCategories')
+  const cat = cats.find((c) => c.name === 'Work' && c.status !== 'inactive') ?? cats.find((c) => c.status !== 'inactive')
+  const sub = cat
+    ? (subs.find((s) => s.categoryId === cat.id && /laying/i.test(s.name))
+      ?? subs.find((s) => s.categoryId === cat.id && s.status !== 'inactive'))
+    : undefined
+  return { categoryId: cat?.id ?? null, subCategoryId: sub?.id ?? null }
+}
+
 export interface BillInput {
   direction: BillDirection
   date: string
@@ -105,6 +129,7 @@ export function addSettlement(bill: Bill, input: SettlementInput): { ok: boolean
   const entryType = bill.direction === 'inward' ? 'credit' : 'debit'
   const flowType = bill.direction === 'inward' ? 'income' : 'expense'
   const label = `Bill ${bill.billNumber} — ${input.title || 'settlement'}`
+  const { categoryId, subCategoryId } = defaultBillSettlementCategory(bill.direction)
 
   let linkedCashEntryId: string | null = null
   let linkedBankEntryId: string | null = null
@@ -112,7 +137,7 @@ export function addSettlement(bill: Bill, input: SettlementInput): { ok: boolean
   if (input.mode === 'cash') {
     const ce = insert('cashEntries', {
       date: input.date, title: label, entryType, amount: input.amount, flowType,
-      categoryId: null, subCategoryId: null, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
+      categoryId, subCategoryId, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
       receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other',
       notes: input.notes ?? '', source: 'bill', billId: bill.id,
     } as Omit<CashEntry, 'id' | 'createdAt'>)
@@ -121,7 +146,7 @@ export function addSettlement(bill: Bill, input: SettlementInput): { ok: boolean
     const be = insert('bankEntries', {
       date: input.date, title: label, entryType, amount: input.amount, paymentMode: 'bank',
       bankId: input.bankId ?? null, capexOpex: 'other', flowType,
-      categoryId: null, subCategoryId: null, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
+      categoryId, subCategoryId, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
       paymentByEmployeeId: null, paidByEmployeeId: null,
       notes: input.notes ?? '', source: 'bill', billId: bill.id,
     } as Omit<BankEntry, 'id' | 'createdAt'>)
@@ -144,6 +169,68 @@ export function deleteSettlement(settlement: BillSettlement): void {
   if (settlement.linkedBankEntryId) remove('bankEntries', settlement.linkedBankEntryId)
   remove('billSettlements', settlement.id)
   recomputeBill(settlement.billId)
+}
+
+/**
+ * Edit a settlement and keep its linked cash/bank register entry in sync.
+ * Amount may not exceed bill.remainingAmount + this settlement's current amount.
+ */
+export function editSettlement(
+  bill: Bill,
+  settlement: BillSettlement,
+  input: SettlementInput,
+): { ok: boolean; error?: string } {
+  if (input.amount <= 0) return { ok: false, error: 'Amount must be greater than 0' }
+  const maxAllowed = round2(bill.remainingAmount + settlement.amount)
+  if (input.amount > maxAllowed + 0.001) {
+    return { ok: false, error: `Amount exceeds available ${maxAllowed}` }
+  }
+  if (input.mode === 'bank' && !input.bankId) return { ok: false, error: 'Select a bank for bank settlement' }
+
+  const entryType = bill.direction === 'inward' ? 'credit' : 'debit'
+  const flowType = bill.direction === 'inward' ? 'income' : 'expense'
+  const label = `Bill ${bill.billNumber} — ${input.title || 'settlement'}`
+  const { categoryId, subCategoryId } = defaultBillSettlementCategory(bill.direction)
+
+  // Drop old linked register rows (mode may have changed)
+  if (settlement.linkedCashEntryId) remove('cashEntries', settlement.linkedCashEntryId)
+  if (settlement.linkedBankEntryId) remove('bankEntries', settlement.linkedBankEntryId)
+
+  let linkedCashEntryId: string | null = null
+  let linkedBankEntryId: string | null = null
+
+  if (input.mode === 'cash') {
+    const ce = insert('cashEntries', {
+      date: input.date, title: label, entryType, amount: input.amount, flowType,
+      categoryId, subCategoryId, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
+      receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other',
+      notes: input.notes ?? '', source: 'bill', billId: bill.id,
+    } as Omit<CashEntry, 'id' | 'createdAt'>)
+    linkedCashEntryId = ce.id
+  } else {
+    const be = insert('bankEntries', {
+      date: input.date, title: label, entryType, amount: input.amount, paymentMode: 'bank',
+      bankId: input.bankId ?? null, capexOpex: 'other', flowType,
+      categoryId, subCategoryId, vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null,
+      paymentByEmployeeId: null, paidByEmployeeId: null,
+      notes: input.notes ?? '', source: 'bill', billId: bill.id,
+    } as Omit<BankEntry, 'id' | 'createdAt'>)
+    linkedBankEntryId = be.id
+  }
+
+  update('billSettlements', settlement.id, {
+    date: input.date,
+    title: input.title,
+    amount: round2(input.amount),
+    mode: input.mode,
+    bankId: input.bankId ?? null,
+    notes: input.notes ?? '',
+    linkedCashEntryId,
+    linkedBankEntryId,
+  })
+
+  recomputeBill(bill.id)
+  return { ok: true }
 }
 
 export function recomputeBill(billId: string): void {

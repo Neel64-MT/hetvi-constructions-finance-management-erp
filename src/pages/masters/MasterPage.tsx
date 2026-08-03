@@ -10,7 +10,9 @@ import ConfirmDialog from '../../components/ConfirmDialog'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions, nameMap } from '../../lib/refs'
 import { formatCurrency } from '../../lib/format'
+import { isDirty } from '../../lib/dirty'
 import { useToast } from '../../components/Toast'
+import { blockNegativeNumberKeys, parseNonNegativeInput } from '../../lib/numbers'
 
 type Row = Record<string, any>
 
@@ -72,6 +74,8 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   }
 
   const save = () => {
+    const editKeys = config.fields.map((f) => f.name)
+    if (editing && !isDirty(form, editing, editKeys)) return
     if (!validate()) return
     const payload: Row = { status: editing?.status ?? 'active' }
     for (const f of config.fields) {
@@ -169,6 +173,8 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   }, [rows, filterField, filterValue])
 
   const activeCount = rows.filter((r) => r.status === 'active').length
+  const editKeys = config.fields.map((f) => f.name)
+  const canSaveEdit = !editing || isDirty(form, editing, editKeys)
 
   return (
     <div>
@@ -215,7 +221,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         footer={
           <>
             <button className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" onClick={save}>{editing ? 'Save changes' : `Create ${config.singular}`}</button>
+            <button className="btn btn--primary" onClick={save} disabled={!canSaveEdit}>
+              {editing ? 'Save changes' : `Create ${config.singular}`}
+            </button>
           </>
         }
       >
@@ -254,7 +262,21 @@ function FieldInput({
         <input className="input" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
       )}
       {field.type === 'number' && (
-        <input className="input" type="number" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step="any"
+          value={value ?? ''}
+          onKeyDown={blockNegativeNumberKeys}
+          onChange={(e) => {
+            const raw = e.target.value
+            if (raw === '') { onChange(''); return }
+            const n = parseNonNegativeInput(raw)
+            if (n == null) return
+            onChange(n)
+          }}
+        />
       )}
       {field.type === 'textarea' && (
         <textarea className="textarea" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />

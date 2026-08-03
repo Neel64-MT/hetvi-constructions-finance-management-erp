@@ -5,6 +5,7 @@ import { saveSettings, resetToSeed, clearAll } from '../data/store'
 import { PageHeader, Field } from '../components/ui'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
+import { blockNegativeNumberKeys, parseNonNegativeInput } from '../lib/numbers'
 
 export default function Settings() {
   const settings = useSettings()
@@ -30,8 +31,22 @@ export default function Settings() {
               <Field label="Company Name">
                 <input className="input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
               </Field>
-              <Field label="Opening Cash Balance" hint="Starting balance for the cash register running total">
-                <input className="input" type="number" value={openingCash} onChange={(e) => setOpeningCash(e.target.value)} />
+              <Field label="Opening Cash Balance" hint="Initial seed balance before any cash entries. Each day's opening is this seed plus all prior days' net movements (carry-forward).">
+                <input
+                  className="input"
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={openingCash}
+                  onKeyDown={blockNegativeNumberKeys}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    if (raw === '' || raw === '.') { setOpeningCash(raw); return }
+                    const n = parseNonNegativeInput(raw)
+                    if (n == null) return
+                    setOpeningCash(raw)
+                  }}
+                />
               </Field>
               <div><button className="btn btn--primary" onClick={save}><Save size={16} /> Save settings</button></div>
             </div>

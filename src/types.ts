@@ -13,8 +13,8 @@ export type BillDirection = 'inward' | 'outward'
 export type BillKind = 'purchase' | 'service'
 export type BillStatus = 'open' | 'partial' | 'closed'
 export type SettlementMode = 'cash' | 'bank'
-/** Distinguishes hand-entered rows from ones auto-created by a bill settlement. */
-export type EntrySource = 'manual' | 'bill'
+/** Distinguishes hand-entered rows from ones auto-created by a bill settlement or loan. */
+export type EntrySource = 'manual' | 'bill' | 'loan'
 
 export interface BaseRow {
   id: ID
@@ -29,6 +29,8 @@ export interface Bank extends BaseRow {
   ifsc: string
   branchAddress: string
   openingBalance: number
+  /** Credit card / CC limit; optional, defaults to 0. */
+  ccLimit?: number
   status: Status
   notes?: string
 }
@@ -185,6 +187,75 @@ export interface User extends BaseRow {
   role: string // roles TBD (Section 0)
 }
 
+// ---- Investors ------------------------------------------------------------
+
+export type InvestmentStatus = 'active' | 'completed' | 'profit_running'
+
+export interface Investor extends BaseRow {
+  name: string
+  phone: string
+  email?: string
+  status: Status
+}
+
+export interface Investment extends BaseRow {
+  investorId: ID
+  investmentAmount: number
+  tentativeDealPercent: number
+  givenAmount: number
+  pendingAmount: number
+  profitAmount: number
+  profitPercent: number
+  status: InvestmentStatus
+  /** Where investment capital is held — cash or a bank account. */
+  fundingMode: SettlementMode
+  bankId?: ID | null
+  notes?: string
+  date: string
+}
+
+export interface InvestmentTransaction extends BaseRow {
+  investmentId: ID
+  date: string
+  amount: number
+  paymentMode: SettlementMode
+  bankId?: ID | null
+  remarks?: string
+  runningGivenAmount: number
+  runningPendingAmount: number
+  runningProfitAmount: number
+  createdBy?: string
+  linkedCashEntryId?: ID | null
+  linkedBankEntryId?: ID | null
+}
+
+// ---- Loans ----------------------------------------------------------------
+
+export type LoanType = 'taken' | 'given'
+export type LoanSource = 'bank' | 'party'
+
+export interface Loan extends BaseRow {
+  loanType: LoanType
+  /** Required when loanType === 'taken'. */
+  loanSource?: LoanSource | null
+  /** Lender bank when taken from bank. */
+  bankId?: ID | null
+  /** Vendor id — taken from party or loan given. */
+  partyId?: ID | null
+  date: string
+  referenceNo?: string
+  title: string
+  amount: number
+  description?: string
+  remarks?: string
+  /** Cash or bank account credited (taken) or debited (given). */
+  paymentMode: SettlementMode
+  fundingBankId?: ID | null
+  linkedCashEntryId?: ID | null
+  linkedBankEntryId?: ID | null
+  status: Status
+}
+
 // ---- Settings -------------------------------------------------------------
 
 export interface Settings {
@@ -210,6 +281,10 @@ export interface Collections {
   cashEntries: CashEntry[]
   bills: Bill[]
   billSettlements: BillSettlement[]
+  investors: Investor[]
+  investments: Investment[]
+  investmentTransactions: InvestmentTransaction[]
+  loans: Loan[]
   users: User[]
 }
 

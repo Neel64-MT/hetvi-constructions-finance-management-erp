@@ -1,28 +1,61 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   BarChart, Bar, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
 import {
-  Landmark, Wallet, ArrowDownLeft, ArrowUpRight, TrendingUp, MapPin, ChevronRight,
+  Landmark, Wallet, ArrowDownLeft, ArrowUpRight, TrendingUp, MapPin, ChevronRight, ArrowLeft, RefreshCw,
 } from 'lucide-react'
 import { useCollection, useLookups, useSettings } from '../data/hooks'
-import { PageHeader } from '../components/ui'
+import { reloadFromStorage } from '../data/store'
+import { PageHeader, Field } from '../components/ui'
 import CountUp from '../components/CountUp'
-import { formatCurrency } from '../lib/format'
-import { bankBalance, cashBalance, openBillTotal } from '../lib/calc'
+import BalanceSheet from '../components/BalanceSheet'
+import { useToast } from '../components/Toast'
+import { formatCurrency, formatNumber, formatPnlDateShort, financialYearStartISO, financialYearEndISO } from '../lib/format'
+import { bankBalance, cashBalance, openBillTotal, pnlBySiteAndCategory, pnlForSite, buildBalanceSheet } from '../lib/calc'
 import { nameMap, nameFrom } from '../lib/refs'
 
 const CHART_COLORS = ['#f97316', '#ef4444', '#eab308', '#84cc16', '#3b82f6', '#8b5cf6', '#f59e0b', '#16a34a']
+
+/** Set true to show trend / category / bank / district chart cards. */
+const SHOW_DASHBOARD_CHARTS = false
+
+type ReportTab = 'pnl' | 'balance-sheet'
 
 export default function Dashboard() {
   const banks = useCollection('banks')
   const bankEntries = useCollection('bankEntries')
   const cashEntries = useCollection('cashEntries')
   const bills = useCollection('bills')
+  const investors = useCollection('investors')
+  const investments = useCollection('investments')
+  const investmentTransactions = useCollection('investmentTransactions')
+  const loans = useCollection('loans')
   const lookups = useLookups()
   const settings = useSettings()
+  const { toast } = useToast()
+
+  const [reportTab, setReportTab] = useState<ReportTab>('pnl')
+  const [pnlFrom, setPnlFrom] = useState(financialYearStartISO)
+  const [pnlTo, setPnlTo] = useState(financialYearEndISO)
+  const [pnlSiteId, setPnlSiteId] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshAnimationKey, setRefreshAnimationKey] = useState(0)
+
+  const refreshDashboard = () => {
+    if (refreshing) return
+    setRefreshing(true)
+    reloadFromStorage()
+    setPnlFrom(financialYearStartISO())
+    setPnlTo(financialYearEndISO())
+    setPnlSiteId(null)
+    // Remount KPI counters so unchanged values animate again after refresh.
+    setRefreshAnimationKey((key) => key + 1)
+    toast('Dashboard data refreshed')
+    window.setTimeout(() => setRefreshing(false), 400)
+  }
 
   const totalBank = banks.reduce((s, b) => s + bankBalance(b, bankEntries), 0)
   const totalCash = cashBalance(settings.openingCashBalance, cashEntries)
@@ -31,6 +64,7 @@ export default function Dashboard() {
 
   // Expense by category (bank + cash debits, expense flow)
   const expenseByCategory = useMemo(() => {
+    if (!SHOW_DASHBOARD_CHARTS) return [] as Array<{ name: string; value: number }>
     const expMap = nameMap(lookups.expenseCategories)
     const totals: Record<string, number> = {}
     const add = (catId: string | null | undefined, amt: number) => {
@@ -45,12 +79,15 @@ export default function Dashboard() {
 
   // Bank-wise balance
   const bankBalances = useMemo(
-    () => banks.map((b) => ({ name: b.name.split(' ')[0], full: b.name, value: bankBalance(b, bankEntries) })),
+    () => (SHOW_DASHBOARD_CHARTS
+      ? banks.map((b) => ({ name: b.name.split(' ')[0], full: b.name, value: bankBalance(b, bankEntries) }))
+      : []),
     [banks, bankEntries],
   )
 
   // Monthly credit/debit trend (bank + cash combined)
   const trend = useMemo(() => {
+    if (!SHOW_DASHBOARD_CHARTS) return [] as Array<{ month: string; credit: number; debit: number; label: string }>
     const buckets: Record<string, { month: string; credit: number; debit: number }> = {}
     const monthKey = (d: string) => (d ?? '').slice(0, 7)
     const push = (date: string, type: string, amount: number) => {
@@ -68,6 +105,7 @@ export default function Dashboard() {
 
   // District summary (from sites on cash+bank entries)
   const districtSummary = useMemo(() => {
+    if (!SHOW_DASHBOARD_CHARTS) return [] as Array<{ name: string; value: number }>
     const siteDistrict: Record<string, string> = {}
     lookups.sites.forEach((s) => { siteDistrict[s.id] = s.district || 'Unassigned' })
     const totals: Record<string, number> = {}
@@ -81,6 +119,73 @@ export default function Dashboard() {
     return Object.entries(totals).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 6)
   }, [bankEntries, cashEntries, lookups.sites])
 
+  const pnl = useMemo(
+    () => pnlBySiteAndCategory(
+      bankEntries,
+      cashEntries,
+      lookups.sites,
+      nameMap(lookups.expenseCategories),
+      pnlFrom,
+      pnlTo,
+    ),
+    [bankEntries, cashEntries, lookups.sites, lookups.expenseCategories, pnlFrom, pnlTo],
+  )
+
+  const sitePnl = useMemo(
+    () => (pnlSiteId
+      ? pnlForSite(
+        pnlSiteId,
+        bankEntries,
+        cashEntries,
+        nameMap(lookups.expenseCategories),
+        nameMap(lookups.incomeCategories),
+        pnlFrom,
+        pnlTo,
+      )
+      : null),
+    [pnlSiteId, bankEntries, cashEntries, lookups.expenseCategories, lookups.incomeCategories, pnlFrom, pnlTo],
+  )
+
+  const pnlSiteName = pnlSiteId
+    ? (lookups.sites.find((s) => s.id === pnlSiteId)?.name ?? 'Site')
+    : null
+
+  const balanceSheet = useMemo(
+    () => buildBalanceSheet({
+      investors,
+      investments,
+      investmentTransactions,
+      loans,
+      banks,
+      bankEntries,
+      cashEntries,
+      openingCash: settings.openingCashBalance,
+      expenseCategoryNames: nameMap(lookups.expenseCategories),
+      sites: lookups.sites,
+      investorNames: nameMap(lookups.investors),
+      bankNames: nameMap(banks),
+      partyNames: nameMap(lookups.vendors),
+      from: pnlFrom,
+      to: pnlTo,
+    }),
+    [
+      investors,
+      investments,
+      investmentTransactions,
+      loans,
+      banks,
+      bankEntries,
+      cashEntries,
+      settings.openingCashBalance,
+      lookups.expenseCategories,
+      lookups.sites,
+      lookups.investors,
+      lookups.vendors,
+      pnlFrom,
+      pnlTo,
+    ],
+  )
+
   const kpis = [
     { label: 'Total Bank Balance', num: totalBank, icon: <Landmark size={20} />, color: 'var(--orange)', to: '/bank', foot: `${banks.length} accounts` },
     { label: 'Total Cash Balance', num: totalCash, icon: <Wallet size={20} />, color: 'var(--lime)', to: '/cash', foot: `${cashEntries.length} entries` },
@@ -90,13 +195,36 @@ export default function Dashboard() {
 
   return (
     <div>
-      <PageHeader title="Financial Overview" />
+      <PageHeader
+        title="Financial Overview"
+        actions={
+          <button
+            type="button"
+            className="btn"
+            onClick={refreshDashboard}
+            disabled={refreshing}
+            title="Refresh dashboard data"
+          >
+            <RefreshCw size={16} className={refreshing ? 'spin' : undefined} />
+            Refresh
+          </button>
+        }
+      />
 
       <div className="kpi-grid">
         {kpis.map((k) => (
           <Link to={k.to} className="kpi" key={k.label} style={{ textDecoration: 'none', cursor: 'pointer' }}>
             <div className="kpi__top">
-              <div><div className="kpi__label">{k.label}</div><div className="kpi__value"><CountUp value={k.num} format={formatCurrency} /></div></div>
+              <div>
+                <div className="kpi__label">{k.label}</div>
+                <div className="kpi__value">
+                  <CountUp
+                    value={k.num}
+                    format={formatCurrency}
+                    replayKey={refreshAnimationKey}
+                  />
+                </div>
+              </div>
               <div className="kpi__icon" style={{ background: k.color }}>{k.icon}</div>
             </div>
             <div className="kpi__foot row row--between"><span>{k.foot}</span><ChevronRight size={14} /></div>
@@ -104,6 +232,7 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {SHOW_DASHBOARD_CHARTS && (
       <div className="dash-grid" style={{ marginBottom: 14 }}>
         {/* Monthly trend */}
         <div className="card">
@@ -146,7 +275,9 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+      )}
 
+      {SHOW_DASHBOARD_CHARTS && (
       <div className="dash-grid">
         {/* Bank-wise balance */}
         <div className="card">
@@ -195,6 +326,193 @@ export default function Dashboard() {
             )}
           </div>
         </div>
+      </div>
+      )}
+
+      {/* Profit & Loss / Balance Sheet — date-filtered; KPI cards / charts above are unchanged */}
+      <div className="card" style={{ marginTop: 14 }}>
+        {reportTab === 'pnl' && pnlSiteId ? (
+          <div className="pnl-back-wrap">
+            <button type="button" className="pnl-back-link" onClick={() => setPnlSiteId(null)}>
+              <ArrowLeft size={14} /> Back to Profit & Loss
+            </button>
+          </div>
+        ) : null}
+        <div className="card__head card__head--report">
+          <div className="card__head-main">
+            <div className="report-tabs">
+              <button
+                type="button"
+                className={`report-tab${reportTab === 'pnl' ? ' report-tab--active' : ''}`}
+                onClick={() => setReportTab('pnl')}
+              >
+                Profit & Loss
+              </button>
+              <button
+                type="button"
+                className={`report-tab${reportTab === 'balance-sheet' ? ' report-tab--active' : ''}`}
+                onClick={() => { setReportTab('balance-sheet'); setPnlSiteId(null) }}
+              >
+                Balance Sheet
+              </button>
+            </div>
+            <div className="card__title" style={{ marginTop: 8 }}>
+              {reportTab === 'balance-sheet'
+                ? 'Balance Sheet'
+                : pnlSiteName
+                  ? `${pnlSiteName} Income`
+                  : 'Profit & Loss'}
+            </div>
+            <div className="card__subtitle">
+              {reportTab === 'balance-sheet'
+                ? 'Liabilities and assets for the selected financial year'
+                : pnlSiteName
+                  ? `Expense and income by category — ${pnlSiteName} only`
+                  : 'Expense by category, income by site'}
+            </div>
+          </div>
+          <div className="card__head-filters">
+            <Field label="From date">
+              <input className="input" type="date" value={pnlFrom} onChange={(e) => setPnlFrom(e.target.value)} />
+            </Field>
+            <Field label="To date">
+              <input className="input" type="date" value={pnlTo} onChange={(e) => setPnlTo(e.target.value)} />
+            </Field>
+          </div>
+        </div>
+        <div className="card__body card__body--tight" style={{ padding: 0 }}>
+          {reportTab === 'balance-sheet' ? (
+            <BalanceSheet
+              from={pnlFrom}
+              to={pnlTo}
+              data={balanceSheet}
+            />
+          ) : pnlSiteId && sitePnl ? (
+            <PnlSheet
+              from={pnlFrom}
+              to={pnlTo}
+              expenseRows={sitePnl.expenseByCategory}
+              incomeRows={sitePnl.incomeByCategory}
+              totalExpense={sitePnl.totalExpense}
+              totalIncome={sitePnl.totalIncome}
+              profit={sitePnl.profit}
+            />
+          ) : (
+            <PnlSheet
+              from={pnlFrom}
+              to={pnlTo}
+              expenseRows={pnl.expenseByCategory}
+              incomeRows={pnl.incomeBySite.map((r) => ({
+                siteId: r.siteId,
+                name: r.name.endsWith(' Income') ? r.name : `${r.name} Income`,
+                value: r.value,
+              }))}
+              totalExpense={pnl.totalExpense}
+              totalIncome={pnl.totalIncome}
+              profit={pnl.profit}
+              onIncomeRowClick={(siteId) => setPnlSiteId(siteId)}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+type PnlIncomeRow = { name: string; value: number; siteId?: string; categoryId?: string }
+
+function PnlSheet({
+  from,
+  to,
+  expenseRows,
+  incomeRows,
+  totalExpense,
+  totalIncome,
+  profit,
+  onIncomeRowClick,
+}: {
+  from: string
+  to: string
+  expenseRows: PnlIncomeRow[]
+  incomeRows: PnlIncomeRow[]
+  totalExpense: number
+  totalIncome: number
+  profit: number
+  onIncomeRowClick?: (siteId: string) => void
+}) {
+  return (
+    <div className="pnl-sheet">
+      <div className="pnl-sheet__range">
+        {formatPnlDateShort(from)} to {formatPnlDateShort(to)}
+      </div>
+      <div className="pnl-sheet__grid">
+        <PnlPanel
+          title="Expense"
+          total={totalExpense}
+          rows={expenseRows}
+          emptyLabel="No expense in this period."
+        />
+        <PnlPanel
+          title="Income"
+          total={totalIncome}
+          rows={incomeRows}
+          emptyLabel="No income in this period."
+          onRowClick={onIncomeRowClick
+            ? (row) => { if (row.siteId) onIncomeRowClick(row.siteId) }
+            : undefined}
+        />
+      </div>
+      <div className="pnl-sheet__profit">
+        <span>Profit</span>
+        <span className="mono">{formatNumber(profit)}</span>
+      </div>
+    </div>
+  )
+}
+
+function PnlPanel({
+  title,
+  total,
+  rows,
+  emptyLabel,
+  onRowClick,
+}: {
+  title: string
+  total: number
+  rows: PnlIncomeRow[]
+  emptyLabel: string
+  onRowClick?: (row: PnlIncomeRow) => void
+}) {
+  return (
+    <div className="pnl-sheet__panel">
+      <div className="pnl-sheet__panel-head">
+        <span>{title}</span>
+        <span className="mono">{formatNumber(total)}</span>
+      </div>
+      <div className="pnl-sheet__panel-body">
+        {rows.length === 0 ? (
+          <div className="pnl-sheet__empty">{emptyLabel}</div>
+        ) : (
+          rows.map((row) => (
+            <div
+              key={row.siteId ?? row.categoryId ?? row.name}
+              className={`pnl-sheet__row${onRowClick && row.siteId ? ' pnl-sheet__row--clickable' : ''}`}
+              role={onRowClick && row.siteId ? 'button' : undefined}
+              tabIndex={onRowClick && row.siteId ? 0 : undefined}
+              onClick={onRowClick && row.siteId ? () => onRowClick(row) : undefined}
+              onKeyDown={onRowClick && row.siteId ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick(row) }
+              } : undefined}
+            >
+              <span className={onRowClick && row.siteId ? 'pnl-sheet__link' : undefined}>{row.name}</span>
+              <span className="mono">{formatNumber(row.value)}</span>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="pnl-sheet__panel-foot">
+        <span>Total</span>
+        <span className="mono">{formatNumber(total)}</span>
       </div>
     </div>
   )
