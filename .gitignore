@@ -7,7 +7,7 @@ dist-ssr
 .DS_Store
 *.log
 
-# Env files (keep examples tracked)
+# Env files — ignore .env and any .env.* (keep examples tracked)
 .env
 .env.*
 !.env.example
