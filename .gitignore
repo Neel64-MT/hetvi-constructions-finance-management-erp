@@ -6,4 +6,8 @@ dist-ssr
 !.vscode/extensions.json
 .DS_Store
 *.log
+
+# Env files (keep examples tracked)
 .env
+.env.*
+!.env.example
