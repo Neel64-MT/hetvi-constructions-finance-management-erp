@@ -1,8 +1,8 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/dist/
-const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/dist/'
+// Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/
+const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/'
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
