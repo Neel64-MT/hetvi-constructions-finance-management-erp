@@ -79,7 +79,7 @@ export default function Signup() {
     <AuthShell>
       <form className="login-card" onSubmit={submit} noValidate>
         <div className="login-lockup" aria-label="Hetvi Construction Limited">
-          <img className="login-lockup__mark" src="/brand-mark.svg" alt="" />
+          <img className="login-lockup__mark" src={`${import.meta.env.BASE_URL}brand-mark.svg`} alt="" />
           <div className="login-lockup__text">Hetvi Construction Limited</div>
         </div>
 
