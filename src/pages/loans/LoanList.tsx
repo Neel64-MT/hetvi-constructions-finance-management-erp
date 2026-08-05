@@ -19,6 +19,8 @@ import {
   validateLoanInput,
   type LoanInput,
 } from '../../lib/loans'
+import { isApiEnabled } from '../../config/env'
+import LoanListApi from './LoanListApi'
 
 interface LoanForm {
   loanType: LoanType
@@ -108,7 +110,7 @@ function inputFromForm(form: LoanForm): LoanInput {
   }
 }
 
-export default function LoanList() {
+function LoanListDemo() {
   const loans = useCollection('loans')
   const banks = useCollection('banks')
   const lookups = useLookups()
@@ -588,4 +590,9 @@ export default function LoanList() {
       />
     </div>
   )
+}
+
+export default function LoanList() {
+  if (isApiEnabled()) return <LoanListApi />
+  return <LoanListDemo />
 }

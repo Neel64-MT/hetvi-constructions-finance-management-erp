@@ -113,6 +113,7 @@ textarea {
   border-radius: 24px;
   box-shadow: var(--shadow);
   overflow: hidden;
+  position: relative;
 }
 
 .content {
@@ -121,6 +122,142 @@ textarea {
   padding: 26px 30px 40px;
   container-type: inline-size;
   container-name: page;
+}
+
+/* ---- Page loading inset (route data fetch) -------------------------------- */
+
+.page-loading-inset {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+  pointer-events: all;
+}
+
+.page-loading-inset--fullscreen {
+  /* same as base — kept for App session bootstrap */
+}
+
+.loader {
+  position: relative;
+  width: 75px;
+  height: 100px;
+}
+
+.loader__bar {
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 50%;
+  background: var(--accent);
+  transform-origin: center bottom;
+  box-shadow: 1px 1px 0 rgba(1, 164, 82, 0.25);
+}
+
+.loader__bar:nth-child(1) {
+  left: 0;
+  transform: scale(1, 0.2);
+  animation: barUp1 4s infinite;
+}
+
+.loader__bar:nth-child(2) {
+  left: 15px;
+  transform: scale(1, 0.4);
+  animation: barUp2 4s infinite;
+}
+
+.loader__bar:nth-child(3) {
+  left: 30px;
+  transform: scale(1, 0.6);
+  animation: barUp3 4s infinite;
+}
+
+.loader__bar:nth-child(4) {
+  left: 45px;
+  transform: scale(1, 0.8);
+  animation: barUp4 4s infinite;
+}
+
+.loader__bar:nth-child(5) {
+  left: 60px;
+  transform: scale(1, 1);
+  animation: barUp5 4s infinite;
+}
+
+.loader__ball {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  animation: ball624 4s infinite;
+}
+
+@keyframes ball624 {
+  0% { transform: translate(0, 0); }
+  5% { transform: translate(8px, -14px); }
+  10% { transform: translate(15px, -10px); }
+  17% { transform: translate(23px, -24px); }
+  20% { transform: translate(30px, -20px); }
+  27% { transform: translate(38px, -34px); }
+  30% { transform: translate(45px, -30px); }
+  37% { transform: translate(53px, -44px); }
+  40% { transform: translate(60px, -40px); }
+  50% { transform: translate(60px, 0); }
+  57% { transform: translate(53px, -14px); }
+  60% { transform: translate(45px, -10px); }
+  67% { transform: translate(37px, -24px); }
+  70% { transform: translate(30px, -20px); }
+  77% { transform: translate(22px, -34px); }
+  80% { transform: translate(15px, -30px); }
+  87% { transform: translate(7px, -44px); }
+  90% { transform: translate(0, -40px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes barUp1 {
+  0% { transform: scale(1, 0.2); }
+  40% { transform: scale(1, 0.2); }
+  50% { transform: scale(1, 1); }
+  90% { transform: scale(1, 1); }
+  100% { transform: scale(1, 0.2); }
+}
+
+@keyframes barUp2 {
+  0% { transform: scale(1, 0.4); }
+  40% { transform: scale(1, 0.4); }
+  50% { transform: scale(1, 0.8); }
+  90% { transform: scale(1, 0.8); }
+  100% { transform: scale(1, 0.4); }
+}
+
+@keyframes barUp3 {
+  0% { transform: scale(1, 0.6); }
+  100% { transform: scale(1, 0.6); }
+}
+
+@keyframes barUp4 {
+  0% { transform: scale(1, 0.8); }
+  40% { transform: scale(1, 0.8); }
+  50% { transform: scale(1, 0.4); }
+  90% { transform: scale(1, 0.4); }
+  100% { transform: scale(1, 0.8); }
+}
+
+@keyframes barUp5 {
+  0% { transform: scale(1, 1); }
+  40% { transform: scale(1, 1); }
+  50% { transform: scale(1, 0.2); }
+  90% { transform: scale(1, 0.2); }
+  100% { transform: scale(1, 1); }
 }
 
 /* ---- Sidebar ------------------------------------------------------------- */
@@ -134,34 +271,34 @@ textarea {
   flex-direction: column;
   padding: 20px 14px;
   color: var(--sidebar-fg);
-  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    width 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    padding 0.38s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: width;
   overflow: hidden;
 }
 
 /* ---- Collapsed sidebar (icon rail) --------------------------------------- */
-/* The panel width and labels (max-width) transition, so closing glides.
-   Nav items become compact, uniform icon buttons — active items don't balloon. */
 .sidebar--collapsed {
-  width: 82px;
+  width: 76px;
+  padding: 16px 10px;
+  align-items: center;
 }
 
+/*
+ * Brand: keep the mark left-aligned while the wordmark is still mounted so it
+ * doesn't slide over "FinERP". Recenter only after sidebar--hide-brand.
+ */
 .sidebar--collapsed .sidebar__brand {
-  /* Same footprint when open/closed so the mark never slides. */
   justify-content: flex-start;
+  align-items: center;
   gap: 0;
   padding: 6px 8px 20px;
+  width: 100%;
+  min-height: auto;
+  overflow: hidden;
 }
 
-.sidebar--collapsed .brand__text {
-  max-width: 0;
-  opacity: 0;
-  pointer-events: none;
-  /* Fade out in place — same hide effect as labels, no layout push on the mark. */
-  transition: max-width 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
-}
-
-/* Collapsed: identical geometry to expanded — no size or translate tweens. */
 .sidebar--collapsed .brand__mark {
   width: 42px;
   height: 42px;
@@ -169,47 +306,147 @@ textarea {
   border-radius: 11px;
   box-shadow: none;
   flex-shrink: 0;
-  transform: none;
+  margin: 0;
 }
 
-/* Items stay full-width; the leading icon glides to centre via a GPU transform
-   (composited, so it stays smooth even while the panel width is animating). */
+.sidebar--collapsed.sidebar--hide-brand .sidebar__brand {
+  justify-content: center;
+  padding: 4px 0 16px;
+}
+
+.sidebar--collapsed.sidebar--hide-brand .brand__mark {
+  margin: 0 auto;
+}
+
+.sidebar--collapsed .sidebar__nav {
+  width: 100%;
+  align-items: center;
+  padding-right: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar--collapsed .sidebar__nav::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.sidebar--collapsed .nav-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .sidebar--collapsed .nav-item,
-.sidebar--collapsed .nav-sub,
 .sidebar--collapsed .sidebar__footer .nav-item {
+  width: 44px;
+  min-width: 44px;
+  padding: 13px 0;
   gap: 0;
+  justify-content: center;
+  align-items: center;
+  border-radius: 12px;
+  margin: 0 auto;
+  overflow: hidden;
 }
 
 .sidebar--collapsed .nav-item > svg:first-child {
-  transform: translateX(6px);
+  transform: none;
+  margin: 0;
 }
 
 .sidebar--collapsed .nav-item.active {
   box-shadow: none;
 }
 
-.sidebar--collapsed .user-chip {
-  flex-direction: column;
-  gap: 10px;
-  padding: 10px 0;
-}
-
-.sidebar--collapsed .nav-item__label {
-  max-width: 0;
+.sidebar--collapsed .nav-group__children {
+  max-height: 0 !important;
+  margin: 0;
+  padding: 0;
   opacity: 0;
+  border-left-color: transparent;
+  pointer-events: none;
 }
 
-.sidebar--collapsed .nav-caret {
+.sidebar--collapsed .sidebar__footer {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.sidebar--collapsed .sidebar__divider {
+  width: 36px;
+  margin: 8px auto;
+}
+
+/*
+ * Profile chip: stay in a row (avatar | meta | logout) while labels linger so
+ * text clips like nav labels instead of stacking/centering in the narrow rail.
+ * Stack into the icon column only after sidebar--hide-labels.
+ */
+.sidebar--collapsed .user-chip {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 8px;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.sidebar--collapsed .user-chip__avatar {
+  flex-shrink: 0;
+}
+
+.sidebar--collapsed .user-chip__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
+}
+
+.sidebar--collapsed .user-chip .icon-btn-dark {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.sidebar--collapsed.sidebar--hide-labels .user-chip {
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.sidebar--collapsed.sidebar--hide-labels .user-chip .icon-btn-dark {
+  margin: 0 auto;
+}
+
+/* Applied after delayed hide so labels/wordmark stay mounted briefly */
+.sidebar--hide-labels .user-chip__meta,
+.sidebar--hide-labels .nav-item__label,
+.sidebar--hide-labels .nav-caret {
+  display: none;
+}
+
+.sidebar--hide-brand .brand__text {
   display: none;
 }
 
 .brand__text {
-  transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+  transition:
+    max-width 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.22s ease;
   max-width: 180px;
   white-space: nowrap;
   overflow: hidden;
-  /* Sit to the right of the mark without participating in flex reflow,
-     so collapsing the label never nudges the icon. */
   position: absolute;
   left: calc(8px + 42px + 11px);
   top: 6px;
@@ -233,16 +470,22 @@ textarea {
   width: 42px;
   height: 42px;
   border-radius: 11px;
-  object-fit: contain;
-  object-position: center;
-  padding: 7px;
   box-sizing: border-box;
-  background: #fff;
-  display: block;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
   box-shadow: 0 4px 14px rgba(1, 164, 82, 0.28);
-  /* Only soften the glow on collapse — never animate position/size. */
   transition: box-shadow 0.26s ease;
+}
+
+.brand-mark {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  user-select: none;
 }
 
 .brand__name {
@@ -255,17 +498,6 @@ textarea {
 
 .brand__name span {
   color: var(--accent);
-}
-
-.brand__subtitle {
-  color: var(--sidebar-fg-muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .sidebar__nav {
@@ -300,7 +532,15 @@ textarea {
   text-align: left;
   font-size: 13.5px;
   font-weight: 600;
-  transition: background 0.15s, color 0.15s, padding 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    width 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    min-width 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    padding 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    gap 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+    margin 0.38s cubic-bezier(0.4, 0, 0.2, 1),
+    justify-content 0.28s ease;
 }
 
 .nav-item:hover {
@@ -318,9 +558,8 @@ textarea {
   background: var(--sidebar-active);
 }
 
-/* leading nav icon — glides to centre on the GPU when the sidebar collapses */
 .nav-item > svg:first-child {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
   flex-shrink: 0;
 }
 
@@ -329,12 +568,18 @@ textarea {
   max-width: 200px;
   overflow: hidden;
   white-space: nowrap;
-  /* fade out fast so labels vanish cleanly instead of getting clipped mid-slide */
-  transition: max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.12s ease;
+  transition:
+    max-width 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease,
+    flex 0.36s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .nav-caret {
-  transition: transform 0.18s, max-width 0.2s ease, opacity 0.18s ease;
+  transition:
+    transform 0.18s,
+    max-width 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s ease,
+    margin 0.32s ease;
   opacity: 0.7;
   max-width: 20px;
   overflow: hidden;
@@ -354,7 +599,13 @@ textarea {
   border-left: 1px solid #2c3040;
   overflow: hidden;
   max-height: 640px;
-  transition: max-height 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, margin 0.24s ease;
+  opacity: 1;
+  transition:
+    max-height 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s ease,
+    margin 0.32s ease,
+    padding 0.32s ease,
+    border-color 0.24s ease;
 }
 
 .nav-sub {
@@ -431,6 +682,18 @@ textarea {
   gap: 10px;
   padding: 8px;
   border-radius: 12px;
+  transition: gap 0.32s ease, padding 0.32s ease;
+}
+
+.user-chip__meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  max-width: 160px;
+  transition:
+    max-width 0.36s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.28s ease,
+    margin 0.32s ease;
 }
 
 .user-chip__avatar {
@@ -451,11 +714,17 @@ textarea {
   font-weight: 700;
   font-size: 13px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-chip__role {
   color: var(--sidebar-fg-muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .icon-btn-dark {
@@ -1087,6 +1356,38 @@ input[type='number']::-webkit-inner-spin-button {
   font-weight: 700;
 }
 
+.password-input {
+  position: relative;
+  width: 100%;
+}
+
+.password-input__field {
+  padding-right: 42px;
+}
+
+.password-input__toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+}
+
+.password-input__toggle:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+
 .radio-row {
   display: flex;
   gap: 8px;
@@ -1202,6 +1503,12 @@ input[type='number']::-webkit-inner-spin-button {
   max-height: 280px;
   display: flex;
   flex-direction: column;
+}
+
+.ss__menu--portal {
+  position: fixed;
+  z-index: 200;
+  right: auto;
 }
 
 .ss__search {
@@ -1367,6 +1674,43 @@ input[type='number']::-webkit-inner-spin-button {
   white-space: nowrap;
 }
 
+.table th.sortable {
+  padding: 0;
+}
+
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.table th.num .th-sort {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.th-sort:hover {
+  color: var(--text);
+}
+
+.th-sort.is-active {
+  color: var(--text);
+}
+
+.th-sort__icon {
+  flex-shrink: 0;
+}
+
 .table .actions-cell {
   text-align: right;
   white-space: nowrap;
@@ -1383,6 +1727,31 @@ input[type='number']::-webkit-inner-spin-button {
 
 .cell-muted {
   color: var(--text-muted);
+}
+
+/* Text-style button/link for table cells (Party, file names, etc.) */
+.linkish {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.linkish:hover {
+  color: #2563eb;
+}
+
+.linkish:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .amount-pos {
@@ -1409,9 +1778,29 @@ input[type='number']::-webkit-inner-spin-button {
   font-size: 12.5px;
 }
 
+.pagination__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.pagination__size-label {
+  white-space: nowrap;
+}
+
+.pagination__size-select {
+  width: auto;
+  min-width: 72px;
+  padding: 4px 28px 4px 10px;
+  font-size: 12.5px;
+  height: 32px;
+}
+
 .pagination__controls {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
 }
 
@@ -1659,6 +2048,110 @@ input[type='number']::-webkit-inner-spin-button {
   gap: 10px;
 }
 
+/* ---- Bank entry import progress (bottom-right) --------------------------- */
+
+.bank-import-progress {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 190;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 12px 12px 12px 14px;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+}
+
+.bank-import-progress__main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.bank-import-progress__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.bank-import-progress__meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bank-import-progress__bar {
+  margin-top: 8px;
+  height: 6px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.bank-import-progress__bar-fill {
+  height: 100%;
+  background: var(--blue);
+  transition: width 160ms linear;
+}
+
+.bank-import-progress__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.bank-import-progress__counts .ok {
+  color: var(--green);
+}
+
+.bank-import-progress__counts .fail {
+  color: var(--red);
+}
+
+.bank-import-progress__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bank-import-dropzone {
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  padding: 22px 16px;
+  text-align: center;
+  background: var(--surface-2);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.bank-import-dropzone.is-dragover {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, var(--surface-2));
+}
+
+.bank-import-dropzone.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
 .toast {
   display: flex;
   align-items: center;
@@ -1709,6 +2202,10 @@ input[type='number']::-webkit-inner-spin-button {
   background: var(--blue);
 }
 
+.toast--warning .toast__icon {
+  background: var(--amber);
+}
+
 .toast__msg {
   flex: 1;
 }
@@ -1757,11 +2254,13 @@ input[type='number']::-webkit-inner-spin-button {
   padding: 56px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
 }
 
-.login-hero__top {
-  min-height: 72px;
+.login-hero__copy {
+  max-width: 460px;
 }
 
 .login-hero__brand {
@@ -1788,29 +2287,14 @@ input[type='number']::-webkit-inner-spin-button {
   line-height: 1.1;
   letter-spacing: -1px;
   max-width: 460px;
+  margin: 0 auto;
 }
 
 .login-hero__sub {
   color: rgba(255, 255, 255, 0.82);
   font-size: 15px;
   max-width: 420px;
-  margin-top: 14px;
-}
-
-.login-hero__stats {
-  display: flex;
-  gap: 34px;
-}
-
-.login-hero__stat b {
-  display: block;
-  font-size: 26px;
-  font-variant-numeric: tabular-nums;
-}
-
-.login-hero__stat span {
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 13px;
+  margin: 14px auto 0;
 }
 
 .login-panel {
@@ -1833,10 +2317,12 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .login-lockup__mark {
-  width: 26px;
-  height: 38px;
-  object-fit: contain;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 18px;
   flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(1, 164, 82, 0.22);
 }
 
 .login-lockup__text {
@@ -1881,6 +2367,18 @@ input[type='number']::-webkit-inner-spin-button {
   height: 15px;
   accent-color: var(--accent);
   cursor: pointer;
+}
+
+.login-forgot {
+  font-size: 13px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.login-forgot:hover {
+  text-decoration: underline;
 }
 
 .login-switch {
@@ -2128,8 +2626,22 @@ input[type='number']::-webkit-inner-spin-button {
   grid-template-columns: 1fr 1fr;
 }
 
+.bs-sheet__col {
+  display: flex;
+  flex-direction: column;
+}
+
 .bs-sheet__col + .bs-sheet__col {
   border-left: 1px solid var(--border);
+}
+
+/* Keeps Profit / grand totals pinned to the bottom so both columns line up. */
+.bs-sheet__col-foot {
+  margin-top: auto;
+}
+
+.bs-sheet__col-foot > .bs-section:last-child {
+  border-bottom: none;
 }
 
 .bs-sheet__col-head {

@@ -1,7 +1,12 @@
-import * as XLSX from 'xlsx'
+type XlsxModule = typeof import('xlsx')
+
+async function loadXlsx(): Promise<XlsxModule> {
+  return import('xlsx')
+}
 
 /** Read the first sheet of an uploaded .xlsx/.csv into row objects keyed by header. */
-export function parseSpreadsheet(file: File): Promise<Record<string, string>[]> {
+export async function parseSpreadsheet(file: File): Promise<Record<string, string>[]> {
+  const XLSX = await loadXlsx()
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
@@ -20,12 +25,16 @@ export function parseSpreadsheet(file: File): Promise<Record<string, string>[]> 
 }
 
 /** Download rows as an .xlsx file (also used for blank templates). */
-export function downloadSheet(filename: string, rows: Record<string, any>[], headers?: string[]) {
+export async function downloadSheet(
+  filename: string,
+  rows: Record<string, any>[],
+  headers?: string[],
+): Promise<void> {
+  const XLSX = await loadXlsx()
   const ws = headers
     ? XLSX.utils.json_to_sheet(rows.length ? rows : [{}], { header: headers })
     : XLSX.utils.json_to_sheet(rows)
   if (headers && rows.length === 0) {
-    // ensure header-only template
     XLSX.utils.sheet_add_aoa(ws, [headers], { origin: 'A1' })
   }
   const wb = XLSX.utils.book_new()

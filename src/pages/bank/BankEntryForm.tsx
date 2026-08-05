@@ -4,6 +4,7 @@ import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
+import { isApiEnabled } from '../../config/env'
 
 export type BankForm = Partial<BankEntry>
 
@@ -16,8 +17,10 @@ interface Props {
 
 export default function BankEntryForm({ value, errors, lookups, onChange }: Props) {
   const flow: FlowType = value.flowType ?? 'expense'
-  const categories = flow === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-  const subCategories = flow === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
+  const apiMode = isApiEnabled()
+  const showCategories = flow === 'expense'
+  const categories = apiMode ? lookups.categories : lookups.expenseCategories
+  const subCategories = apiMode ? lookups.subCategories : lookups.expenseSubCategories
   const subOptions = subCategories.filter((s) => s.categoryId === value.categoryId)
 
   const set = (patch: BankForm) => onChange(patch)
@@ -82,28 +85,32 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
 
-      <Field label={flow === 'income' ? 'Income Category' : 'Expense Category'} error={errors.categoryId}>
-        <SearchSelect
-          options={toOptions(categories, { selectedId: value.categoryId })}
-          value={value.categoryId ?? null}
-          onChange={(v) => set({ categoryId: v, subCategoryId: null })}
-          placeholder="Select category…"
-        />
-      </Field>
+      {showCategories && (
+        <>
+          <Field label="Expense Category" error={errors.categoryId}>
+            <SearchSelect
+              options={toOptions(categories, { selectedId: value.categoryId })}
+              value={value.categoryId ?? null}
+              onChange={(v) => set({ categoryId: v, subCategoryId: null })}
+              placeholder="Select category…"
+            />
+          </Field>
 
-      <Field
-        label={flow === 'income' ? 'Income Sub Category' : 'Expense Sub Category'}
-        hint={value.categoryId ? undefined : 'Select a category first'}
-        error={errors.subCategoryId}
-      >
-        <SearchSelect
-          options={toOptions(subOptions, { selectedId: value.subCategoryId })}
-          value={value.subCategoryId ?? null}
-          onChange={(v) => set({ subCategoryId: v })}
-          disabled={!value.categoryId}
-          placeholder="Select sub category…"
-        />
-      </Field>
+          <Field
+            label="Expense Sub Category"
+            hint={value.categoryId ? undefined : 'Select a category first'}
+            error={errors.subCategoryId}
+          >
+            <SearchSelect
+              options={toOptions(subOptions, { selectedId: value.subCategoryId })}
+              value={value.subCategoryId ?? null}
+              onChange={(v) => set({ subCategoryId: v })}
+              disabled={!value.categoryId}
+              placeholder="Select sub category…"
+            />
+          </Field>
+        </>
+      )}
       <Field label="Vendor (Contractor)" error={errors.vendorId}>
         <SearchSelect
           options={toOptions(lookups.vendors, { selectedId: value.vendorId })}
@@ -141,6 +148,10 @@ export default function BankEntryForm({ value, errors, lookups, onChange }: Prop
       <Field label="Notes" full>
         <textarea className="textarea" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
       </Field>
+      <label className="row" style={{ gap: 8, alignItems: 'center', flexDirection: 'row', minHeight: 38 }}>
+        <input type="checkbox" checked={value.refundApply ?? false} onChange={(e) => set({ refundApply: e.target.checked })} />
+        <span className="field__label" style={{ margin: 0 }}>Refund</span>
+      </label>
     </div>
   )
 }

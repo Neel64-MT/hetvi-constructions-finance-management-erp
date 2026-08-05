@@ -11,10 +11,11 @@ export type CapexOpex = 'capex' | 'opex' | 'other'
 export type FlowType = 'income' | 'expense'
 export type BillDirection = 'inward' | 'outward'
 export type BillKind = 'purchase' | 'service'
+export type CommissionBase = 'net' | 'total'
 export type BillStatus = 'open' | 'partial' | 'closed'
 export type SettlementMode = 'cash' | 'bank'
 /** Distinguishes hand-entered rows from ones auto-created by a bill settlement or loan. */
-export type EntrySource = 'manual' | 'bill' | 'loan'
+export type EntrySource = 'manual' | 'bill' | 'loan' | 'investment' | 'transfer' | 'refund' | 'import'
 
 export interface BaseRow {
   id: ID
@@ -25,6 +26,7 @@ export interface BaseRow {
 
 export interface Bank extends BaseRow {
   name: string
+  accountName?: string
   accountNumber: string
   ifsc: string
   branchAddress: string
@@ -35,17 +37,20 @@ export interface Bank extends BaseRow {
   notes?: string
 }
 
-export interface IncomeCategory extends BaseRow {
+export interface Partner extends BaseRow {
   name: string
-  description?: string
+  contactPerson?: string | null
+  mobile?: string | null
+  email?: string | null
+  gstNumber?: string | null
+  panNumber?: string | null
+  address?: string | null
+  city?: string | null
+  state?: string | null
+  pincode?: string | null
+  notes?: string | null
   status: Status
-}
-
-export interface IncomeSubCategory extends BaseRow {
-  name: string
-  categoryId: ID // FK -> IncomeCategory
-  description?: string
-  status: Status
+  updatedAt?: string
 }
 
 export interface ExpenseCategory extends BaseRow {
@@ -63,8 +68,15 @@ export interface ExpenseSubCategory extends BaseRow {
 
 export interface Site extends BaseRow {
   name: string
+  parentSiteId?: string | null
   district?: string
   notes?: string
+  status: Status
+}
+
+export interface SecondarySite extends BaseRow {
+  name: string
+  siteId: ID
   status: Status
 }
 
@@ -102,6 +114,66 @@ export interface Item extends BaseRow {
   status: Status
 }
 
+/** Phase 2 unified masters (API-backed). */
+export interface District extends BaseRow {
+  name: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Category extends BaseRow {
+  name: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface SubCategory extends BaseRow {
+  name: string
+  categoryId: ID
+  categoryName?: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Agency extends BaseRow {
+  name: string
+  districtId: ID
+  districtName?: string
+  status: Status
+  updatedAt?: string
+}
+
+export interface Role extends BaseRow {
+  code: string
+  name: string
+  description?: string
+  isSystem: boolean
+  isActive: boolean
+  updatedAt?: string
+}
+
+export interface RoleDetail extends Role {
+  permissionIds: string[]
+}
+
+/** Admin user list/detail from API (no password). */
+export interface AdminUser extends BaseRow {
+  name: string
+  email: string
+  phone?: string
+  isActive: boolean
+  roleId: string
+  roleCode: string
+  roles: string[]
+  displayRole: string
+  districtId?: string
+  districtName?: string
+  agencyId?: string
+  agencyName?: string
+  updatedAt?: string
+  lastLoginAt?: string
+}
+
 // ---- Transactions ---------------------------------------------------------
 
 export interface BankEntry extends BaseRow {
@@ -122,7 +194,10 @@ export interface BankEntry extends BaseRow {
   reference?: string
   notes?: string
   source: EntrySource
+  refundApply: boolean
   billId?: ID | null // set when source === 'bill'
+  transferId?: ID | null
+  refundOfEntryId?: ID | null
 }
 
 export interface CashEntry extends BaseRow {
@@ -135,12 +210,16 @@ export interface CashEntry extends BaseRow {
   subCategoryId?: ID | null
   vendorId?: ID | null
   siteId?: ID | null
+  refSiteId?: ID | null
   receiverEmployeeId?: ID | null
   paymentByEmployeeId?: ID | null
   capexOpex: CapexOpex
   notes?: string
   source: EntrySource
+  refundApply: boolean
   billId?: ID | null
+  transferId?: ID | null
+  refundOfEntryId?: ID | null
 }
 
 // ---- Bills ----------------------------------------------------------------
@@ -159,12 +238,14 @@ export interface Bill extends BaseRow {
   totalAmount: number
   commissionPercent: number
   commissionAmount: number
+  commissionBase: CommissionBase
   tdsPercent: number
   tdsAmount: number
   billKind: BillKind
   initialDueAmount: number // Receivable (inward) or Payable (outward)
   remainingAmount: number
   status: BillStatus
+  refundApply?: boolean
   notes?: string
 }
 
@@ -263,15 +344,44 @@ export interface Settings {
   companyName: string
 }
 
+export interface ApiSettings {
+  company: {
+    companyName: string
+    address?: string
+    gstin?: string
+    openingCashBalance?: number
+  }
+  application: {
+    appName: string
+    locale: string
+  }
+  financialYear: {
+    startMonth: number
+    endMonth: number
+    label?: string
+  }
+  preferences: {
+    dateFormat: string
+    currency: string
+    timeZone: string
+    theme: string | null
+  }
+}
+
 // ---- DB shape -------------------------------------------------------------
 
 export interface Collections {
   banks: Bank[]
-  incomeCategories: IncomeCategory[]
-  incomeSubCategories: IncomeSubCategory[]
+  districts: District[]
+  categories: Category[]
+  subCategories: SubCategory[]
+  agencies: Agency[]
+  roles: Role[]
+  partners: Partner[]
   expenseCategories: ExpenseCategory[]
   expenseSubCategories: ExpenseSubCategory[]
   sites: Site[]
+  secondarySites: SecondarySite[]
   employeeCategories: EmployeeCategory[]
   employees: Employee[]
   vendorCategories: VendorCategory[]

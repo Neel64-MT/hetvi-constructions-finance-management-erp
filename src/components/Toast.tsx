@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, X, Info } from 'lucide-react'
+import { Check, X, Info, AlertTriangle } from 'lucide-react'
 
-type ToastKind = 'success' | 'error' | 'info'
+type ToastKind = 'success' | 'error' | 'info' | 'warning'
 interface ToastItem { id: number; kind: ToastKind; msg: string }
 
 interface ToastCtx {
@@ -40,6 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {t.kind === 'success' && <Check size={15} />}
               {t.kind === 'error' && <X size={15} />}
               {t.kind === 'info' && <Info size={15} />}
+              {t.kind === 'warning' && <AlertTriangle size={15} />}
             </span>
             <span className="toast__msg">{t.msg}</span>
           </div>

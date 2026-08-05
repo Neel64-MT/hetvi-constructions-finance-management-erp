@@ -13,24 +13,27 @@ import CollapsibleFilterPanel from '../../components/CollapsibleFilterPanel'
 import CountUp from '../../components/CountUp'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
-import { formatCurrency, formatDate, todayISO, monthStartISO } from '../../lib/format'
+import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import {
   registerTotals, runningBalanceById, incomeAmount, expenseAmount,
   openingBeforeDate, balanceAsOf,
 } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
 import { norm, resolveByName } from '../../lib/excel'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import CashEntryForm, { type CashForm } from './CashEntryForm'
 
 const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
-  categoryId: null, subCategoryId: null, vendorId: null, siteId: null,
+  categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
+  refundApply: false,
 })
 
 const CASH_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
-  'vendorId', 'siteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
+  'refundApply',
 ]
 
 const IMPORT_HEADERS = [
@@ -42,7 +45,15 @@ const EXPORT_HEADERS = [
   'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Site', 'Party', 'Class', 'Notes',
 ]
 
+import { isApiEnabled } from '../../config/env'
+import ManageCashApi from '../finance/ManageCashApi'
+
 export default function ManageCash() {
+  if (isApiEnabled()) return <ManageCashApi />
+  return <ManageCashLocal />
+}
+
+function ManageCashLocal() {
   const entries = useCollection('cashEntries')
   const lookups = useLookups()
   const settings = useSettings()
@@ -62,30 +73,31 @@ export default function ManageCash() {
     capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(), to: todayISO(),
   })
+  const debouncedFilters = useDebouncedValue(filters)
 
   const maps = useMemo(() => ({
-    site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors), emp: nameMap(lookups.employees),
-    inc: nameMap(lookups.incomeCategories), exp: nameMap(lookups.expenseCategories),
-    incSub: nameMap(lookups.incomeSubCategories), expSub: nameMap(lookups.expenseSubCategories),
+    site: nameMap(lookups.sites), refSite: nameMap(lookups.secondarySites), vendor: nameMap(lookups.vendors), emp: nameMap(lookups.employees),
+    exp: nameMap(lookups.expenseCategories),
+    expSub: nameMap(lookups.expenseSubCategories),
   }), [lookups])
 
   const catName = (e: CashEntry) =>
-    e.flowType === 'income' ? nameFrom(maps.inc, e.categoryId) : nameFrom(maps.exp, e.categoryId)
+    e.flowType === 'expense' ? nameFrom(maps.exp, e.categoryId) : ''
 
   const filtered = useMemo(() => {
     return entries
-      .filter((e) => !filters.siteId || e.siteId === filters.siteId)
-      .filter((e) => !filters.vendorId || e.vendorId === filters.vendorId)
-      .filter((e) => !filters.receiverEmployeeId || e.receiverEmployeeId === filters.receiverEmployeeId)
-      .filter((e) => !filters.paymentByEmployeeId || e.paymentByEmployeeId === filters.paymentByEmployeeId)
-      .filter((e) => !filters.flowType || e.flowType === filters.flowType)
-      .filter((e) => !filters.subCategoryId || e.subCategoryId === filters.subCategoryId)
-      .filter((e) => !filters.capexOpex || e.capexOpex === filters.capexOpex)
-      .filter((e) => !filters.from || e.date >= filters.from)
-      .filter((e) => !filters.to || e.date <= filters.to)
+      .filter((e) => !debouncedFilters.siteId || e.siteId === debouncedFilters.siteId)
+      .filter((e) => !debouncedFilters.vendorId || e.vendorId === debouncedFilters.vendorId)
+      .filter((e) => !debouncedFilters.receiverEmployeeId || e.receiverEmployeeId === debouncedFilters.receiverEmployeeId)
+      .filter((e) => !debouncedFilters.paymentByEmployeeId || e.paymentByEmployeeId === debouncedFilters.paymentByEmployeeId)
+      .filter((e) => !debouncedFilters.flowType || e.flowType === debouncedFilters.flowType)
+      .filter((e) => !debouncedFilters.subCategoryId || e.subCategoryId === debouncedFilters.subCategoryId)
+      .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
+      .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
+      .filter((e) => !debouncedFilters.to || e.date <= debouncedFilters.to)
       .slice()
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
-  }, [entries, filters])
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+  }, [entries, debouncedFilters])
 
   const runningById = useMemo(
     () => runningBalanceById(entries, settings.openingCashBalance),
@@ -94,16 +106,16 @@ export default function ManageCash() {
 
   /** Opening for the selected From date = seed opening + all prior days (carry-forward). */
   const periodOpening = useMemo(
-    () => openingBeforeDate(entries, settings.openingCashBalance, filters.from || null),
-    [entries, settings.openingCashBalance, filters.from],
+    () => openingBeforeDate(entries, settings.openingCashBalance, debouncedFilters.from || null),
+    [entries, settings.openingCashBalance, debouncedFilters.from],
   )
 
-  const flowTotals = useMemo(() => registerTotals(filtered, 0), [filtered])
+  const flowTotals = useMemo(() => registerTotals(filtered, 0, entries), [filtered, entries])
 
   /** Closing balance as of To date (carry-forward of the full cash book). */
   const closingBalance = useMemo(
-    () => balanceAsOf(entries, settings.openingCashBalance, filters.to || null),
-    [entries, settings.openingCashBalance, filters.to],
+    () => balanceAsOf(entries, settings.openingCashBalance, debouncedFilters.to || null),
+    [entries, settings.openingCashBalance, debouncedFilters.to],
   )
 
   const totals = useMemo(() => ({
@@ -160,10 +172,16 @@ export default function ManageCash() {
     const dir = norm(raw.Direction).toLowerCase() === 'income' ? 'income' : 'expense'
     const capex = ['capex', 'opex', 'other'].includes(norm(raw.CapexOpex).toLowerCase())
       ? (norm(raw.CapexOpex).toLowerCase() as 'capex' | 'opex' | 'other') : 'other'
-    const cats = dir === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-    const subs = dir === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
-    const cat = resolveByName(cats, raw.Category); if (cat.error) errs.push(cat.error)
-    const sub = resolveByName(subs, raw.SubCategory); if (sub.error) errs.push(sub.error)
+    let categoryId: string | null = null
+    let subCategoryId: string | null = null
+    if (dir === 'expense') {
+      const cat = resolveByName(lookups.expenseCategories, raw.Category)
+      if (cat.error) errs.push(cat.error)
+      categoryId = cat.id ?? null
+      const sub = resolveByName(lookups.expenseSubCategories, raw.SubCategory)
+      if (sub.error) errs.push(sub.error)
+      subCategoryId = sub.id ?? null
+    }
     const site = resolveByName(lookups.sites, raw.Site); if (site.error) errs.push(site.error)
     const vendor = resolveByName(lookups.vendors, raw.Vendor); if (vendor.error) errs.push(vendor.error)
     const recv = resolveByName(lookups.employees, raw.Receiver); if (recv.error) errs.push(recv.error)
@@ -174,9 +192,10 @@ export default function ManageCash() {
       errors: [],
       data: {
         date: norm(raw.Date), title: norm(raw.Title), entryType: type as 'credit' | 'debit', amount, flowType: dir,
-        categoryId: cat.id ?? null, subCategoryId: sub.id ?? null, siteId: site.id ?? null, vendorId: vendor.id ?? null,
+        categoryId,
+        subCategoryId, siteId: site.id ?? null, vendorId: vendor.id ?? null,
         receiverEmployeeId: recv.id ?? null, paymentByEmployeeId: payBy.id ?? null, capexOpex: capex,
-        notes: norm(raw.Notes), source: 'manual', billId: null,
+        notes: norm(raw.Notes), source: 'manual', refundApply: false, billId: null,
       },
     }
   }
@@ -185,13 +204,18 @@ export default function ManageCash() {
   const fmtCell = (n: number | null) => (n == null ? '—' : formatCurrency(n))
 
   const columns: Column<CashEntry>[] = [
-    { key: 'date', header: 'Date', render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
-    { key: 'title', header: 'Particular', render: (e) => {
+    { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
+    { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
       const cat = e.categoryId ? catName(e) : ''
       const catLabel = cat && cat !== '—' ? cat : ''
       return (
         <div>
-          <div className="cell-strong">{e.title || '—'}</div>
+          <div className="cell-strong">
+            {e.title || '—'}
+            {e.refundApply && e.source !== 'loan' && e.source !== 'transfer' && e.source !== 'investment' && e.source !== 'refund' && (
+              <span style={{ marginLeft: 6 }}><Badge kind="closed">Refund</Badge></span>
+            )}
+          </div>
           {catLabel && <div className="faint" style={{ fontSize: 11 }}>{catLabel}</div>}
         </div>
       )
@@ -207,13 +231,18 @@ export default function ManageCash() {
     { key: 'balance', header: 'Balance', align: 'right', render: (e) => (
       <span className="mono cell-strong">{formatCurrency(runningById[e.id] ?? 0)}</span>
     ) },
-    { key: 'site', header: 'Site', render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'site', header: 'Site', sortable: true, sortValue: (e) => nameFrom(maps.site, e.siteId), render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    { key: 'refSite', header: 'Ref Site', sortable: true, sortValue: (e) => nameFrom(maps.refSite, e.refSiteId), render: (e) => <span className="cell-muted">{nameFrom(maps.refSite, e.refSiteId)}</span> },
     { key: 'vendor', header: 'Party/Vendor', render: (e) => <span className="cell-strong">{nameFrom(maps.vendor, e.vendorId)}</span> },
     { key: 'class', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex === 'capex' ? 'CapEx' : e.capexOpex === 'opex' ? 'OpEx' : 'Other'}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">
-        <button className="icon-btn" title="Edit" onClick={() => openEdit(e)}><Pencil size={15} /></button>
-        <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)}><Trash2 size={15} /></button>
+        {e.source === 'manual' && (
+          <>
+            <button className="icon-btn" title="Edit" onClick={() => openEdit(e)}><Pencil size={15} /></button>
+            <button className="icon-btn icon-btn--danger" title="Delete" onClick={() => setDeleteTarget(e)}><Trash2 size={15} /></button>
+          </>
+        )}
       </span>
     ) },
   ]
@@ -232,8 +261,8 @@ export default function ManageCash() {
 
       <CollapsibleFilterPanel activeFilterCount={activeFilterCount}>
         <div className="filters">
-          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></Field>
-          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></Field>
+          <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
+          <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
           <Field label="Type">
@@ -257,16 +286,6 @@ export default function ManageCash() {
           <Field label="Receiver (Lenar)"><SearchSelect options={toOptions(lookups.employees, { selectedId: filters.receiverEmployeeId })} value={filters.receiverEmployeeId} onChange={(v) => setFilters({ ...filters, receiverEmployeeId: v })} placeholder="All receivers" /></Field>
           <Field label="Payment From / By"><SearchSelect options={toOptions(lookups.employees, { selectedId: filters.paymentByEmployeeId })} value={filters.paymentByEmployeeId} onChange={(v) => setFilters({ ...filters, paymentByEmployeeId: v })} placeholder="All employees" /></Field>
          
-          {filters.flowType === 'income' && (
-            <Field label="Income Sub Category">
-              <SearchSelect
-                options={toOptions(lookups.incomeSubCategories, { selectedId: filters.subCategoryId })}
-                value={filters.subCategoryId}
-                onChange={(v) => setFilters({ ...filters, subCategoryId: v })}
-                placeholder="All sub categories"
-              />
-            </Field>
-          )}
           {filters.flowType === 'expense' && (
             <Field label="Expense Sub Category">
               <SearchSelect
@@ -317,7 +336,7 @@ export default function ManageCash() {
         searchPlaceholder="Search particular / title…"
         emptyTitle="No cash entries"
         emptyDesc="Add an entry or adjust filters."
-        pageSize={12}
+        pageSize={10}
         exportConfig={{
           filename: 'cash-entries.xlsx',
           headers: EXPORT_HEADERS,

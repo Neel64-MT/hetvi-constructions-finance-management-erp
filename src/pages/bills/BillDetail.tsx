@@ -16,13 +16,15 @@ import {
   type BillInput, type SettlementInput,
 } from '../../lib/bills'
 import { isDirty } from '../../lib/dirty'
+import { isApiEnabled } from '../../config/env'
 import BillForm, { type BillFormState } from './BillForm'
+import BillDetailApi from './BillDetailApi'
 
 interface SettleForm { date: string; title: string; amount: number; mode: SettlementMode; bankId: string | null; notes: string }
 
 const BILL_EDIT_KEYS = [
   'billNumber', 'reference', 'vendorId', 'siteId', 'itemId',
-  'netAmount', 'gstPercent', 'commissionPercent', 'tdsPercent', 'billKind', 'notes',
+  'netAmount', 'gstPercent', 'commissionPercent', 'commissionBase', 'tdsPercent', 'billKind', 'refundApply', 'notes',
 ]
 
 const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
@@ -32,6 +34,16 @@ const emptySettle = (): SettleForm => ({
 })
 
 export default function BillDetail({ direction }: { direction: BillDirection }) {
+  if (isApiEnabled()) return <BillDetailApi direction={direction} />
+  return (
+    <EmptyState
+      title="Bill detail"
+      desc="Connect to the backend API to view bill details from the database."
+    />
+  )
+}
+
+function BillDetailDemo({ direction }: { direction: BillDirection }) {
   const { id } = useParams<{ id: string }>()
   const bills = useCollection('bills')
   const settlements = useCollection('billSettlements')
@@ -127,7 +139,8 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
       direction: bill.direction, date: bill.date, billNumber: bill.billNumber, reference: bill.reference ?? '',
       vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null, itemId: bill.itemId ?? null,
       netAmount: bill.netAmount, gstPercent: bill.gstPercent, commissionPercent: bill.commissionPercent,
-      tdsPercent: bill.tdsPercent, billKind: bill.billKind, notes: bill.notes ?? '',
+      commissionBase: bill.commissionBase ?? 'total',
+      tdsPercent: bill.tdsPercent, billKind: bill.billKind, refundApply: bill.refundApply ?? false, notes: bill.notes ?? '',
     }
     setEditForm(initial)
     setEditBaseline(initial)
@@ -163,7 +176,7 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
   return (
     <div>
       <div className="row row--between" style={{ marginBottom: 18 }}>
-        <button className="btn btn--sm" onClick={() => navigate(`/bills/${direction}`)}><ArrowLeft size={14} /> Back to {isInward ? 'Inward' : 'Outward'}</button>
+        <button className="btn btn--sm" onClick={() => navigate(`/bills/${direction}`)}><ArrowLeft size={14} /> Back to {isInward ? 'Bill Register' : 'Outward'}</button>
         <div className="row" style={{ gap: 8 }}>
           <button className="btn btn--sm" onClick={openEdit}><Pencil size={14} /> Edit bill</button>
           <button className="btn btn--primary btn--sm" disabled={bill.remainingAmount <= 0} onClick={openSettle}>
@@ -200,7 +213,7 @@ export default function BillDetail({ direction }: { direction: BillDirection }) 
               <InfoRow label="Net Amount" value={formatCurrency(bill.netAmount)} />
               <InfoRow label={`GST (${bill.gstPercent}%) — on full net`} value={formatCurrency(bill.gstAmount)} />
               <InfoRow label="Total (pay to party)" value={<strong>{formatCurrency(bill.totalAmount)}</strong>} />
-              <InfoRow label={`Commission (${bill.commissionPercent}%)`} value={'− ' + formatCurrency(bill.commissionAmount)} />
+              <InfoRow label={`Commission (${bill.commissionPercent}% on ${bill.commissionBase === 'net' ? 'Net' : 'Total'})`} value={'− ' + formatCurrency(bill.commissionAmount)} />
               <InfoRow label={`TDS (${bill.tdsPercent}%)`} value={'− ' + formatCurrency(bill.tdsAmount)} />
               <InfoRow label={`${dueWord} (net − commission − TDS)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
             </div>

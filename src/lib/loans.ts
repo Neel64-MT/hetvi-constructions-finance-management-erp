@@ -19,18 +19,17 @@ export interface LoanInput {
 }
 
 function loanRegisterLabel(input: LoanInput): string {
-  const prefix = '[Loan] '
-  if (input.title.trim()) return `${prefix}${input.title.trim()}`
+  if (input.title.trim()) return input.title.trim()
   if (input.loanType === 'taken') {
     if (input.loanSource === 'bank') {
       const bank = getCollection('banks').find((b) => b.id === input.bankId)
-      return `${prefix}Loan taken — ${bank?.name ?? 'Bank'}`
+      return `Loan taken — ${bank?.name ?? 'Bank'}`
     }
     const party = getCollection('vendors').find((v) => v.id === input.partyId)
-    return `${prefix}Loan taken — ${party?.name ?? 'Party'}`
+    return `Loan taken — ${party?.name ?? 'Party'}`
   }
   const party = getCollection('vendors').find((v) => v.id === input.partyId)
-  return `${prefix}Loan given — ${party?.name ?? 'Party'}`
+  return `Loan given — ${party?.name ?? 'Party'}`
 }
 
 function removeLinkedEntries(existing?: Pick<Loan, 'linkedCashEntryId' | 'linkedBankEntryId'>): void {

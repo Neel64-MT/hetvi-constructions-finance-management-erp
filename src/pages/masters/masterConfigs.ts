@@ -3,6 +3,16 @@ import type { Lookups } from '../../data/hooks'
 
 export type MasterFieldType = 'text' | 'number' | 'textarea' | 'select'
 
+export type ApiResource =
+  | 'banks'
+  | 'districts'
+  | 'categories'
+  | 'subCategories'
+  | 'agencies'
+  | 'roles'
+  | 'secondarySites'
+  | 'partners'
+
 export interface MasterFieldConfig {
   name: string
   label: string
@@ -16,6 +26,10 @@ export interface MasterFieldConfig {
   options?: string[]
   /** show a filter dropdown for this select field above the list (dependent subs) */
   filterable?: boolean
+  /** exclude from master row payload — handled separately in MasterPage */
+  formOnly?: boolean
+  /** allow typing a new option in the Site master's secondary site picker */
+  creatable?: boolean
   default?: string | number
 }
 
@@ -35,6 +49,9 @@ export interface ReferenceCheck {
 export interface MasterConfig {
   key: string
   collection: CollectionName
+  /** When set and API mode is on, CRUD goes through REST instead of local store. */
+  apiResource?: ApiResource
+  statusField?: 'status' | 'isActive'
   title: string
   singular: string
   desc: string
@@ -47,16 +64,19 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
   banks: {
     key: 'banks',
     collection: 'banks',
+    apiResource: 'banks',
     title: 'Bank Master',
     singular: 'Bank',
     desc: '',
     fields: [
       { name: 'name', label: 'Bank Name', type: 'text', required: true, hint: 'e.g. HDFC Aurangabad' },
+      { name: 'accountName', label: 'Account Holder Name', type: 'text' },
       { name: 'accountNumber', label: 'Account Number', type: 'text', required: true },
       { name: 'ifsc', label: 'IFSC Code', type: 'text', required: true },
       { name: 'branchAddress', label: 'Branch Address', type: 'text', full: true },
       { name: 'openingBalance', label: 'Opening Balance', type: 'number', required: true, default: 0 },
       { name: 'ccLimit', label: 'CC Limit', type: 'number', default: 0 },
+      { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
     referencedBy: [
       { collection: 'bankEntries', fields: ['bankId'], label: 'bank entries' },
@@ -64,38 +84,92 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     ],
   },
 
-  'income-categories': {
-    key: 'income-categories',
-    collection: 'incomeCategories',
-    title: 'Income Category Master',
-    singular: 'Income Category',
-    desc: 'Top-level income classifications (separate from expense). e.g. Deposit, Commission, Capital.',
+  partners: {
+    key: 'partners',
+    collection: 'partners',
+    apiResource: 'partners',
+    title: 'Partner Master',
+    singular: 'Partner',
+    desc: 'Business partners with contact and tax details.',
     fields: [
-      { name: 'name', label: 'Category Name', type: 'text', required: true },
-      { name: 'description', label: 'Description', type: 'textarea', full: true },
+      { name: 'name', label: 'Partner Name', type: 'text', required: true },
+      { name: 'contactPerson', label: 'Contact Person', type: 'text' },
+      { name: 'mobile', label: 'Mobile Number', type: 'text' },
+      { name: 'email', label: 'Email', type: 'text' },
+      { name: 'gstNumber', label: 'GST Number', type: 'text', hint: 'Optional — 15 character GSTIN' },
+      { name: 'panNumber', label: 'PAN Number', type: 'text', hint: 'Optional — 10 character PAN' },
+      { name: 'address', label: 'Address', type: 'textarea', full: true },
+      { name: 'city', label: 'City', type: 'text' },
+      { name: 'state', label: 'State', type: 'text' },
+      { name: 'pincode', label: 'Pincode', type: 'text' },
+      { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
-    referencedBy: [
-      { collection: 'incomeSubCategories', fields: ['categoryId'], label: 'income sub categories' },
-      { collection: 'bankEntries', fields: ['categoryId'], label: 'bank entries' },
-      { collection: 'cashEntries', fields: ['categoryId'], label: 'cash entries' },
-    ],
+    referencedBy: [],
   },
 
-  'income-sub-categories': {
-    key: 'income-sub-categories',
-    collection: 'incomeSubCategories',
-    title: 'Income Sub Category Master',
-    singular: 'Income Sub Category',
-    desc: 'Always dependent on a parent Income Category. Filter the list by parent below.',
+  districts: {
+    key: 'districts',
+    collection: 'districts',
+    apiResource: 'districts',
+    title: 'District Master',
+    singular: 'District',
+    desc: 'Districts used for sites, agencies, and user assignments.',
+    fields: [{ name: 'name', label: 'District Name', type: 'text', required: true }],
+    referencedBy: [{ collection: 'agencies', fields: ['districtId'], label: 'agencies' }],
+  },
+
+  categories: {
+    key: 'categories',
+    collection: 'categories',
+    apiResource: 'categories',
+    title: 'Category Master',
+    singular: 'Category',
+    desc: 'Unified categories (Phase 2 API). Income/expense category masters remain separate for transactions.',
+    fields: [{ name: 'name', label: 'Category Name', type: 'text', required: true }],
+    referencedBy: [{ collection: 'subCategories', fields: ['categoryId'], label: 'sub categories' }],
+  },
+
+  'sub-categories': {
+    key: 'sub-categories',
+    collection: 'subCategories',
+    apiResource: 'subCategories',
+    title: 'Sub Category Master',
+    singular: 'Sub Category',
+    desc: 'Dependent on a parent category. Filter the list by parent below.',
     fields: [
-      { name: 'categoryId', label: 'Income Category', type: 'select', lookup: 'incomeCategories', required: true, filterable: true },
+      { name: 'categoryId', label: 'Category', type: 'select', lookup: 'categories', required: true, filterable: true },
       { name: 'name', label: 'Sub Category Name', type: 'text', required: true },
+    ],
+    referencedBy: [],
+  },
+
+  agencies: {
+    key: 'agencies',
+    collection: 'agencies',
+    apiResource: 'agencies',
+    title: 'Agency Master',
+    singular: 'Agency',
+    desc: 'Agencies belong to a district.',
+    fields: [
+      { name: 'districtId', label: 'District', type: 'select', lookup: 'districts', required: true, filterable: true },
+      { name: 'name', label: 'Agency Name', type: 'text', required: true },
+    ],
+    referencedBy: [],
+  },
+
+  roles: {
+    key: 'roles',
+    collection: 'roles',
+    apiResource: 'roles',
+    statusField: 'isActive',
+    title: 'Role Master',
+    singular: 'Role',
+    desc: 'Role definitions (name and description). To assign a role to a user, use Admin → Users — not this screen.',
+    fields: [
+      { name: 'name', label: 'Role Name', type: 'text', required: true },
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
-    referencedBy: [
-      { collection: 'bankEntries', fields: ['subCategoryId'], label: 'bank entries' },
-      { collection: 'cashEntries', fields: ['subCategoryId'], label: 'cash entries' },
-    ],
+    referencedBy: [],
   },
 
   'expense-categories': {
@@ -137,17 +211,49 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     collection: 'sites',
     title: 'Site Master',
     singular: 'Site',
-    desc: '',
+    desc: 'Main sites / camps (e.g. Meerut, Auraiya). Link sub-locations via Secondary Site master.',
     fields: [
       { name: 'name', label: 'Site Name', type: 'text', required: true },
-      { name: 'district', label: 'District', type: 'select', options: DISTRICTS, hint: '18 districts in scope' },
+      { name: 'district', label: 'District', type: 'select', lookup: 'districts', hint: '' },
+      {
+        name: 'secondarySiteId',
+        label: 'Secondary Site',
+        type: 'select',
+        lookup: 'secondarySites',
+        formOnly: true,
+        creatable: true,
+        hint: '',
+      },
       { name: 'notes', label: 'Notes', type: 'textarea', full: true },
     ],
     referencedBy: [
       { collection: 'bankEntries', fields: ['siteId'], label: 'bank entries' },
       { collection: 'cashEntries', fields: ['siteId'], label: 'cash entries' },
       { collection: 'bills', fields: ['siteId'], label: 'bills' },
+      { collection: 'secondarySites', fields: ['siteId'], label: 'secondary sites' },
     ],
+  },
+
+  'secondary-sites': {
+    key: 'secondary-sites',
+    collection: 'secondarySites',
+    apiResource: 'secondarySites',
+    title: 'Secondary Site Master',
+    singular: 'Secondary Site',
+    desc: 'Reference / sub-sites linked to a main site. Managed in masters or via Site Name composites on import (Excel Ref is Employee, not this master).',
+    fields: [
+      { name: 'name', label: 'Reference Site Name', type: 'text', required: true },
+      {
+        name: 'siteId',
+        label: 'Main Site',
+        type: 'select',
+        lookup: 'sites',
+        required: true,
+        filterable: true,
+        hint: 'Parent site only',
+      },
+    ],
+    referencedBy: [{ collection: 'cashEntries', fields: ['refSiteId'], label: 'cash entries' }],
   },
 
   'employee-categories': {

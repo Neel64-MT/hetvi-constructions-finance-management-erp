@@ -18,6 +18,8 @@ import {
   deleteInvestmentCascade,
   type InvestmentInput,
 } from '../../lib/investments'
+import { isApiEnabled } from '../../config/env'
+import InvestmentListApi from './InvestmentListApi'
 
 interface InvestmentForm {
   investorId: string | null
@@ -49,7 +51,7 @@ function statusLabel(s: InvestmentStatus): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export default function InvestmentList() {
+function InvestmentListDemo() {
   const investments = useCollection('investments')
   const banks = useCollection('banks')
   const lookups = useLookups()
@@ -401,4 +403,9 @@ export default function InvestmentList() {
       />
     </div>
   )
+}
+
+export default function InvestmentList() {
+  if (isApiEnabled()) return <InvestmentListApi />
+  return <InvestmentListDemo />
 }
