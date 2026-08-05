@@ -1,13 +1,13 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/
-const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/'
+// Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/dist/
+const PRODUCTION_BASE = '/~powermecherpmtap/hcl-finerp/frontend/dist/'
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  // Prefer .env.[mode] VITE_BASE_PATH; staging/production fall back to shared-host path
+  // Prefer VITE_BASE_PATH from `.env` / `.env.local`; non-dev builds fall back to shared-host path
   const base =
     env.VITE_BASE_PATH ||
     (mode === 'development' || mode === 'test' ? '/' : PRODUCTION_BASE)

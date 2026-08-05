@@ -1,8 +1,9 @@
 # FinERP frontend — Apache config for Vite SPA deploy
 # Vite copies this file from public/ into dist/ on build.
 #
-# Deploy: upload the contents of dist/ to the Apache document folder
-# (e.g. .../hcl-finerp/frontend/ or .../hcl-finerp/frontend/dist/).
+# Deploy: serve the built SPA from the /dist URL path on the shared host
+# (e.g. .../hcl-finerp/frontend/dist/). Upload dist/ contents there so the
+# public URL includes /dist — keep RewriteBase and VITE_BASE_PATH in sync.
 # Requires: AllowOverride FileInfo (or All), mod_rewrite.
 # Optional: mod_headers for security / cache headers below.
 #
@@ -18,10 +19,8 @@ Options -Indexes
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
-  # Must match the URL path of this folder (same as Vite `base` / VITE_BASE_PATH).
-  # Use the line that matches your deploy; keep the trailing slash.
-  # Staging (.env.staging):     /~powermecherpmtap/hcl-finerp/frontend/dist/
-  # Production (vite.config.ts): /~powermecherpmtap/hcl-finerp/frontend/
+  # Must match the URL path of this folder (same as Vite `base` / VITE_BASE_PATH in `.env`).
+  # Keep the trailing slash.
   RewriteBase /~powermecherpmtap/hcl-finerp/frontend/dist/
 
   # Optional HTTPS redirect — enable only when TLS is configured for this host.
