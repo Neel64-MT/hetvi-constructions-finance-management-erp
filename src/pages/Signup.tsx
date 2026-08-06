@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AuthShell from '../components/AuthShell'
+import { PasswordInput } from '../components/PasswordInput'
 import { Field } from '../components/ui'
 import {
   validateConfirmPassword,
@@ -54,7 +55,7 @@ export default function Signup() {
     return e
   }
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const nextErrors = validate(form)
     setErrors(nextErrors)
@@ -63,10 +64,11 @@ export default function Signup() {
 
     setSubmitting(true)
     try {
-      const res = signup({
+      const res = await signup({
         name: form.name,
         email: form.email,
         password: form.password,
+        confirmPassword: form.confirmPassword,
       })
       if (res.ok) navigate('/')
       else setFormError(res.error ?? 'Signup failed')
@@ -108,9 +110,7 @@ export default function Signup() {
             />
           </Field>
           <Field label="Password" required error={errors.password}>
-            <input
-              className="input"
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               value={form.password}
               onChange={(e) => setField('password', e.target.value)}
@@ -118,9 +118,7 @@ export default function Signup() {
             />
           </Field>
           <Field label="Confirm Password" required error={errors.confirmPassword || formError}>
-            <input
-              className="input"
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               value={form.confirmPassword}
               onChange={(e) => setField('confirmPassword', e.target.value)}

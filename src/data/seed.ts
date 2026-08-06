@@ -10,26 +10,10 @@ const base = { createdAt: now }
 // ---- Masters ---------------------------------------------------------------
 
 const banks = [
-  { id: sid('bank'), name: 'HDFC Aurangabad', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, ccLimit: 0, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'SBI Beed', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed', openingBalance: 640000, ccLimit: 0, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'ICICI Jalna', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna', openingBalance: 380000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'HDFC Aurangabad', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'SBI Beed', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed, Maharashtra 431122', openingBalance: 640000, ccLimit: 250000, notes: 'Sample current account details', status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'ICICI Jalna', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna, Maharashtra 431203', openingBalance: 380000, ccLimit: 500000, notes: 'Sample current account details', status: 'active' as const, ...base },
   { id: sid('bank'), name: 'Bank of Maharashtra Latur', accountNumber: '600000112233', ifsc: 'MAHB0003456', branchAddress: 'Ganj Golai, Latur', openingBalance: 210000, ccLimit: 0, status: 'active' as const, ...base },
-]
-
-const incomeCategories = [
-  { id: sid('inc'), name: 'Deposit', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Income', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Commission', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Consultancy', status: 'active' as const, ...base },
-  { id: sid('inc'), name: 'Capital', status: 'active' as const, ...base },
-]
-
-const incomeSubCategories = [
-  { id: sid('incsub'), name: 'Bank Deposit', categoryId: incomeCategories[0].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Cash Deposit', categoryId: incomeCategories[0].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Work Income', categoryId: incomeCategories[1].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Bill Commission', categoryId: incomeCategories[2].id, status: 'active' as const, ...base },
-  { id: sid('incsub'), name: 'Owner Capital', categoryId: incomeCategories[4].id, status: 'active' as const, ...base },
 ]
 
 const expenseCategories = [
@@ -48,10 +32,10 @@ const expenseSubCategories = [
 ]
 
 const sites = [
-  { id: sid('site'), name: 'Aurangabad Zone 1', district: 'Aurangabad', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Beed Rural Cluster', district: 'Beed', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Jalna Pipeline', district: 'Jalna', status: 'active' as const, ...base },
-  { id: sid('site'), name: 'Latur Camp', district: 'Latur', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Aurangabad Zone 1', district: 'district_seed_1', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Beed Rural Cluster', district: 'district_seed_2', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Jalna Pipeline', district: 'district_seed_3', status: 'active' as const, ...base },
+  { id: sid('site'), name: 'Latur Camp', district: 'district_seed_4', status: 'active' as const, ...base },
 ]
 
 const employeeCategories = [
@@ -85,7 +69,7 @@ const items = [
 ]
 
 const users = [
-  { id: sid('user'), email: 'admin@finerp.local', password: 'admin123', name: 'Admin', role: 'admin', ...base },
+  { id: sid('user'), email: 'admin@finerp.local', password: '#Admin@123', name: 'Admin', role: 'admin', ...base },
 ]
 
 // ---- Sample transactions ---------------------------------------------------
@@ -94,28 +78,28 @@ const bankEntries = [
   {
     id: sid('bnk'), date: '2026-04-05', title: 'Owner capital deposit', entryType: 'credit' as const,
     amount: 500000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[4].id, subCategoryId: incomeSubCategories[4].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: 'bnk_abd_work_income', date: '2026-05-12', title: 'Aurangabad Zone 1 work income', entryType: 'credit' as const,
     amount: 10000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-05-12T00:00:00.000Z',
   },
   {
     id: 'bnk_abd_deposit', date: '2026-06-08', title: 'Aurangabad Zone 1 bank deposit', entryType: 'credit' as const,
     amount: 5000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-06-08T00:00:00.000Z',
   },
   {
     id: 'bnk_abd_commission', date: '2026-07-02', title: 'Aurangabad Zone 1 commission', entryType: 'credit' as const,
     amount: 3000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[2].id, subCategoryId: incomeSubCategories[3].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, createdAt: '2026-07-02T00:00:00.000Z',
   },
@@ -150,40 +134,40 @@ const bankEntries = [
   {
     id: sid('bnk'), date: '2026-05-03', title: 'Beed site work income', entryType: 'credit' as const,
     amount: 200000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[1].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: sid('bnk'), date: '2026-06-18', title: 'Jalna pipeline receipt', entryType: 'credit' as const,
     amount: 150000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[2].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
     id: sid('bnk'), date: '2026-07-05', title: 'Latur camp deposit', entryType: 'credit' as const,
     amount: 80000, paymentMode: 'bank' as const, bankId: banks[3].id, capexOpex: 'other' as const,
-    flowType: 'income' as const, categoryId: incomeCategories[0].id, subCategoryId: incomeSubCategories[0].id,
+    flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[3].id, paymentByEmployeeId: employees[0].id, paidByEmployeeId: null,
     source: 'manual' as const, ...base,
   },
   {
-    id: 'bnk_loan_taken_hdfc', date: '2026-04-01', title: '[Loan] CC limit draw — HDFC Aurangabad', entryType: 'credit' as const,
+    id: 'bnk_loan_taken_hdfc', date: '2026-04-01', title: 'CC limit draw — HDFC Aurangabad', entryType: 'credit' as const,
     amount: 150000, paymentMode: 'bank' as const, bankId: banks[0].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
     reference: 'LN-001', source: 'loan' as const, billId: null, ...base,
   },
   {
-    id: 'bnk_loan_taken_party', date: '2026-04-10', title: '[Loan] Loan taken — Shivaji Constructions', entryType: 'credit' as const,
+    id: 'bnk_loan_taken_party', date: '2026-04-10', title: 'Loan taken — Shivaji Constructions', entryType: 'credit' as const,
     amount: 80000, paymentMode: 'bank' as const, bankId: banks[1].id, capexOpex: 'other' as const,
     flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: vendors[0].id, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
     reference: 'LN-002', source: 'loan' as const, billId: null, ...base,
   },
   {
-    id: 'bnk_loan_given', date: '2026-05-05', title: '[Loan] Loan given — Bharat Electricals', entryType: 'debit' as const,
+    id: 'bnk_loan_given', date: '2026-05-05', title: 'Loan given — Bharat Electricals', entryType: 'debit' as const,
     amount: 45000, paymentMode: 'bank' as const, bankId: banks[2].id, capexOpex: 'other' as const,
     flowType: 'expense' as const, categoryId: null, subCategoryId: null,
     vendorId: vendors[1].id, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
@@ -194,13 +178,13 @@ const bankEntries = [
 const cashEntries = [
   {
     id: sid('csh'), date: '2026-04-06', title: 'Cash received from site owner', entryType: 'credit' as const,
-    amount: 50000, flowType: 'income' as const, categoryId: incomeCategories[1].id, subCategoryId: incomeSubCategories[2].id,
+    amount: 50000, flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
     capexOpex: 'other' as const, source: 'manual' as const, ...base,
   },
   {
     id: 'csh_abd_consultancy', date: '2026-07-10', title: 'Aurangabad Zone 1 consultancy', entryType: 'credit' as const,
-    amount: 2000, flowType: 'income' as const, categoryId: incomeCategories[3].id, subCategoryId: null,
+    amount: 2000, flowType: 'income' as const, categoryId: null, subCategoryId: null,
     vendorId: null, siteId: sites[0].id, receiverEmployeeId: employees[1].id, paymentByEmployeeId: employees[0].id,
     capexOpex: 'other' as const, source: 'manual' as const, createdAt: '2026-07-10T00:00:00.000Z',
   },
@@ -236,7 +220,7 @@ const bills: Collections['bills'] = [
     id: sid('bill'), direction: 'inward', date: '2026-01-09', billNumber: 'INW-1001', reference: 'REF-A1',
     vendorId: vendors[2].id, siteId: sites[0].id, itemId: items[0].id,
     netAmount: 100000, gstPercent: 18, gstAmount: 18000, totalAmount: 118000,
-    commissionPercent: 4, commissionAmount: 4000, tdsPercent: 0, tdsAmount: 0,
+    commissionPercent: 4, commissionAmount: 4000, commissionBase: 'total', tdsPercent: 0, tdsAmount: 0,
     billKind: 'purchase', initialDueAmount: 96000, remainingAmount: 76000, status: 'partial',
     ...base,
   },
@@ -244,7 +228,7 @@ const bills: Collections['bills'] = [
     id: 'bill_out_001', direction: 'outward', date: today, billNumber: 'OUT-1001', reference: 'REF-O1',
     vendorId: vendors[0].id, siteId: sites[3].id, itemId: items[1].id,
     netAmount: 250000, gstPercent: 18, gstAmount: outwardMath1.gstAmount, totalAmount: outwardMath1.totalAmount,
-    commissionPercent: 2, commissionAmount: outwardMath1.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    commissionPercent: 2, commissionAmount: outwardMath1.commissionAmount, commissionBase: 'total', tdsPercent: 0, tdsAmount: 0,
     billKind: 'purchase', initialDueAmount: outwardMath1.initialDueAmount, remainingAmount: 50000, status: 'partial',
     notes: 'Steel supply — Latur camp (partially paid)',
     createdAt: `${today}T00:00:00.000Z`,
@@ -253,7 +237,7 @@ const bills: Collections['bills'] = [
     id: 'bill_out_002', direction: 'outward', date: '2026-02-15', billNumber: 'OUT-1002', reference: 'REF-O2',
     vendorId: vendors[1].id, siteId: sites[2].id, itemId: items[2].id,
     netAmount: 85000, gstPercent: 18, gstAmount: outwardMath2.gstAmount, totalAmount: outwardMath2.totalAmount,
-    commissionPercent: 0, commissionAmount: outwardMath2.commissionAmount, tdsPercent: 2, tdsAmount: outwardMath2.tdsAmount,
+    commissionPercent: 0, commissionAmount: outwardMath2.commissionAmount, commissionBase: 'total', tdsPercent: 2, tdsAmount: outwardMath2.tdsAmount,
     billKind: 'service', initialDueAmount: outwardMath2.initialDueAmount, remainingAmount: outwardMath2.initialDueAmount, status: 'open',
     notes: 'Electrical work — Jalna pipeline (open payable)',
     createdAt: '2026-02-15T00:00:00.000Z',
@@ -262,7 +246,7 @@ const bills: Collections['bills'] = [
     id: 'bill_out_003', direction: 'outward', date: '2026-01-20', billNumber: 'OUT-1003', reference: 'REF-O3',
     vendorId: vendors[2].id, siteId: sites[0].id, itemId: items[0].id,
     netAmount: 120000, gstPercent: 18, gstAmount: outwardMath3.gstAmount, totalAmount: outwardMath3.totalAmount,
-    commissionPercent: 3, commissionAmount: outwardMath3.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    commissionPercent: 3, commissionAmount: outwardMath3.commissionAmount, commissionBase: 'total', tdsPercent: 0, tdsAmount: 0,
     billKind: 'purchase', initialDueAmount: outwardMath3.initialDueAmount, remainingAmount: 0, status: 'closed',
     notes: 'Cement purchase — Aurangabad (fully settled)',
     createdAt: '2026-01-20T00:00:00.000Z',
@@ -271,7 +255,7 @@ const bills: Collections['bills'] = [
     id: 'bill_out_004', direction: 'outward', date: '2026-03-10', billNumber: 'OUT-1004', reference: 'REF-O4',
     vendorId: vendors[0].id, siteId: sites[1].id, itemId: items[1].id,
     netAmount: 60000, gstPercent: 12, gstAmount: outwardMath4.gstAmount, totalAmount: outwardMath4.totalAmount,
-    commissionPercent: 0, commissionAmount: outwardMath4.commissionAmount, tdsPercent: 0, tdsAmount: 0,
+    commissionPercent: 0, commissionAmount: outwardMath4.commissionAmount, commissionBase: 'total', tdsPercent: 0, tdsAmount: 0,
     billKind: 'purchase', initialDueAmount: outwardMath4.initialDueAmount, remainingAmount: 25000, status: 'partial',
     notes: 'Steel rods — Beed cluster (one payment made)',
     createdAt: '2026-03-10T00:00:00.000Z',
@@ -460,20 +444,53 @@ const loans: Collections['loans'] = [
 ]
 
 export function seedDB(): Collections {
+  const districtRows = [
+    'Aurangabad', 'Beed', 'Jalna', 'Latur', 'Osmanabad', 'Nanded', 'Parbhani', 'Hingoli',
+    'Ahmednagar', 'Nashik', 'Dhule', 'Jalgaon', 'Buldhana', 'Akola', 'Amravati', 'Solapur',
+    'Pune', 'Nagpur',
+  ].map((name, i) => ({
+    id: `district_seed_${i + 1}`,
+    name,
+    status: 'active' as const,
+    createdAt: now,
+  }))
+
+  const categories = [
+    { id: sid('cat'), name: 'General', status: 'active' as const, ...base },
+  ]
+
+  const subCategories = [
+    { id: sid('subcat'), name: 'Default', categoryId: categories[0].id, status: 'active' as const, ...base },
+  ]
+
+  const agencies = [
+    { id: sid('agency'), name: 'HQ Agency', districtId: districtRows[0].id, districtName: districtRows[0].name, status: 'active' as const, ...base },
+  ]
+
+  const roles = [
+    { id: sid('role'), code: 'admin', name: 'Administrator', isSystem: true, isActive: true, ...base },
+    { id: sid('role'), code: 'user', name: 'User', isSystem: true, isActive: true, ...base },
+  ]
+
   return {
     banks,
-    incomeCategories,
-    incomeSubCategories,
+    districts: districtRows,
+    categories,
+    subCategories,
+    agencies,
+    roles,
+    partners: [],
     expenseCategories,
     expenseSubCategories,
     sites,
+    secondarySites: [],
     employeeCategories,
     employees,
     vendorCategories,
     vendors,
     items,
-    bankEntries,
-    cashEntries,
+    bankEntries: bankEntries.map((entry) => ({ ...entry, refundApply: true })),
+    cashEntries: cashEntries.map((entry) => ({ ...entry, refundApply: true })),
     bills,
     billSettlements,
     investors,

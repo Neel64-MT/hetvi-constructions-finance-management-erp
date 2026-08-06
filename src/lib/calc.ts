@@ -15,25 +15,63 @@ export interface BillMath {
 }
 
 /**
- * Bill calculation rules (mandatory, from meeting):
- *  - GST is ALWAYS on the full net amount, never after commission.
- *  - Total = net + GST (this is what we pay the party).
- *  - Commission and TDS both reduce the cash-back / due amount, computed on net.
- *    e.g. net 100, GST 18 -> total 118; comm 4% -> 4; tds 2% -> 2; due = 100-4-2 = 94
+ * Bill calculation rules:
+ *  - Net base: commission first, then GST and TDS on net − commission.
+ *  - Total base: GST on net, commission on total, TDS on net.
+ *  - Total = net + calculated GST.
+ *  - Receivable = Total − commission − TDS.
  */
 export function computeBill(input: {
   netAmount: number
   gstPercent: number
   commissionPercent: number
   tdsPercent: number
+  commissionBase?: 'net' | 'total'
 }): BillMath {
   const net = round2(input.netAmount || 0)
-  const gstAmount = round2((net * (input.gstPercent || 0)) / 100)
+  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
+  const commissionRate = input.commissionPercent || 0
+  const gstRate = input.gstPercent || 0
+  const netCommission = round2((net * commissionRate) / 100)
+  const afterCommission = commissionBase === 'net' ? round2(net - netCommission) : net
+  const gstAmount = round2((afterCommission * gstRate) / 100)
   const totalAmount = round2(net + gstAmount)
-  const commissionAmount = round2((net * (input.commissionPercent || 0)) / 100)
-  const tdsAmount = round2((net * (input.tdsPercent || 0)) / 100)
-  const initialDueAmount = round2(net - commissionAmount - tdsAmount)
+  const commissionAmount = commissionBase === 'net'
+    ? netCommission
+    : round2((totalAmount * commissionRate) / 100)
+  const tdsBase = commissionBase === 'net' ? afterCommission : net
+  const tdsAmount = round2((tdsBase * (input.tdsPercent || 0)) / 100)
+  const initialDueAmount = round2(totalAmount - commissionAmount - tdsAmount)
   return { gstAmount, totalAmount, commissionAmount, tdsAmount, initialDueAmount }
+}
+
+/** Base amount that commission % is applied on (net or total = net + GST). */
+export function commissionBaseAmount(
+  netAmount: number,
+  gstPercent: number,
+  commissionBase: 'net' | 'total' = 'total',
+): number {
+  const net = round2(netAmount || 0)
+  if (commissionBase === 'net') return net
+  const gstAmount = round2((net * (gstPercent || 0)) / 100)
+  return round2(net + gstAmount)
+}
+
+/**
+ * Convert a commission amount into % of the active commission base.
+ * Kept at 4 decimals (the precision percents are stored with) so that turning the
+ * % back into an amount lands on the amount that was entered — rounding to 2 here
+ * made e.g. 10 on a base of 1,110 come back as 9.99.
+ */
+export function commissionPercentFromAmount(
+  commissionAmount: number,
+  netAmount: number,
+  gstPercent: number,
+  commissionBase: 'net' | 'total' = 'total',
+): number {
+  const base = commissionBaseAmount(netAmount, gstPercent, commissionBase)
+  if (base <= 0) return 0
+  return round4(((commissionAmount || 0) / base) * 100)
 }
 
 export function billStatusFor(initialDue: number, remaining: number): BillStatus {
@@ -44,6 +82,11 @@ export function billStatusFor(initialDue: number, remaining: number): BillStatus
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100
+}
+
+/** Percent precision: matches Decimal(8, 4) on the bill percent columns. */
+export function round4(n: number): number {
+  return Math.round((n + Number.EPSILON) * 10000) / 10000
 }
 
 // ---- Register balances -----------------------------------------------------
@@ -104,21 +147,51 @@ export interface RegisterTotals {
   expenseCount: number
 }
 
-/** Single-pass income / expense / balance over pre-filtered register entries. */
+/** Single-pass income / expense / balance over pre-filtered register entries.
+ * Refund rows keep the notebook trail but net out of KPI amounts:
+ * expense refunds reduce expense; income refunds reduce income.
+ */
 export function registerTotals(
-  entries: Array<{ entryType: 'credit' | 'debit'; amount: number }>,
+  entries: Array<{
+    id?: string
+    entryType: 'credit' | 'debit'
+    amount: number
+    source?: string
+    refundOfEntryId?: string | null
+  }>,
   openingBalance = 0,
+  /** Optional wider set used only to resolve refunds (e.g. outside the date filter). */
+  refundLookupEntries?: Array<{
+    amount: number
+    source?: string
+    refundOfEntryId?: string | null
+  }>,
 ): RegisterTotals {
+  const refundedByOriginalId = new Map<string, number>()
+  for (const e of refundLookupEntries ?? entries) {
+    if (e.source !== 'refund' && !e.refundOfEntryId) continue
+    const originalId = e.refundOfEntryId
+    if (!originalId) continue
+    refundedByOriginalId.set(
+      originalId,
+      round2((refundedByOriginalId.get(originalId) ?? 0) + e.amount),
+    )
+  }
+
   let totalIncome = 0
   let totalExpense = 0
   let incomeCount = 0
   let expenseCount = 0
   for (const e of entries) {
+    if (e.source === 'refund' || e.refundOfEntryId) continue
+    const refunded = e.id ? (refundedByOriginalId.get(e.id) ?? 0) : 0
+    const remaining = round2(e.amount - refunded)
+    if (remaining <= 0.0001) continue
     if (e.entryType === 'credit') {
-      totalIncome += e.amount
+      totalIncome += remaining
       incomeCount += 1
     } else {
-      totalExpense += e.amount
+      totalExpense += remaining
       expenseCount += 1
     }
   }
@@ -270,15 +343,19 @@ export function openBillTotal(bills: Bill[], direction: 'inward' | 'outward'): n
 
 export const PNL_UNCATEGORIZED_INCOME_ID = '__pnl_uncategorized_income__'
 export const PNL_UNCATEGORIZED_EXPENSE_ID = '__pnl_uncategorized_expense__'
+export const PNL_UNASSIGNED_SITE_ID = '__pnl_unassigned_site__'
+export const PNL_MISCELLANEOUS_ID = '__pnl_miscellaneous__'
 export const PNL_UNCATEGORIZED_INCOME_NAME = 'Uncategorized Income'
 export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
+export const PNL_UNASSIGNED_SITE_NAME = 'Unassigned'
+export const PNL_MISCELLANEOUS_NAME = 'Miscellaneous'
 
 export interface PnlNamedTotal {
   name: string
   value: number
-  /** Present on site-wise income rows for drill-down. */
+  /** Present on site-wise rows for drill-down. */
   siteId?: string
-  /** Stable key for category rows (income/expense drill-down and top-level expense). */
+  /** Stable key for category rows (site drill-down). */
   categoryId?: string
 }
 
@@ -339,7 +416,8 @@ function categoryTotalsToRows(
 export interface PnlSummary {
   /** Income grouped by site (all sites listed; zero when no income). */
   incomeBySite: PnlNamedTotal[]
-  expenseByCategory: PnlNamedTotal[]
+  /** Expense grouped by site (same labels/scope as income; zero rows omitted). */
+  expenseBySite: PnlNamedTotal[]
   totalIncome: number
   totalExpense: number
   profit: number
@@ -372,28 +450,79 @@ function isOperatingPnlEntry(e: PnlEntry): boolean {
 
 type PnlSite = { id: string; name: string; status?: string }
 
+/** Minimal bill fields for attributing commission into site-wise P&L. */
+type PnlBillCommission = {
+  date: string
+  commissionAmount: number
+  siteId?: string | null
+  siteName?: string | null
+}
+
+function isCommissionCategoryName(name: string | null | undefined): boolean {
+  return (name ?? '').trim().toLowerCase() === 'commission'
+}
+
+function resolveBillCommissionSiteId(
+  bill: PnlBillCommission,
+  siteIdByNormName: Map<string, string>,
+): string {
+  if (bill.siteId) return bill.siteId
+  const raw = (bill.siteName ?? '').trim()
+  if (raw) {
+    const id = siteIdByNormName.get(raw.toLowerCase())
+    if (id) return id
+  }
+  return PNL_UNASSIGNED_SITE_ID
+}
+
+function accumulateBillCommissionBySite(
+  bills: PnlBillCommission[] | undefined,
+  sites: PnlSite[],
+  from: string,
+  to: string,
+): Map<string, number> {
+  const totals = new Map<string, number>()
+  if (!bills?.length) return totals
+  const siteIdByNormName = new Map(sites.map((s) => [s.name.trim().toLowerCase(), s.id]))
+  for (const bill of bills) {
+    const date = bill.date ?? ''
+    if (from && date < from) continue
+    if (to && date > to) continue
+    const amt = Number(bill.commissionAmount) || 0
+    if (amt <= 0) continue
+    const siteKey = resolveBillCommissionSiteId(bill, siteIdByNormName)
+    totals.set(siteKey, round2((totals.get(siteKey) ?? 0) + amt))
+  }
+  return totals
+}
+
 /**
  * Single-pass P&L over bank + cash entries for a date range.
- * Income: income + credit, grouped by site (every site listed).
- * Expense: expense + debit linked to a site, grouped by expense category.
+ * Income and expense: both grouped by site (same labels / drill-down).
  * Loan/investment register posts are excluded so site drill-downs roll up cleanly.
+ * Bill commission + ledger "Commission" income are treated as site expense (Miscellaneous on drill-down).
  */
 export function pnlBySiteAndCategory(
   bankEntries: PnlEntry[],
   cashEntries: PnlEntry[],
   sites: PnlSite[],
-  expenseCategoryNames: Record<string, string>,
+  _expenseCategoryNames: Record<string, string>,
   from: string,
   to: string,
+  bills?: PnlBillCommission[],
+  categoryNames: Record<string, string> = {},
 ): PnlSummary {
   const siteNameById: Record<string, string> = {}
   const incomeTotals: Record<string, number> = {}
+  const expenseTotals: Record<string, number> = {}
   for (const s of sites) {
     siteNameById[s.id] = s.name
-    if (s.status !== 'inactive') incomeTotals[s.id] = 0
+    if (s.status !== 'inactive') {
+      incomeTotals[s.id] = 0
+      expenseTotals[s.id] = 0
+    }
   }
 
-  const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
 
@@ -403,24 +532,39 @@ export function pnlBySiteAndCategory(
     return true
   }
 
+  const ensureSite = (siteId: string) => {
+    if (!(siteId in incomeTotals)) {
+      incomeTotals[siteId] = 0
+      if (!siteNameById[siteId]) {
+        siteNameById[siteId] = siteId === PNL_UNASSIGNED_SITE_ID ? PNL_UNASSIGNED_SITE_NAME : 'Unassigned'
+      }
+    }
+    if (!(siteId in expenseTotals)) {
+      expenseTotals[siteId] = 0
+      if (!siteNameById[siteId]) {
+        siteNameById[siteId] = siteId === PNL_UNASSIGNED_SITE_ID ? PNL_UNASSIGNED_SITE_NAME : 'Unassigned'
+      }
+    }
+  }
+
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
     if (!isOperatingPnlEntry(e)) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
+    const siteKey = e.siteId || PNL_UNASSIGNED_SITE_ID
     if (e.flowType === 'income' && e.entryType === 'credit') {
-      if (!e.siteId) return
-      if (!(e.siteId in incomeTotals)) {
-        // Include inactive / unknown sites that still have income
-        incomeTotals[e.siteId] = 0
-        if (!siteNameById[e.siteId]) siteNameById[e.siteId] = 'Unassigned'
+      ensureSite(siteKey)
+      const catName = e.categoryId ? categoryNames[e.categoryId] : undefined
+      if (isCommissionCategoryName(catName)) {
+        expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amt
+        totalExpense += amt
+      } else {
+        incomeTotals[siteKey] = (incomeTotals[siteKey] ?? 0) + amt
+        totalIncome += amt
       }
-      incomeTotals[e.siteId] = (incomeTotals[e.siteId] ?? 0) + amt
-      totalIncome += amt
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
-      // Same site scope as income / drill-down so totals roll up.
-      if (!e.siteId) return
-      const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
-      addCategoryTotal(expenseTotals, bucket, amt)
+      ensureSite(siteKey)
+      expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amt
       totalExpense += amt
     }
   }
@@ -428,21 +572,36 @@ export function pnlBySiteAndCategory(
   for (const e of bankEntries) visit(e)
   for (const e of cashEntries) visit(e)
 
+  for (const [siteKey, amount] of accumulateBillCommissionBySite(bills, sites, from, to)) {
+    if (amount === 0) continue
+    ensureSite(siteKey)
+    expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amount
+    totalExpense += amount
+  }
+
   const sortDesc = (a: PnlNamedTotal, b: PnlNamedTotal) => b.value - a.value
-  const incomeBySite = Object.entries(incomeTotals)
-    .map(([siteId, value]) => ({
-      siteId,
-      name: siteNameById[siteId] ?? 'Unassigned',
-      value: round2(value),
-    }))
-    .sort(sortDesc)
-  const expenseByCategory = categoryTotalsToRows(expenseTotals)
+  const toSiteRows = (totals: Record<string, number>) =>
+    Object.entries(totals)
+      .map(([siteId, value]) => ({
+        siteId,
+        name: siteNameById[siteId] ?? 'Unassigned',
+        value: round2(value),
+      }))
+      .sort(sortDesc)
+
+  // Same sites and order on both sides; expense shows 0 when none.
+  const incomeBySite = toSiteRows(incomeTotals)
+  const expenseBySite = incomeBySite.map((row) => ({
+    siteId: row.siteId,
+    name: row.name,
+    value: round2(expenseTotals[row.siteId!] ?? 0),
+  }))
 
   totalIncome = round2(totalIncome)
   totalExpense = round2(totalExpense)
   return {
     incomeBySite,
-    expenseByCategory,
+    expenseBySite,
     totalIncome,
     totalExpense,
     profit: round2(totalIncome - totalExpense),
@@ -452,6 +611,7 @@ export function pnlBySiteAndCategory(
 /**
  * P&L for a single site: expense + income both grouped by category,
  * including only entries linked to that site.
+ * Commission (ledger category or bill commission) is shown as expense "Miscellaneous", not under Income.
  */
 export function pnlForSite(
   siteId: string,
@@ -461,11 +621,16 @@ export function pnlForSite(
   incomeCategoryNames: Record<string, string>,
   from: string,
   to: string,
+  bills?: PnlBillCommission[],
+  sites: PnlSite[] = [],
 ): PnlSheetData {
   const incomeTotals: Record<string, { name: string; value: number }> = {}
   const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
+  let miscellaneous = 0
+
+  const categoryNames = { ...expenseCategoryNames, ...incomeCategoryNames }
 
   const inRange = (date: string) => {
     if (from && date < from) return false
@@ -476,12 +641,18 @@ export function pnlForSite(
   const visit = (e: PnlEntry) => {
     if (!inRange(e.date ?? '')) return
     if (!isOperatingPnlEntry(e)) return
-    if (e.siteId !== siteId) return
+    const entrySiteKey = e.siteId || PNL_UNASSIGNED_SITE_ID
+    if (entrySiteKey !== siteId) return
     const amt = Number.isFinite(e.amount) ? e.amount : 0
     if (e.flowType === 'income' && e.entryType === 'credit') {
       const bucket = resolveIncomeCategoryBucket(e.categoryId, incomeCategoryNames)
-      addCategoryTotal(incomeTotals, bucket, amt)
-      totalIncome += amt
+      if (isCommissionCategoryName(bucket.name) || isCommissionCategoryName(categoryNames[e.categoryId ?? ''])) {
+        miscellaneous += amt
+        totalExpense += amt
+      } else {
+        addCategoryTotal(incomeTotals, bucket, amt)
+        totalIncome += amt
+      }
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
       const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
       addCategoryTotal(expenseTotals, bucket, amt)
@@ -491,6 +662,18 @@ export function pnlForSite(
 
   for (const e of bankEntries) visit(e)
   for (const e of cashEntries) visit(e)
+
+  const billCommission = accumulateBillCommissionBySite(bills, sites, from, to).get(siteId) ?? 0
+  miscellaneous = round2(miscellaneous + billCommission)
+  totalExpense = round2(totalExpense + billCommission)
+
+  if (miscellaneous > 0) {
+    addCategoryTotal(
+      expenseTotals,
+      { id: PNL_MISCELLANEOUS_ID, name: PNL_MISCELLANEOUS_NAME },
+      miscellaneous,
+    )
+  }
 
   const incomeByCategory = categoryTotalsToRows(incomeTotals)
   const expenseByCategory = categoryTotalsToRows(expenseTotals)
@@ -588,6 +771,11 @@ export function buildBalanceSheet(input: {
   partyNames: Record<string, string>
   from: string
   to: string
+  /** When set, use server balances instead of recomputing from all ledger entries. */
+  balanceOverrides?: {
+    bankLines?: BalanceSheetLine[]
+    cashBalance?: number
+  }
 }): BalanceSheetData {
   const {
     investors,
@@ -605,6 +793,7 @@ export function buildBalanceSheet(input: {
     partyNames,
     from,
     to,
+    balanceOverrides,
   } = input
 
   const investmentById: Record<string, BalanceSheetInvestment> = {}
@@ -631,18 +820,24 @@ export function buildBalanceSheet(input: {
   }
   capitalLines.sort((a, b) => b.value - a.value)
 
-  const bankLoanLines = groupSumByKey(
-    activeLoans
-      .filter((l) => l.loanType === 'taken' && l.loanSource === 'bank' && l.bankId)
-      .map((l) => ({ key: l.bankId!, amount: l.amount })),
-    bankNames,
-  )
+  // Display each active bank's configured CC limit, matching the API response.
+  const bankCcLines = banks
+    .filter((b) => b.status !== 'inactive' && (b.ccLimit ?? 0) > 0)
+    .map((b) => ({
+      id: b.id,
+      name: b.name,
+      value: round2(b.ccLimit ?? 0),
+    }))
+    .sort((a, b) => b.value - a.value)
 
-  const partyLoanLines = groupSumByKey(
+  const loansTakenLines = groupSumByKey(
     activeLoans
-      .filter((l) => l.loanType === 'taken' && l.loanSource === 'party' && l.partyId)
-      .map((l) => ({ key: l.partyId!, amount: l.amount })),
-    partyNames,
+      .filter((l) => l.loanType === 'taken')
+      .map((l) => ({
+        key: (l.loanSource === 'bank' ? l.bankId : l.partyId) ?? '',
+        amount: l.amount,
+      })),
+    { ...bankNames, ...partyNames },
   )
 
   const pnl = pnlBySiteAndCategory(
@@ -672,17 +867,22 @@ export function buildBalanceSheet(input: {
   }
   fixedAssetLines.sort((a, b) => b.value - a.value)
 
-  const balanceLines: BalanceSheetLine[] = [
-    ...banks
-      .filter((b) => b.status !== 'inactive')
-      .map((b) => ({
-        id: b.id,
-        name: b.name,
-        value: bankBalance(b, bankEntries),
-      }))
-      .sort((a, b) => b.value - a.value),
-    { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
-  ]
+  const balanceLines: BalanceSheetLine[] = balanceOverrides?.bankLines?.length || balanceOverrides?.cashBalance != null
+    ? [
+      ...(balanceOverrides.bankLines ?? []),
+      { id: 'cash', name: 'Cash', value: round2(balanceOverrides.cashBalance ?? cashBalance(openingCash, cashEntries)) },
+    ]
+    : [
+      ...banks
+        .filter((b) => b.status !== 'inactive')
+        .map((b) => ({
+          id: b.id,
+          name: b.name,
+          value: bankBalance(b, bankEntries),
+        }))
+        .sort((a, b) => b.value - a.value),
+      { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
+    ]
 
   const loansGivenLines = groupSumByKey(
     activeLoans
@@ -692,8 +892,8 @@ export function buildBalanceSheet(input: {
   )
 
   const capitalTotal = sectionTotal(capitalLines)
-  const bankLoansTotal = sectionTotal(bankLoanLines)
-  const partyLoansTotal = sectionTotal(partyLoanLines)
+  const bankLoansTotal = sectionTotal(bankCcLines)
+  const partyLoansTotal = sectionTotal(loansTakenLines)
   const fixedAssetsTotal = sectionTotal(fixedAssetLines)
   const balancesTotal = sectionTotal(balanceLines)
   const loansGivenTotal = sectionTotal(loansGivenLines)
@@ -704,8 +904,8 @@ export function buildBalanceSheet(input: {
 
   return {
     capital: { title: 'Capital Account', lines: capitalLines, total: capitalTotal },
-    bankLoans: { title: 'Bank CC', lines: bankLoanLines, total: bankLoansTotal },
-    partyLoans: { title: 'Loan Taken A/c', lines: partyLoanLines, total: partyLoansTotal },
+    bankLoans: { title: 'Bank CC', lines: bankCcLines, total: bankLoansTotal },
+    partyLoans: { title: 'Loan Taken A/c', lines: loansTakenLines, total: partyLoansTotal },
     profit: pnl.profit,
     totalLiabilities,
     fixedAssets: { title: 'Fixed Assets', lines: fixedAssetLines, total: fixedAssetsTotal },

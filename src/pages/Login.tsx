@@ -1,27 +1,49 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { LogIn, ShieldCheck } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { LogIn } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import AuthShell from '../components/AuthShell'
+import { PasswordInput } from '../components/PasswordInput'
 import { Field } from '../components/ui'
+import { useToast } from '../components/Toast'
+import { isApiEnabled } from '../config/env'
 
 export default function Login() {
   const { login } = useAuth()
+  const { toast } = useToast()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('admin@finerp.local')
-  const [password, setPassword] = useState('admin123')
+  const location = useLocation()
+  const apiMode = isApiEnabled()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [resetSuccess] = useState(() =>
+    Boolean((location.state as { resetSuccess?: boolean } | null)?.resetSuccess),
+  )
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim() || !password) {
-      setError('Email and password are required.')
+      const msg = 'Incorrect Email Id or Password'
+      setError(msg)
+      toast(msg, 'error')
       return
     }
-    const res = login(email, password, rememberMe)
-    if (res.ok) navigate('/')
-    else setError(res.error ?? 'Login failed')
+    setSubmitting(true)
+    setError('')
+    try {
+      const res = await login(email, password, rememberMe)
+      if (res.ok) navigate('/')
+      else {
+        const msg = res.error || 'Incorrect Email Id or Password'
+        setError(msg)
+        toast(msg, 'error')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -34,6 +56,12 @@ export default function Login() {
 
         <h2>Welcome back</h2>
         <p className="muted">Sign in to your finance workspace.</p>
+
+        {resetSuccess && (
+          <div className="login-hint" style={{ marginTop: 0, marginBottom: 4 }}>
+            Password reset successful. You can sign in with your new password.
+          </div>
+        )}
 
         <div className="stack" style={{ gap: 15 }}>
           <Field label="Email" required>
@@ -49,10 +77,8 @@ export default function Login() {
               placeholder="you@company.com"
             />
           </Field>
-          <Field label="Password" required error={error}>
-            <input
-              className="input"
-              type="password"
+          <Field label="Password" required>
+            <PasswordInput
               autoComplete="current-password"
               value={password}
               onChange={(e) => {
@@ -62,27 +88,35 @@ export default function Login() {
               placeholder="••••••••"
             />
           </Field>
-          <label className="login-remember">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-            />
-            <span>Remember me</span>
-          </label>
-          <button className="btn btn--primary btn--block" type="submit" style={{ padding: 11 }}>
-            <LogIn size={16} /> Sign in
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <label className="login-remember">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span>Remember me</span>
+            </label>
+            {apiMode && (
+              <Link to="/forgot-password" className="login-forgot">
+                Forgot password?
+              </Link>
+            )}
+          </div>
+          {/* {error && <span className="field__error">{error}</span>} */}
+          <button
+            className="btn btn--primary btn--block"
+            type="submit"
+            style={{ padding: 11 }}
+            disabled={submitting}
+          >
+            <LogIn size={16} /> {submitting ? 'Signing in…' : 'Sign in'}
           </button>
         </div>
 
         <p className="login-switch">
           Don&apos;t have an account? <Link to="/signup">Sign Up</Link>
         </p>
-
-        <div className="login-hint">
-          <ShieldCheck size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
-          Placeholder auth (roles TBD). Demo login is pre-filled: <b>admin@finerp.local / admin123</b>
-        </div>
       </form>
     </AuthShell>
   )

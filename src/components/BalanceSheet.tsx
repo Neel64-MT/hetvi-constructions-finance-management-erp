@@ -75,17 +75,19 @@ export default function BalanceSheet({ from, to, data }: BalanceSheetProps) {
           <SectionBlock section={data.capital} blankTotal />
           <SectionBlock section={data.bankLoans} blankTotal />
           <SectionBlock section={data.partyLoans} blankTotal />
-          <div className="bs-section bs-section--single">
-            <div className="bs-section__row bs-section__row--profit">
-              <span>Profit</span>
-              <span className="mono">{formatNumber(data.profit)}</span>
+          <div className="bs-sheet__col-foot">
+            <div className="bs-sheet__grand">
+              <span>Total Liabilities</span>
               <span />
+              <span className="mono">{formatNumber(data.totalLiabilities)}</span>
             </div>
-          </div>
-          <div className="bs-sheet__grand">
-            <span>Total Liabilities</span>
-            <span />
-            <span className="mono">{formatNumber(data.totalLiabilities)}</span>
+            <div className="bs-section bs-section--single">
+              <div className="bs-section__row bs-section__row--profit">
+                <span>Profit</span>
+                <span className="mono">{formatNumber(data.profit)}</span>
+                <span />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -94,10 +96,20 @@ export default function BalanceSheet({ from, to, data }: BalanceSheetProps) {
           <SectionBlock section={data.fixedAssets} blankTotal />
           <SectionBlock section={data.balances} blankTotal />
           <SectionBlock section={data.loansGiven} blankTotal />
-          <div className="bs-sheet__grand">
-            <span>Total Assets</span>
-            <span />
-            <span className="mono">{formatNumber(data.totalAssets)}</span>
+          <div className="bs-sheet__col-foot">
+            <div className="bs-sheet__grand">
+              <span>Total Assets</span>
+              <span />
+              <span className="mono">{formatNumber(data.totalAssets)}</span>
+            </div>
+            {/* Mirrors the Profit row opposite so both grand totals stay on one line. */}
+            <div className="bs-section bs-section--single" aria-hidden>
+              <div className="bs-section__row bs-section__row--profit">
+                <span>&nbsp;</span>
+                <span />
+                <span />
+              </div>
+            </div>
           </div>
         </div>
       </div>

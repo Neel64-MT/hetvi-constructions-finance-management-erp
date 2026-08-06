@@ -26,6 +26,8 @@ import {
   type InvestmentInput,
   type PaymentInput,
 } from '../../lib/investments'
+import { isApiEnabled } from '../../config/env'
+import InvestmentDetailApi from './InvestmentDetailApi'
 
 interface PayForm {
   date: string
@@ -69,7 +71,7 @@ function statusLabel(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export default function InvestmentDetail() {
+function InvestmentDetailDemo() {
   const { id } = useParams<{ id: string }>()
   const investments = useCollection('investments')
   const banks = useCollection('banks')
@@ -103,9 +105,7 @@ export default function InvestmentDetail() {
       .filter((t) => t.investmentId === investment.id)
       .slice()
       .sort((a, b) => {
-        // Newest business date first
         if (a.date !== b.date) return b.date.localeCompare(a.date)
-        // Same date → newest createdAt first
         const aAt = a.createdAt || ''
         const bAt = b.createdAt || ''
         if (aAt !== bAt) return bAt.localeCompare(aAt)
@@ -126,7 +126,6 @@ export default function InvestmentDetail() {
     )
   }
 
-  /** Given portion of investment amount (bar fill). Pending = remainder of bar. */
   const givenProgress =
     investment.investmentAmount > 0
       ? Math.min(100, (investment.givenAmount / investment.investmentAmount) * 100)
@@ -283,7 +282,6 @@ export default function InvestmentDetail() {
         </div>
       </div>
 
-      {/* 1. Investor Information — full width */}
       <div className="card investor-hero" style={{ marginBottom: 18 }}>
         <div className="investor-hero__inner">
           <div className="investor-hero__avatar" aria-hidden>
@@ -335,7 +333,6 @@ export default function InvestmentDetail() {
         </div>
       </div>
 
-      {/* 2. Summary KPI cards */}
       <div className="kpi-grid kpi-grid--6">
         <div className="kpi">
           <div className="kpi__top">
@@ -422,7 +419,6 @@ export default function InvestmentDetail() {
         </div>
       </div>
 
-      {/* 3. Pending progress vs full investment amount */}
       <div className="card" style={{ marginBottom: 18 }}>
         <div className="card__body">
           <div className="row row--between" style={{ marginBottom: 8 }}>
@@ -484,7 +480,6 @@ export default function InvestmentDetail() {
         </div>
       </div>
 
-      {/* 4. Transaction Activity */}
       <div className="card">
         <div className="card__head">
           <div className="card__title">Transaction Activity ({invTxs.length})</div>
@@ -751,4 +746,9 @@ export default function InvestmentDetail() {
       />
     </div>
   )
+}
+
+export default function InvestmentDetail() {
+  if (isApiEnabled()) return <InvestmentDetailApi />
+  return <InvestmentDetailDemo />
 }

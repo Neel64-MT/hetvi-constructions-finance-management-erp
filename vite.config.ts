@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 // Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/dist/
@@ -27,10 +27,27 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
       },
+    }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.indexOf('node_modules/react-dom') !== -1 || id.indexOf('node_modules/react/') !== -1) {
+            return 'react-vendor'
+          }
+          if (id.indexOf('node_modules/react-router') !== -1) {
+            return 'router'
+          }
+          if (id.indexOf('node_modules/xlsx') !== -1) {
+            return 'xlsx'
+          }
+        },
+      },
     },
-    preview: {
-      port: 5173,
-      strictPort: true,
-    },
-  }
+  },
+  test: {
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+  },
 })

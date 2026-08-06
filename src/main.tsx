@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
+import { PageLoadingProvider } from './context/PageLoadingContext'
 import { ToastProvider } from './components/Toast'
 import './styles/theme.css'
 
@@ -24,7 +25,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <HashRouter>
       <ToastProvider>
         <AuthProvider>
-          <App />
+          <PageLoadingProvider>
+            <App />
+          </PageLoadingProvider>
         </AuthProvider>
       </ToastProvider>
     </HashRouter>

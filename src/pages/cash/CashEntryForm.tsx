@@ -1,9 +1,12 @@
+import { useMemo } from 'react'
 import type { CapexOpex, CashEntry, FlowType } from '../../types'
 import type { Lookups } from '../../data/hooks'
 import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
 import { toOptions } from '../../lib/refs'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
+import { isApiEnabled } from '../../config/env'
+import { secondarySitesForMainSite } from '../../lib/secondarySiteLabels'
 
 export type CashForm = Partial<CashEntry>
 
@@ -16,9 +19,19 @@ interface Props {
 
 export default function CashEntryForm({ value, errors, lookups, onChange }: Props) {
   const flow: FlowType = value.flowType ?? 'expense'
-  const categories = flow === 'income' ? lookups.incomeCategories : lookups.expenseCategories
-  const subCategories = flow === 'income' ? lookups.incomeSubCategories : lookups.expenseSubCategories
+  const apiMode = isApiEnabled()
+  const showCategories = flow === 'expense'
+  const categories = apiMode ? lookups.categories : lookups.expenseCategories
+  const subCategories = apiMode ? lookups.subCategories : lookups.expenseSubCategories
   const subOptions = subCategories.filter((s) => s.categoryId === value.categoryId)
+  const mainSites = useMemo(
+    () => lookups.sites.filter((s) => s.status === 'active' && !s.parentSiteId),
+    [lookups.sites],
+  )
+  const refSiteOptions = useMemo(
+    () => secondarySitesForMainSite(lookups.secondarySites, value.siteId),
+    [lookups.secondarySites, value.siteId],
+  )
   const set = (patch: CashForm) => onChange(patch)
 
   return (
@@ -73,34 +86,51 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
         />
       </Field>
 
-      <Field label={flow === 'income' ? 'Income Category' : 'Expense Category'} error={errors.categoryId}>
+      {showCategories && (
+        <>
+          <Field label="Expense Category" error={errors.categoryId}>
+            <SearchSelect
+              options={toOptions(categories, { selectedId: value.categoryId })}
+              value={value.categoryId ?? null}
+              onChange={(v) => set({ categoryId: v, subCategoryId: null })}
+              placeholder="Select category…"
+            />
+          </Field>
+          <Field
+            label="Expense Sub Category"
+            hint={value.categoryId ? undefined : 'Select a category first'}
+            error={errors.subCategoryId}
+          >
+            <SearchSelect
+              options={toOptions(subOptions, { selectedId: value.subCategoryId })}
+              value={value.subCategoryId ?? null}
+              onChange={(v) => set({ subCategoryId: v })}
+              disabled={!value.categoryId}
+              placeholder="Select sub category…"
+            />
+          </Field>
+        </>
+      )}
+
+      <Field label="Site" error={errors.siteId} hint="Site master only">
         <SearchSelect
-          options={toOptions(categories, { selectedId: value.categoryId })}
-          value={value.categoryId ?? null}
-          onChange={(v) => set({ categoryId: v, subCategoryId: null })}
-          placeholder="Select category…"
+          options={toOptions(mainSites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })}
+          value={value.siteId ?? null}
+          onChange={(v) => set({ siteId: v, refSiteId: null })}
+          placeholder="Select site…"
         />
       </Field>
       <Field
-        label={flow === 'income' ? 'Income Sub Category' : 'Expense Sub Category'}
-        hint={value.categoryId ? undefined : 'Select a category first'}
-        error={errors.subCategoryId}
+        label="Reference Site Name"
+        hint={value.siteId ? 'Reference site under the selected site (not an employee)' : 'Select site first'}
+        error={errors.refSiteId}
       >
         <SearchSelect
-          options={toOptions(subOptions, { selectedId: value.subCategoryId })}
-          value={value.subCategoryId ?? null}
-          onChange={(v) => set({ subCategoryId: v })}
-          disabled={!value.categoryId}
-          placeholder="Select sub category…"
-        />
-      </Field>
-
-      <Field label="Site" error={errors.siteId}>
-        <SearchSelect
-          options={toOptions(lookups.sites, { selectedId: value.siteId, hint: (s) => s.district ?? '' })}
-          value={value.siteId ?? null}
-          onChange={(v) => set({ siteId: v })}
-          placeholder="Select site…"
+          options={toOptions(refSiteOptions, { selectedId: value.refSiteId })}
+          value={value.refSiteId ?? null}
+          onChange={(v) => set({ refSiteId: v })}
+          disabled={!value.siteId}
+          placeholder="Optional reference site…"
         />
       </Field>
       <Field label="Party / Vendor" error={errors.vendorId}>
@@ -136,6 +166,10 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
       <Field label="Notes" full>
         <textarea className="textarea" value={value.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
       </Field>
+      <label className="row" style={{ gap: 8, alignItems: 'center', flexDirection: 'row', minHeight: 38 }}>
+        <input type="checkbox" checked={value.refundApply ?? false} onChange={(e) => set({ refundApply: e.target.checked })} />
+        <span className="field__label" style={{ margin: 0 }}>Refund</span>
+      </label>
     </div>
   )
 }
