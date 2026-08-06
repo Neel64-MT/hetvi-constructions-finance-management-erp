@@ -118,7 +118,7 @@ describe('validateCashEntryImportWorkbook', () => {
       ['Cash Payment Register'],
       ['', '', '', '', 10000, 50, 9950, 'Balance', 16950],
       headers,
-      ['1', '29-06-2026', 'By Cash', 'AU Bank', '10000', '', 'AU CC', 'AU CC', 'Hetvi', 'TRF', 'Hiteshbhai', 'Hiteshbhai', '-', 'Cash'],
+      ['1', '29-06-2026', 'By Cash', 'AU Bank', '10000', '', 'AU CC', 'AU CC', 'Sample Contractor', 'TRF', 'Hiteshbhai', 'Hiteshbhai', '-', 'Cash'],
     ])
     expect(await validateCashEntryImportWorkbook(file)).toBeNull()
   })

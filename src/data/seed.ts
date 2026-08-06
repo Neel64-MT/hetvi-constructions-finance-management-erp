@@ -10,9 +10,9 @@ const base = { createdAt: now }
 // ---- Masters ---------------------------------------------------------------
 
 const banks = [
-  { id: sid('bank'), name: 'HDFC Aurangabad', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, ccLimit: 0, status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'SBI Beed', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed, Maharashtra 431122', openingBalance: 640000, ccLimit: 250000, notes: 'Sample current account details', status: 'active' as const, ...base },
-  { id: sid('bank'), name: 'ICICI Jalna', accountName: 'Hetvi Constructions Pvt Ltd', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna, Maharashtra 431203', openingBalance: 380000, ccLimit: 500000, notes: 'Sample current account details', status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'HDFC Aurangabad', accountName: 'Aarav Infra Projects Pvt Ltd', accountNumber: '501000123456', ifsc: 'HDFC0001234', branchAddress: 'Jalna Road, Aurangabad', openingBalance: 1250000, ccLimit: 0, status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'SBI Beed', accountName: 'Buildcon Projects Pvt Ltd', accountNumber: '302000987654', ifsc: 'SBIN0005678', branchAddress: 'Main Road, Beed, Maharashtra 431122', openingBalance: 640000, ccLimit: 250000, notes: 'Sample current account details', status: 'active' as const, ...base },
+  { id: sid('bank'), name: 'ICICI Jalna', accountName: 'Nexus Buildcon LLP', accountNumber: '110000456789', ifsc: 'ICIC0009012', branchAddress: 'Station Road, Jalna, Maharashtra 431203', openingBalance: 380000, ccLimit: 500000, notes: 'Sample current account details', status: 'active' as const, ...base },
   { id: sid('bank'), name: 'Bank of Maharashtra Latur', accountNumber: '600000112233', ifsc: 'MAHB0003456', branchAddress: 'Ganj Golai, Latur', openingBalance: 210000, ccLimit: 0, status: 'active' as const, ...base },
 ]
 
