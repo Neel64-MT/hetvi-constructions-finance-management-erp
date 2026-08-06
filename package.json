@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "backup-dist": "node -e \"const fs=require('fs');if(fs.existsSync('dist')){fs.rmSync('dist.bak',{recursive:true,force:true});fs.cpSync('dist','dist.bak',{recursive:true});console.log('Backed up dist -> dist.bak')}else{console.log('No dist/ to back up')}\"",
+    "build:staging": "npm run backup-dist && vite build --mode production && cp .htaccess dist",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test": "vitest run",

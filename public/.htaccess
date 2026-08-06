@@ -1,64 +1,6 @@
-# FinERP frontend — Apache config for Vite SPA deploy
-# Vite copies this file from public/ into dist/ on build.
-#
-# Deploy: serve the built SPA from the /dist URL path on the shared host
-# (e.g. .../hcl-finerp/frontend/dist/). Upload dist/ contents there so the
-# public URL includes /dist — keep RewriteBase and VITE_BASE_PATH in sync.
-# Requires: AllowOverride FileInfo (or All), mod_rewrite.
-# Optional: mod_headers for security / cache headers below.
-#
-# Note: the app currently uses HashRouter, so deep-link rewrites are not
-# required for routing today. They remain enabled for fallbacks and if you
-# switch to BrowserRouter later. Adjust RewriteBase if your public URL path changes.
+RewriteEngine On
+RewriteBase /
 
-DirectoryIndex index.html
-
-# Prevent directory listings
-Options -Indexes
-
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-
-  # Must match the URL path of this folder (same as Vite `base` / VITE_BASE_PATH in `.env`).
-  # Keep the trailing slash.
-  RewriteBase /~powermecherpmtap/hcl-finerp/frontend/dist/
-
-  # Optional HTTPS redirect — enable only when TLS is configured for this host.
-  # RewriteCond %{HTTPS} !=on
-  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-
-  # Do not rewrite existing files or directories (JS/CSS/assets, favicon, etc.)
-  RewriteRule ^index\.html$ - [L]
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule . index.html [L]
-</IfModule>
-
-# --- Cache: hashed Vite assets can be cached long; HTML stays fresh ---
-<IfModule mod_headers.c>
-  # index.html and other HTML — always revalidate
-  <FilesMatch "\.(html?)$">
-    Header set Cache-Control "no-cache, no-store, must-revalidate"
-    Header set Pragma "no-cache"
-  </FilesMatch>
-
-  # Fingerprinted build assets (Vite hashes filenames under assets/)
-  <FilesMatch "\.(?:js|css|mjs|map|woff2?|ttf|otf|eot|svg|png|jpe?g|gif|webp|ico)$">
-    Header set Cache-Control "public, max-age=31536000, immutable"
-  </FilesMatch>
-
-  # --- Security headers (safe defaults for a static SPA) ---
-  Header set X-Content-Type-Options "nosniff"
-  Header set X-Frame-Options "SAMEORIGIN"
-  Header set Referrer-Policy "strict-origin-when-cross-origin"
-  Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
-  # CSP is omitted: tighten later once API/CDN origins are fixed for your host.
-</IfModule>
-
-# Correct MIME types (shared hosts sometimes miss modern types)
-<IfModule mod_mime.c>
-  AddType application/javascript js mjs
-  AddType text/css css
-  AddType image/svg+xml svg
-  AddType font/woff2 woff2
-</IfModule>
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ /index.html [L]
