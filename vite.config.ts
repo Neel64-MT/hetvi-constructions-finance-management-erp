@@ -1,4 +1,5 @@
-import { defineConfig, loadEnv } from 'vitest/config'
+import { defineConfig } from 'vite'
+import { loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // Served at: http://209.182.213.242/~powermecherpmtap/hcl-finerp/frontend/dist/
@@ -27,27 +28,27 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
         },
       },
-    }
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.indexOf('node_modules/react-dom') !== -1 || id.indexOf('node_modules/react/') !== -1) {
-            return 'react-vendor'
-          }
-          if (id.indexOf('node_modules/react-router') !== -1) {
-            return 'router'
-          }
-          if (id.indexOf('node_modules/xlsx') !== -1) {
-            return 'xlsx'
-          }
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.indexOf('node_modules/react-dom') !== -1 || id.indexOf('node_modules/react/') !== -1) {
+              return 'react-vendor'
+            }
+            if (id.indexOf('node_modules/react-router') !== -1) {
+              return 'router'
+            }
+            if (id.indexOf('node_modules/xlsx') !== -1) {
+              return 'xlsx'
+            }
+          },
         },
       },
     },
-  },
-  test: {
-    environment: 'node',
-    include: ['tests/**/*.test.ts'],
-  },
+    test: {
+      environment: 'node',
+      include: ['tests/**/*.test.ts'],
+    },
+  }
 })
