@@ -49,11 +49,6 @@ export default function Login() {
   return (
     <AuthShell>
       <form className="login-card" onSubmit={submit}>
-        <div className="login-lockup" aria-label="Hetvi Construction Limited">
-          <img className="login-lockup__mark" src={`${import.meta.env.BASE_URL}brand-mark.svg`} alt="" />
-          <div className="login-lockup__text">Hetvi Construction Limited</div>
-        </div>
-
         <h2>Welcome back</h2>
         <p className="muted">Sign in to your finance workspace.</p>
 

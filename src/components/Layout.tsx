@@ -215,11 +215,12 @@ function Sidebar({
   return (
     <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''}`}>
       <div className="sidebar__brand">
-        <img className="brand__mark" src={`${import.meta.env.BASE_URL}brand-logo.svg`} alt="FinERP" />
-        <div className="brand__text">
-          <div className="brand__name">Fin<span>ERP</span></div>
-          <div className="brand__subtitle">Hetvi Constructions Ltd.</div>
-        </div>
+        <BrandMark className="brand__mark" />
+        {!hideBrandText ? (
+          <div className="brand__text">
+            <div className="brand__name">Fin<span>ERP</span></div>
+          </div>
+        ) : null}
         <button
           type="button"
           className="icon-btn-dark sidebar__close"
