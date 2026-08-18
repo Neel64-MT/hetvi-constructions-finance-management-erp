@@ -119,7 +119,17 @@ function expireSession(): void {
   notifySessionExpired()
 }
 
+let refreshInFlight: Promise<boolean> | null = null
+
 async function refreshAccessToken(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = doRefreshAccessToken().finally(() => {
+    refreshInFlight = null
+  })
+  return refreshInFlight
+}
+
+async function doRefreshAccessToken(): Promise<boolean> {
   const base = getApiBaseUrl()
   if (!base) return false
   try {
