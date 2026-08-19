@@ -1716,6 +1716,27 @@ input[type='number']::-webkit-inner-spin-button {
   white-space: nowrap;
 }
 
+.table th.check,
+.table td.check {
+  width: 36px;
+  padding-left: 12px;
+  padding-right: 8px;
+  vertical-align: middle;
+}
+
+.table-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.table-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .row-actions {
   display: inline-flex;
   gap: 6px;
