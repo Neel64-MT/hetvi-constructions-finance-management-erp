@@ -27,8 +27,6 @@ const LoanList = lazy(() => import('./pages/loans/LoanList'))
 const LoanDetail = lazy(() => import('./pages/loans/LoanDetail'))
 const Settings = lazy(() => import('./pages/Settings'))
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
-const AuditTrailPage = lazy(() => import('./pages/admin/AuditTrailPage'))
-const ActivityLogPage = lazy(() => import('./pages/admin/ActivityLogPage'))
 const DiagnosticsPage = lazy(() => import('./pages/admin/DiagnosticsPage'))
 const MasterPage = lazy(() => import('./pages/masters/MasterPage'))
 
@@ -132,26 +130,6 @@ export default function App() {
           <Protected>
             <RequirePermission permission="auth:manage">
               <LazyPage><UsersPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/audit-trail"
-        element={
-          <Protected>
-            <RequirePermission permission="audit:read">
-              <LazyPage><AuditTrailPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/activity-logs"
-        element={
-          <Protected>
-            <RequirePermission permission="activity:read">
-              <LazyPage><ActivityLogPage /></LazyPage>
             </RequirePermission>
           </Protected>
         }

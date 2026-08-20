@@ -3,15 +3,13 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X,
-  Building2, Briefcase, ArrowDownLeft, Handshake, HandCoins, ScrollText, Activity, HeartPulse,
+  Building2, Briefcase, ArrowDownLeft, Handshake, HandCoins, HeartPulse,
   MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
-  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield,
+  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
 import {
-  canReadActivity,
-  canReadAudit,
   canReadDiagnostics,
   canReadMasters,
   hasPermission,
@@ -84,8 +82,6 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
     return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
   })
   if (!hasPermission(user, 'auth:manage')
-    && !canReadAudit(user)
-    && !canReadActivity(user)
     && !canReadDiagnostics(user)) {
     return next
   }
@@ -93,17 +89,11 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
   if (hasPermission(user, 'auth:manage')) {
     adminChildren.push(
       { type: 'leaf', to: '/masters/roles', label: 'Roles', icon: <Shield size={ICON} /> },
-      { type: 'leaf', to: '/admin/users', label: 'Users' },
+      { type: 'leaf', to: '/admin/users', label: 'Users', icon: <Users size={ICON} /> },
     )
   }
-  if (canReadAudit(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/audit-trail', label: 'Audit Trail' })
-  }
-  if (canReadActivity(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/activity-logs', label: 'Activity Logs' })
-  }
   if (canReadDiagnostics(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics' })
+    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
   }
   if (adminChildren.length === 0) return next
   const adminGroup: NavNode = {
@@ -284,10 +274,8 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/cash/imports'), title: 'Cash Import History', subtitle: 'Excel import jobs for cash entries', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/cash'), title: 'Cash Register', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Register', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
-  { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
-  { match: (p) => p.startsWith('/admin/audit-trail'), title: 'Audit Trail', subtitle: 'Data change history', icon: <ScrollText size={18} /> },
-  { match: (p) => p.startsWith('/admin/activity-logs'), title: 'Activity Logs', subtitle: 'User and system activity', icon: <Activity size={18} /> },
-  { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={18} /> },
+  { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Users size={ICON} /> },
+  { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={ICON} /> },
   { match: (p) => p.startsWith('/masters/banks'), title: 'Bank Master', subtitle: 'Bank accounts used on the bank register', icon: <Landmark size={ICON} /> },
   { match: (p) => p.startsWith('/masters/districts'), title: 'District Master', subtitle: 'Districts used for agency grouping', icon: <MapPin size={ICON} /> },
   { match: (p) => p.startsWith('/masters/agencies'), title: 'Agency Master', subtitle: 'Parties / agencies used across bills and reports', icon: <Briefcase size={ICON} /> },
