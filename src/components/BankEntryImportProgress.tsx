@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import Modal from './Modal'
 import BankEntryImportBankMapping from './BankEntryImportBankMapping'
+import BankEntryImportVendorMapping from './BankEntryImportVendorMapping'
 import { useBankEntryImport } from '../context/BankEntryImportContext'
 import {
   bankImportStatusLabel,
@@ -30,6 +31,7 @@ export default function BankEntryImportProgress() {
     retryActiveJob,
     resumeActiveJob,
     resolveAndResume,
+    resolveVendorsAndResume,
     downloadImportLog,
     clearJob,
   } = useBankEntryImport()
@@ -40,8 +42,11 @@ export default function BankEntryImportProgress() {
 
   const terminal = isBankImportJobTerminal(job.status)
   const needsMapping = isBankImportNeedsMapping(job.status)
+  const needsBankMapping = job.status === 'needs_bank_mapping'
+  const needsVendorMapping = job.status === 'needs_master_mapping'
   const statusLabel = bankImportStatusLabel(job.status)
   const unresolved = job.unresolvedBanks ?? []
+  const unresolvedVendors = (job.unresolvedVendors ?? [])
   const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
 
   const onCancel = async () => {
@@ -89,6 +94,20 @@ export default function BankEntryImportProgress() {
     }
   }
 
+  const onResolveVendors = async (payload: {
+    mappings: { alias: string; vendorId: string }[]
+    secondarySiteMappings?: { alias: string; secondarySiteId: string }[]
+  }) => {
+    setBusy(true)
+    try {
+      await resolveVendorsAndResume(payload)
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const onDownloadLog = async () => {
     setBusy(true)
     try {
@@ -121,8 +140,10 @@ export default function BankEntryImportProgress() {
           <div className="bank-import-progress__meta">
             {job.fileName}
             {job.bankName ? ` · ${job.bankName}` : ''}
-            {needsMapping && unresolved.length > 0
+            {needsBankMapping && unresolved.length > 0
               ? ` · ${unresolved.length} Bank Type(s) to map`
+              : needsVendorMapping && unresolvedVendors.length > 0
+              ? ` · ${unresolvedVendors.length} Party Name(s) to map`
               : ''}
           </div>
           <div className="bank-import-progress__bar">
@@ -178,10 +199,12 @@ export default function BankEntryImportProgress() {
 
       <Modal
         open={summaryOpen}
-        title={needsMapping ? 'Map Bank Types' : 'Bank import'}
+        title={needsBankMapping ? 'Map Bank Types' : needsVendorMapping ? 'Map Party Names' : 'Bank import'}
         subtitle={
-          needsMapping
+          needsBankMapping
             ? 'Select an existing bank or create a new one for each unmatched Bank Type'
+            : needsVendorMapping
+            ? 'Map each Party Name to a vendor or create a new vendor'
             : statusLabel
         }
         size={needsMapping ? 'lg' : 'md'}
@@ -257,11 +280,20 @@ export default function BankEntryImportProgress() {
           </div>
         )}
 
-        {needsMapping && canWrite && (
+        {needsBankMapping && canWrite && (
           <BankEntryImportBankMapping
             unresolvedBanks={unresolved}
             busy={busy}
             onSubmit={onResolve}
+          />
+        )}
+
+        {needsVendorMapping && canWrite && (
+          <BankEntryImportVendorMapping
+            unresolvedVendors={unresolvedVendors}
+            unresolvedSecondarySites={job.unresolvedSecondarySites ?? []}
+            busy={busy}
+            onSubmit={onResolveVendors}
           />
         )}
 

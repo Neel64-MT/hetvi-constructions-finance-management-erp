@@ -69,6 +69,9 @@ export default function ManageBankApi() {
   const [form, setForm] = useState<BankForm>(emptyForm())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<BankEntryRow | null>(null)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   const [allBanksBalance, setAllBanksBalance] = useState<number | null>(null)
   const [periodOpening, setPeriodOpening] = useState(0)
 
@@ -88,6 +91,7 @@ export default function ManageBankApi() {
 
   useEffect(() => {
     register.setPage(1)
+    setSelectedKeys([])
   }, [debouncedFilters.bankId, debouncedFilters.entryType, debouncedFilters.from, debouncedFilters.to, register.setPage])
 
   useEffect(() => {
@@ -232,10 +236,32 @@ export default function ManageBankApi() {
         await register.removeEntry(deleteTarget.id)
         toast('Bank entry deleted', 'info')
       }
+      setSelectedKeys((prev) => prev.filter((k) => k !== deleteTarget.id))
       setDeleteTarget(null)
       await register.refresh(apiFilters)
     } catch (err) {
       await handleAuthError(err)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (selectedKeys.length === 0) return
+    setBulkDeleting(true)
+    try {
+      const result = await bankEntriesApi.deleteBankEntriesBulk({ ids: selectedKeys })
+      if (result.deleted > 0) {
+        toast(`${result.deleted} entr${result.deleted === 1 ? 'y' : 'ies'} deleted`, 'info')
+      }
+      if (result.failed.length > 0) {
+        toast(`${result.failed.length} entr${result.failed.length === 1 ? 'y' : 'ies'} could not be deleted`, 'error')
+      }
+      setSelectedKeys([])
+      setBulkConfirmOpen(false)
+      await register.refresh(apiFilters)
+    } catch (err) {
+      await handleAuthError(err)
+    } finally {
+      setBulkDeleting(false)
     }
   }
 
@@ -262,7 +288,9 @@ export default function ManageBankApi() {
       return (
         <div>
           <div className="cell-strong">
-            {formatRegisterParticular(e.title)}
+            <span style={e.source === 'import' && !e.vendorId ? { color: 'var(--red)' } : undefined}>
+              {formatRegisterParticular(e.title)}
+            </span>
             {link && (
               <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{link}]</span>
             )}
@@ -422,7 +450,7 @@ export default function ManageBankApi() {
         rowKey={(e) => e.id}
         searchPlaceholder="Search particular / reference…"
         searchQuery={register.search}
-        onSearchChange={register.setSearch}
+        onSearchChange={(q) => { register.setSearch(q); setSelectedKeys([]) }}
         emptyTitle="No bank entries"
         emptyDesc="Add an entry or adjust filters."
         pageSize={register.limit}
@@ -435,6 +463,20 @@ export default function ManageBankApi() {
         sortBy={register.sortBy}
         sortOrder={register.sortOrder}
         onSortChange={register.setSort}
+        selectable={canWrite}
+        selectedKeys={selectedKeys}
+        onSelectedKeysChange={setSelectedKeys}
+        isRowSelectable={(e) => isManualEditable(e.source) && !e.transferId}
+        toolbarRight={canWrite ? (
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={selectedKeys.length === 0}
+            onClick={() => setBulkConfirmOpen(true)}
+          >
+            <Trash2 size={16} /> Delete{selectedKeys.length > 0 ? ` (${selectedKeys.length})` : ''}
+          </button>
+        ) : undefined}
         exportConfig={{
           filename: 'bank-entries',
           headers: EXPORT_HEADERS,
@@ -483,6 +525,16 @@ export default function ManageBankApi() {
         confirmLabel="Delete" danger
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        title={`Delete ${selectedKeys.length} bank entr${selectedKeys.length === 1 ? 'y' : 'ies'}?`}
+        message="This will permanently remove the selected manual/import entries and recalculate bank balances."
+        confirmLabel="Delete" danger
+        busy={bulkDeleting}
+        onConfirm={() => void confirmBulkDelete()}
+        onCancel={() => { if (!bulkDeleting) setBulkConfirmOpen(false) }}
       />
 
       {canRunImport && (

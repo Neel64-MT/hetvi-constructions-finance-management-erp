@@ -61,6 +61,7 @@ export interface ImportResultDto {
   total: number
   success: number
   failed: number
+  skipped?: number
   errors: ImportRowError[]
   insertedIds?: string[]
   dryRun: boolean

@@ -21,7 +21,7 @@ export interface LookupRoleDto {
 export interface MasterLookupsBundle {
   banks: LookupItemDto[]
   districts: LookupItemDto[]
-  agencies: Array<LookupItemDto & { districtId: string }>
+  agencies: Array<LookupItemDto & { districtId: string | null }>
   categories: LookupItemDto[]
   subCategories: Array<LookupItemDto & { categoryId: string }>
   sites: LookupItemDto[]

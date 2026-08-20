@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Plus } from 'lucide-react'
+import { AlertTriangle, Landmark, Plus } from 'lucide-react'
 import CreateBankModal from './CreateBankModal'
 import { Field } from './ui'
 import SearchSelect from './SearchSelect'
@@ -111,6 +111,9 @@ export default function BankEntryImportBankMapping({
               }
             >
               <div className="row" style={{ gap: 8, alignItems: 'stretch' }}>
+                <span className="row" style={{ alignItems: 'center' }} title="Map to existing bank">
+                  <Landmark size={16} />
+                </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <SearchSelect
                     options={toOptions(activeBanks, { selectedId: selections[u.alias] ?? null })}
@@ -159,6 +162,7 @@ export default function BankEntryImportBankMapping({
             setCreateBankOpen(false)
             setCreateForAlias(null)
           }}
+          initialName={createForAlias ?? undefined}
           existingNames={banks.map((b) => b.name)}
           onCreated={(bank) => {
             ensureBankInDropdown(bank)

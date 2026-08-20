@@ -149,3 +149,17 @@ export interface BillReportByAgencyResult {
   items: AgencyBillGroup[]
   grandTotal: Omit<AgencyBillGroup, 'agencyId' | 'agencyName'>
 }
+
+export interface BulkDeleteBillsBody {
+  ids?: string[]
+  agencyIds?: string[]
+  direction?: BillDirection
+  fromDate?: string
+  toDate?: string
+  siteName?: string
+}
+
+export interface BulkDeleteBillsResult {
+  deleted: number
+  failed: { id: string; message: string }[]
+}

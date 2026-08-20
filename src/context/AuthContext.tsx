@@ -30,40 +30,98 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 const STORAGE_KEY = 'finerp_auth_v1'
+const DAY_MS = 86_400_000
+const SESSION_TTL_MS = DAY_MS
+const REMEMBER_TTL_MS = 30 * DAY_MS
 
-function readStoredUser(): AuthUser | null {
+interface StoredAuth {
+  user: AuthUser
+  rememberMe: boolean
+  expiresAt: number
+}
+
+function isAuthUser(value: unknown): value is AuthUser {
+  if (!value || typeof value !== 'object') return false
+  const v = value as Record<string, unknown>
+  return (
+    typeof v.id === 'string' &&
+    typeof v.email === 'string' &&
+    typeof v.name === 'string' &&
+    typeof v.role === 'string'
+  )
+}
+
+function parseStoredPayload(raw: string): StoredAuth | null {
   try {
-    const local = localStorage.getItem(STORAGE_KEY)
-    if (local) return JSON.parse(local) as AuthUser
-    const session = sessionStorage.getItem(STORAGE_KEY)
-    if (session) return JSON.parse(session) as AuthUser
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const obj = parsed as Record<string, unknown>
+    if (obj.user && typeof obj.rememberMe === 'boolean' && typeof obj.expiresAt === 'number') {
+      if (!isAuthUser(obj.user)) return null
+      return { user: obj.user, rememberMe: obj.rememberMe, expiresAt: obj.expiresAt }
+    }
+    if (isAuthUser(parsed)) {
+      return { user: parsed, rememberMe: true, expiresAt: Date.now() + REMEMBER_TTL_MS }
+    }
     return null
   } catch {
     return null
   }
 }
 
-/** Prefer localStorage (remember-me); fall back to sessionStorage. */
-function hadRememberMePreference(): boolean {
+function readStoredSession(): StoredAuth | null {
   try {
-    if (localStorage.getItem(STORAGE_KEY)) return true
-    if (sessionStorage.getItem(STORAGE_KEY)) return false
+    const local = localStorage.getItem(STORAGE_KEY)
+    if (local) {
+      const stored = parseStoredPayload(local)
+      if (stored) {
+        if (stored.expiresAt <= Date.now()) {
+          localStorage.removeItem(STORAGE_KEY)
+          sessionStorage.removeItem(STORAGE_KEY)
+          return null
+        }
+        sessionStorage.removeItem(STORAGE_KEY)
+        return stored
+      }
+    }
+
+    const session = sessionStorage.getItem(STORAGE_KEY)
+    if (session) {
+      const stored = parseStoredPayload(session)
+      sessionStorage.removeItem(STORAGE_KEY)
+      if (!stored || stored.expiresAt <= Date.now()) return null
+      // Legacy sessionStorage meant Remember me was off — persist 1 day in localStorage.
+      persistUser(stored.user, false)
+      return {
+        user: stored.user,
+        rememberMe: false,
+        expiresAt: Date.now() + SESSION_TTL_MS,
+      }
+    }
+    return null
   } catch {
-    /* ignore */
+    return null
   }
-  // Cookie-only restore with no prior profile: treat as remember-me (refresh cookie may be long-lived).
-  return true
+}
+
+function readStoredUser(): AuthUser | null {
+  return readStoredSession()?.user ?? null
+}
+
+function hadRememberMePreference(): boolean {
+  const stored = readStoredSession()
+  if (stored) return stored.rememberMe
+  return false
 }
 
 function persistUser(authUser: AuthUser, rememberMe: boolean) {
-  const payload = JSON.stringify(authUser)
-  if (rememberMe) {
-    localStorage.setItem(STORAGE_KEY, payload)
-    sessionStorage.removeItem(STORAGE_KEY)
-  } else {
-    sessionStorage.setItem(STORAGE_KEY, payload)
-    localStorage.removeItem(STORAGE_KEY)
+  const payload: StoredAuth = {
+    user: authUser,
+    rememberMe,
+    expiresAt: Date.now() + (rememberMe ? REMEMBER_TTL_MS : SESSION_TTL_MS),
   }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+  sessionStorage.removeItem(STORAGE_KEY)
 }
 
 function clearStoredUser() {

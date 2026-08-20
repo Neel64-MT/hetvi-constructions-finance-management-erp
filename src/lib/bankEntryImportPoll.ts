@@ -20,7 +20,7 @@ export function isBankImportJobTerminal(status: BankEntryImportJobStatus): boole
 }
 
 export function isBankImportNeedsMapping(status: BankEntryImportJobStatus): boolean {
-  return status === 'needs_bank_mapping'
+  return status === 'needs_bank_mapping' || status === 'needs_master_mapping'
 }
 
 /** Poll interval: slow while mapping; else 2s for first 30s, then 5s. */
@@ -29,7 +29,7 @@ export function bankImportPollIntervalMs(
   status?: BankEntryImportJobStatus,
   now = Date.now(),
 ): number {
-  if (status === 'needs_bank_mapping') return BANK_IMPORT_POLL_MAPPING_MS
+  if (status === 'needs_bank_mapping' || status === 'needs_master_mapping') return BANK_IMPORT_POLL_MAPPING_MS
   return now - trackingStartedAt >= BANK_IMPORT_POLL_BACKOFF_AFTER_MS
     ? BANK_IMPORT_POLL_SLOW_MS
     : BANK_IMPORT_POLL_FAST_MS
@@ -63,6 +63,8 @@ export function bankImportStatusLabel(status: BankEntryImportJobStatus): string 
       return 'Processing'
     case 'needs_bank_mapping':
       return 'Needs bank mapping'
+    case 'needs_master_mapping':
+      return 'Needs party mapping'
     case 'completed':
       return 'Completed'
     case 'partial':
@@ -80,7 +82,7 @@ export function bankImportToastKind(
   status: BankEntryImportJobStatus,
 ): 'success' | 'warning' | 'error' | 'info' {
   if (status === 'completed') return 'success'
-  if (status === 'partial' || status === 'cancelled' || status === 'needs_bank_mapping') return 'warning'
+  if (status === 'partial' || status === 'cancelled' || status === 'needs_bank_mapping' || status === 'needs_master_mapping') return 'warning'
   if (status === 'failed') return 'error'
   return 'info'
 }
@@ -101,6 +103,9 @@ export function bankImportSummaryMessage(job: {
       ? `Map ${n} Bank Type value(s) to continue import`
       : 'Bank mapping required — map aliases then resume'
   }
+  if (job.status === 'needs_master_mapping') {
+    return 'Party Name mapping required — map or create vendors, or match agency master names, then resume'
+  }
   if (job.status === 'completed') return `Bank import completed — ${base}`
   if (job.status === 'partial') return `Bank import finished with errors — ${base}`
   if (job.status === 'cancelled') return `Bank import cancelled — ${base}`
@@ -111,4 +116,4 @@ export function bankImportSummaryMessage(job: {
 }
 
 /** Status filter for restoring / listing in-flight jobs including mapping pause. */
-export const BANK_IMPORT_ACTIVE_STATUS_QUERY = 'queued,processing,needs_bank_mapping'
+export const BANK_IMPORT_ACTIVE_STATUS_QUERY = 'queued,processing,needs_bank_mapping,needs_master_mapping'
