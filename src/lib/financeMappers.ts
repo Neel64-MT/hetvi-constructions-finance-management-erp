@@ -123,7 +123,7 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
     flowType,
     categoryId: dto.categoryId ?? null,
     subCategoryId: dto.subCategoryId ?? null,
-    vendorId: null,
+    vendorId: dto.vendorId ?? null,
     siteId: null,
     paymentByEmployeeId: null,
     paidByEmployeeId: null,

@@ -73,6 +73,38 @@ interface DataTableProps<T> {
   sortBy?: string | null
   sortOrder?: SortOrder
   onSortChange?: (sortBy: string, sortOrder: SortOrder) => void
+  selectable?: boolean
+  selectedKeys?: string[]
+  onSelectedKeysChange?: (keys: string[]) => void
+  isRowSelectable?: (row: T) => boolean
+}
+
+function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  indeterminate: boolean
+  disabled?: boolean
+  onChange: () => void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate && !checked
+  }, [indeterminate, checked])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="table-check"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      aria-label="Select all on this page"
+    />
+  )
 }
 
 export default function DataTable<T>({
@@ -83,6 +115,7 @@ export default function DataTable<T>({
   fetchExportRows, serverExport: preferServerExport = true, onExport,
   serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
   sortBy: controlledSortBy, sortOrder: controlledSortOrder, onSortChange,
+  selectable, selectedKeys = [], onSelectedKeysChange, isRowSelectable,
 }: DataTableProps<T>) {
   const { toast } = useToast()
   const [internalQuery, setInternalQuery] = useState('')
@@ -225,13 +258,43 @@ export default function DataTable<T>({
     }
   }
 
-  const showToolbar = !!(searchText || toolbarRight || exportConfig || onExport)
+  const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys])
+  const pageSelectableKeys = useMemo(() => {
+    if (!selectable || !rowKey) return [] as string[]
+    return pageRows
+      .filter((r) => (isRowSelectable ? isRowSelectable(r) : true))
+      .map((r) => rowKey(r))
+  }, [selectable, rowKey, pageRows, isRowSelectable])
+  const pageSelectedCount = pageSelectableKeys.filter((k) => selectedSet.has(k)).length
+  const allPageSelected = pageSelectableKeys.length > 0 && pageSelectedCount === pageSelectableKeys.length
+  const somePageSelected = pageSelectedCount > 0 && !allPageSelected
+
+  const toggleKey = (key: string) => {
+    if (!onSelectedKeysChange) return
+    if (selectedSet.has(key)) onSelectedKeysChange(selectedKeys.filter((k) => k !== key))
+    else onSelectedKeysChange([...selectedKeys, key])
+  }
+
+  const togglePage = () => {
+    if (!onSelectedKeysChange) return
+    if (allPageSelected) {
+      const drop = new Set(pageSelectableKeys)
+      onSelectedKeysChange(selectedKeys.filter((k) => !drop.has(k)))
+      return
+    }
+    const next = new Set(selectedKeys)
+    for (const k of pageSelectableKeys) next.add(k)
+    onSelectedKeysChange([...next])
+  }
+
+  const showSearch = !!(searchText || isControlled)
+  const showToolbar = !!(showSearch || toolbarRight || exportConfig || onExport || selectable)
 
   return (
     <div>
       {showToolbar && (
         <div className="table-toolbar">
-          {searchText ? (
+          {showSearch ? (
             <div className="search-box">
               <Search size={15} />
               <input
@@ -267,6 +330,16 @@ export default function DataTable<T>({
             <table className="table">
               <thead>
                 <tr>
+                  {selectable && (
+                    <th className="check">
+                      <SelectAllCheckbox
+                        checked={allPageSelected}
+                        indeterminate={somePageSelected}
+                        disabled={pageSelectableKeys.length === 0}
+                        onChange={togglePage}
+                      />
+                    </th>
+                  )}
                   {columns.map((c) => (
                     <th
                       key={c.key}
@@ -294,15 +367,35 @@ export default function DataTable<T>({
                 </tr>
               </thead>
               <tbody>
-                {pageRows.map((r, i) => (
-                  <tr key={rowKey ? rowKey(r) : i}>
-                    {columns.map((c) => (
-                      <td key={c.key} className={`${c.align === 'right' ? 'num' : ''} ${c.className ?? ''}`}>
-                        {c.render(r)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {pageRows.map((r, i) => {
+                  const key = rowKey ? rowKey(r) : String(i)
+                  const canSelect = Boolean(selectable && rowKey && (isRowSelectable ? isRowSelectable(r) : true))
+                  return (
+                    <tr key={key}>
+                      {selectable && (
+                        <td className="check">
+                          <input
+                            type="checkbox"
+                            className="table-check"
+                            checked={canSelect && selectedSet.has(key)}
+                            disabled={!canSelect}
+                            aria-label="Select row"
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              e.stopPropagation()
+                              if (canSelect) toggleKey(key)
+                            }}
+                          />
+                        </td>
+                      )}
+                      {columns.map((c) => (
+                        <td key={c.key} className={`${c.align === 'right' ? 'num' : ''} ${c.className ?? ''}`}>
+                          {c.render(r)}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -68,8 +68,7 @@ interface CreateBankModalProps {
   open: boolean
   onClose: () => void
   /**
-   * Optional name to prefill. Omit / leave empty for a blank form
-   * (preferred when creating a bank during import mapping).
+   * Optional name to prefill (Excel Bank Type during import mapping).
    */
   initialName?: string
   /** Existing bank names for client-side duplicate check (case-insensitive). */

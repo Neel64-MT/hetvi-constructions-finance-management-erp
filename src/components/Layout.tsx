@@ -3,7 +3,9 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X,
-  Building2, ArrowDownLeft, Handshake, HandCoins, ScrollText, Activity, HeartPulse,
+  Building2, Briefcase, ArrowDownLeft, Handshake, HandCoins, ScrollText, Activity, HeartPulse,
+  MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
+  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
@@ -31,40 +33,42 @@ type NavNode =
   | { type: 'leaf'; to: string; label: string; icon?: ReactNode; end?: boolean }
   | { type: 'group'; label: string; icon?: ReactNode; children: NavNode[] }
 
+const ICON = 18
+
 const NAV: NavNode[] = [
-  { type: 'leaf', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={18} />, end: true },
-  { type: 'leaf', to: '/bank', label: 'Bank Register', icon: <Landmark size={18} /> },
-  { type: 'leaf', to: '/cash', label: 'Cash Register', icon: <Wallet size={18} /> },
-  { type: 'leaf', to: '/bills/inward', label: 'Bill Register', icon: <ReceiptText size={18} /> },
+  { type: 'leaf', to: '/', label: 'Dashboard', icon: <LayoutDashboard size={ICON} />, end: true },
+  { type: 'leaf', to: '/bank', label: 'Bank Register', icon: <Landmark size={ICON} /> },
+  { type: 'leaf', to: '/cash', label: 'Cash Register', icon: <Wallet size={ICON} /> },
+  { type: 'leaf', to: '/bills/inward', label: 'Bill Register', icon: <ReceiptText size={ICON} /> },
   {
-    type: 'group', label: 'Masters', icon: <Database size={18} />,
+    type: 'group', label: 'Masters', icon: <Database size={ICON} />,
     children: [
-      { type: 'leaf', to: '/masters/banks', label: 'Bank' },
-      { type: 'leaf', to: '/masters/partners', label: 'Partner' },
+      { type: 'leaf', to: '/masters/banks', label: 'Bank', icon: <Landmark size={ICON} /> },
+      { type: 'leaf', to: '/masters/partners', label: 'Partner', icon: <Contact size={ICON} /> },
       {
-        type: 'group', label: 'Expense',
+        type: 'group', label: 'Expense', icon: <CircleDollarSign size={ICON} />,
         children: [
-          { type: 'leaf', to: '/masters/expense-categories', label: 'Expense Category' },
-          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category' },
+          { type: 'leaf', to: '/masters/expense-categories', label: 'Expense Category', icon: <Tag size={ICON} /> },
+          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category', icon: <Tags size={ICON} /> },
         ],
       },
-      { type: 'leaf', to: '/masters/sites', label: 'Site' },
-      { type: 'leaf', to: '/masters/secondary-sites', label: 'Secondary Site' },
-      { type: 'leaf', to: '/masters/employees', label: 'Employee' },
-      { type: 'leaf', to: '/masters/employee-categories', label: 'Employee Category' },
-      { type: 'leaf', to: '/masters/vendors', label: 'Vendor (Contractor)' },
-      { type: 'leaf', to: '/masters/vendor-categories', label: 'Vendor Category' },
-      { type: 'leaf', to: '/masters/items', label: 'Item' },
+      { type: 'leaf', to: '/masters/sites', label: 'Site', icon: <MapPinned size={ICON} /> },
+      { type: 'leaf', to: '/masters/secondary-sites', label: 'Secondary Site', icon: <Signpost size={ICON} /> },
+      { type: 'leaf', to: '/masters/employees', label: 'Employee', icon: <UserCircle size={ICON} /> },
+      { type: 'leaf', to: '/masters/employee-categories', label: 'Employee Category', icon: <IdCard size={ICON} /> },
+      { type: 'leaf', to: '/masters/vendors', label: 'Vendor (Contractor)', icon: <HardHat size={ICON} /> },
+      { type: 'leaf', to: '/masters/vendor-categories', label: 'Vendor Category', icon: <FolderKanban size={ICON} /> },
+      { type: 'leaf', to: '/masters/items', label: 'Item', icon: <Package size={ICON} /> },
     ],
   },
   {
-    type: 'group', label: 'Investor', icon: <Handshake size={18} />,
+    type: 'group', label: 'Investor', icon: <Handshake size={ICON} />,
     children: [
       { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile' },
       { type: 'leaf', to: '/investors/investments', label: 'Investment' },
     ],
   },
-  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={18} /> },
+  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
 ]
 
 function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
@@ -72,10 +76,10 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
   const next = nodes.map((n) => {
     if (n.type !== 'group' || n.label !== 'Masters' || !canReadMasters(user)) return n
     const phase2: NavNode[] = [
-      { type: 'leaf', to: '/masters/districts', label: 'District' },
-      { type: 'leaf', to: '/masters/agencies', label: 'Agency' },
-      { type: 'leaf', to: '/masters/categories', label: 'Category' },
-      { type: 'leaf', to: '/masters/sub-categories', label: 'Sub Category' },
+      { type: 'leaf', to: '/masters/districts', label: 'District', icon: <MapPin size={ICON} /> },
+      { type: 'leaf', to: '/masters/agencies', label: 'Agency', icon: <Briefcase size={ICON} /> },
+      { type: 'leaf', to: '/masters/categories', label: 'Category', icon: <FolderTree size={ICON} /> },
+      { type: 'leaf', to: '/masters/sub-categories', label: 'Sub Category', icon: <Layers size={ICON} /> },
     ]
     return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
   })
@@ -88,7 +92,7 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
   const adminChildren: NavNode[] = []
   if (hasPermission(user, 'auth:manage')) {
     adminChildren.push(
-      { type: 'leaf', to: '/masters/roles', label: 'Roles' },
+      { type: 'leaf', to: '/masters/roles', label: 'Roles', icon: <Shield size={ICON} /> },
       { type: 'leaf', to: '/admin/users', label: 'Users' },
     )
   }
@@ -153,7 +157,7 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               title={hideLabels ? node.label : undefined}
               className={({ isActive }) => `${isTop ? 'nav-item' : 'nav-sub'} ${isActive ? 'active' : ''}`}
             >
-              {isTop ? node.icon : <span className="dot" />}
+              {isTop ? node.icon : (node.icon ?? <span className="dot" />)}
               {!hideLabels ? <span className="nav-item__label">{node.label}</span> : null}
             </NavLink>
           )
@@ -168,7 +172,7 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
               onClick={onClick}
               title={hideLabels ? node.label : undefined}
             >
-              {isTop ? node.icon : <span className="dot" />}
+              {isTop ? node.icon : (node.icon ?? <span className="dot" />)}
               {!hideLabels ? <span className="nav-item__label">{node.label}</span> : null}
               {!hideLabels ? (
                 <ChevronRight size={isTop ? 15 : 13} className={`nav-caret ${open ? 'open' : ''}`} />
@@ -284,7 +288,23 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/admin/audit-trail'), title: 'Audit Trail', subtitle: 'Data change history', icon: <ScrollText size={18} /> },
   { match: (p) => p.startsWith('/admin/activity-logs'), title: 'Activity Logs', subtitle: 'User and system activity', icon: <Activity size={18} /> },
   { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={18} /> },
-  { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Building2 size={18} /> },
+  { match: (p) => p.startsWith('/masters/banks'), title: 'Bank Master', subtitle: 'Bank accounts used on the bank register', icon: <Landmark size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/districts'), title: 'District Master', subtitle: 'Districts used for agency grouping', icon: <MapPin size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/agencies'), title: 'Agency Master', subtitle: 'Parties / agencies used across bills and reports', icon: <Briefcase size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/sub-categories'), title: 'Sub Category Master', subtitle: 'Detailed breakdown under each category', icon: <Layers size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/categories'), title: 'Category Master', subtitle: 'Income & expense categories for registers', icon: <FolderTree size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/partners'), title: 'Partner Master', subtitle: 'Business partners and contacts', icon: <Contact size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/expense-sub-categories'), title: 'Expense Sub Category Master', subtitle: 'Sub-types under expense categories', icon: <Tags size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/expense-categories'), title: 'Expense Category Master', subtitle: 'Top-level expense classification', icon: <Tag size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/secondary-sites'), title: 'Secondary Site Master', subtitle: 'Sub-locations linked to main sites', icon: <Signpost size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/sites'), title: 'Site Master', subtitle: 'Main sites and camps', icon: <MapPinned size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/employee-categories'), title: 'Employee Category Master', subtitle: 'Employee role and type groups', icon: <IdCard size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/employees'), title: 'Employee Master', subtitle: 'Staff and payroll references', icon: <UserCircle size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/vendor-categories'), title: 'Vendor Category Master', subtitle: 'Vendor type classification', icon: <FolderKanban size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/vendors'), title: 'Vendor (Contractor) Master', subtitle: 'Contractors and suppliers', icon: <HardHat size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/items'), title: 'Item Master', subtitle: 'Materials and bill line items', icon: <Package size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/roles'), title: 'Roles Master', subtitle: 'User roles and permissions', icon: <Shield size={ICON} /> },
+  { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Database size={ICON} /> },
   { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
   { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },

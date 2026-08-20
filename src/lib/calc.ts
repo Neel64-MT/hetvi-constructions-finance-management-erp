@@ -450,6 +450,9 @@ function isOperatingPnlEntry(e: PnlEntry): boolean {
 
 type PnlSite = { id: string; name: string; status?: string }
 
+/** Secondary site → parent main site for P&L commission rollup. */
+type PnlSecondarySite = { name: string; siteId: string }
+
 /** Minimal bill fields for attributing commission into site-wise P&L. */
 type PnlBillCommission = {
   date: string
@@ -462,17 +465,34 @@ function isCommissionCategoryName(name: string | null | undefined): boolean {
   return (name ?? '').trim().toLowerCase() === 'commission'
 }
 
+function uniqueNormNameToId(rows: Array<{ name: string; id: string }>): Map<string, string> {
+  const seen = new Map<string, { id: string; unique: boolean }>()
+  for (const row of rows) {
+    const key = row.name.trim().toLowerCase()
+    if (!key) continue
+    const prev = seen.get(key)
+    if (!prev) seen.set(key, { id: row.id, unique: true })
+    else if (prev.id !== row.id) prev.unique = false
+  }
+  const out = new Map<string, string>()
+  for (const [key, value] of seen) {
+    if (value.unique) out.set(key, value.id)
+  }
+  return out
+}
+
 function resolveBillCommissionSiteId(
   bill: PnlBillCommission,
   siteIdByNormName: Map<string, string>,
+  mainSiteIdBySecondaryName: Map<string, string>,
 ): string {
   if (bill.siteId) return bill.siteId
   const raw = (bill.siteName ?? '').trim()
-  if (raw) {
-    const id = siteIdByNormName.get(raw.toLowerCase())
-    if (id) return id
-  }
-  return PNL_UNASSIGNED_SITE_ID
+  if (!raw) return PNL_UNASSIGNED_SITE_ID
+  const key = raw.toLowerCase()
+  return siteIdByNormName.get(key)
+    ?? mainSiteIdBySecondaryName.get(key)
+    ?? PNL_UNASSIGNED_SITE_ID
 }
 
 function accumulateBillCommissionBySite(
@@ -480,17 +500,21 @@ function accumulateBillCommissionBySite(
   sites: PnlSite[],
   from: string,
   to: string,
+  secondarySites: PnlSecondarySite[] = [],
 ): Map<string, number> {
   const totals = new Map<string, number>()
   if (!bills?.length) return totals
   const siteIdByNormName = new Map(sites.map((s) => [s.name.trim().toLowerCase(), s.id]))
+  const mainSiteIdBySecondaryName = uniqueNormNameToId(
+    secondarySites.map((s) => ({ name: s.name, id: s.siteId })),
+  )
   for (const bill of bills) {
     const date = bill.date ?? ''
     if (from && date < from) continue
     if (to && date > to) continue
     const amt = Number(bill.commissionAmount) || 0
     if (amt <= 0) continue
-    const siteKey = resolveBillCommissionSiteId(bill, siteIdByNormName)
+    const siteKey = resolveBillCommissionSiteId(bill, siteIdByNormName, mainSiteIdBySecondaryName)
     totals.set(siteKey, round2((totals.get(siteKey) ?? 0) + amt))
   }
   return totals
@@ -501,6 +525,7 @@ function accumulateBillCommissionBySite(
  * Income and expense: both grouped by site (same labels / drill-down).
  * Loan/investment register posts are excluded so site drill-downs roll up cleanly.
  * Bill commission + ledger "Commission" income are treated as site expense (Miscellaneous on drill-down).
+ * Secondary-site bill commission rolls up to the parent main site's expense.
  */
 export function pnlBySiteAndCategory(
   bankEntries: PnlEntry[],
@@ -511,6 +536,7 @@ export function pnlBySiteAndCategory(
   to: string,
   bills?: PnlBillCommission[],
   categoryNames: Record<string, string> = {},
+  secondarySites: PnlSecondarySite[] = [],
 ): PnlSummary {
   const siteNameById: Record<string, string> = {}
   const incomeTotals: Record<string, number> = {}
@@ -572,7 +598,7 @@ export function pnlBySiteAndCategory(
   for (const e of bankEntries) visit(e)
   for (const e of cashEntries) visit(e)
 
-  for (const [siteKey, amount] of accumulateBillCommissionBySite(bills, sites, from, to)) {
+  for (const [siteKey, amount] of accumulateBillCommissionBySite(bills, sites, from, to, secondarySites)) {
     if (amount === 0) continue
     ensureSite(siteKey)
     expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amount
@@ -623,6 +649,7 @@ export function pnlForSite(
   to: string,
   bills?: PnlBillCommission[],
   sites: PnlSite[] = [],
+  secondarySites: PnlSecondarySite[] = [],
 ): PnlSheetData {
   const incomeTotals: Record<string, { name: string; value: number }> = {}
   const expenseTotals: Record<string, { name: string; value: number }> = {}
@@ -663,7 +690,7 @@ export function pnlForSite(
   for (const e of bankEntries) visit(e)
   for (const e of cashEntries) visit(e)
 
-  const billCommission = accumulateBillCommissionBySite(bills, sites, from, to).get(siteId) ?? 0
+  const billCommission = accumulateBillCommissionBySite(bills, sites, from, to, secondarySites).get(siteId) ?? 0
   miscellaneous = round2(miscellaneous + billCommission)
   totalExpense = round2(totalExpense + billCommission)
 
@@ -754,6 +781,7 @@ function sectionTotal(lines: BalanceSheetLine[]): number {
 /**
  * Build balance sheet from existing collections — single pass per section.
  * Capital: all investment principals. Fixed assets & profit: FY date range.
+ * Profit is the same P&L figure (bank + cash operating, bill commission, commission reclass).
  */
 export function buildBalanceSheet(input: {
   investors: BalanceSheetInvestor[]
@@ -771,6 +799,9 @@ export function buildBalanceSheet(input: {
   partyNames: Record<string, string>
   from: string
   to: string
+  bills?: PnlBillCommission[]
+  incomeCategoryNames?: Record<string, string>
+  secondarySites?: PnlSecondarySite[]
   /** When set, use server balances instead of recomputing from all ledger entries. */
   balanceOverrides?: {
     bankLines?: BalanceSheetLine[]
@@ -793,6 +824,9 @@ export function buildBalanceSheet(input: {
     partyNames,
     from,
     to,
+    bills,
+    incomeCategoryNames,
+    secondarySites,
     balanceOverrides,
   } = input
 
@@ -847,6 +881,9 @@ export function buildBalanceSheet(input: {
     expenseCategoryNames,
     from,
     to,
+    bills,
+    { ...expenseCategoryNames, ...incomeCategoryNames },
+    secondarySites,
   )
 
   const fixedAssetLines = groupSumByKey(

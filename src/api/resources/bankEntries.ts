@@ -56,3 +56,21 @@ export async function updateBankEntry(id: string, body: UpdateBankEntryBody): Pr
 export async function deleteBankEntry(id: string): Promise<void> {
   await apiRequest<null>(`/bank-entries/${id}`, { method: 'DELETE' })
 }
+
+export interface BulkDeleteBankEntriesBody {
+  ids: string[]
+}
+
+export interface BulkDeleteBankEntriesResult {
+  deleted: number
+  failed: { id: string; message: string }[]
+}
+
+export async function deleteBankEntriesBulk(
+  body: BulkDeleteBankEntriesBody,
+): Promise<BulkDeleteBankEntriesResult> {
+  return apiRequest<BulkDeleteBankEntriesResult>('/bank-entries/bulk-delete', {
+    method: 'POST',
+    body,
+  })
+}

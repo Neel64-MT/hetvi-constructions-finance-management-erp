@@ -97,7 +97,14 @@ export default function ApiImportModal({
         onProgress: setProgress,
       })
       if (result.failed > 0) {
-        toast(`Imported ${result.success}; ${result.failed} failed`, 'warning')
+        toast(
+          `Imported ${result.success}; ${result.failed} failed${
+            result.skipped ? `; ${result.skipped} skipped` : ''
+          }`,
+          'warning',
+        )
+      } else if (result.skipped && result.skipped > 0) {
+        toast(`Imported ${result.success}; ${result.skipped} skipped (already exist)`)
       } else {
         toast(`Imported ${result.success} row${result.success === 1 ? '' : 's'}`)
       }
@@ -125,7 +132,9 @@ export default function ApiImportModal({
         <div className="row row--between" style={{ width: '100%' }}>
           <div className="muted" style={{ fontSize: 12.5 }}>
             {dryResult
-              ? `${dryResult.success} valid · ${dryResult.failed} with errors · ${dryResult.total} total`
+              ? `${dryResult.success} valid · ${dryResult.failed} with errors${
+                  dryResult.skipped ? ` · ${dryResult.skipped} skipped (already exist)` : ''
+                } · ${dryResult.total} total`
               : file
                 ? file.name
                 : 'No file loaded'}
@@ -199,6 +208,9 @@ export default function ApiImportModal({
             <span className="chip" style={{ color: 'var(--green)' }}>
               <CheckCircle2 size={14} /> {dryResult.success} ok
             </span>
+            {(dryResult.skipped ?? 0) > 0 && (
+              <span className="chip">{dryResult.skipped} skipped</span>
+            )}
             {dryResult.failed > 0 && (
               <span className="chip" style={{ color: 'var(--red)' }}>
                 <AlertTriangle size={14} /> {dryResult.failed} errors

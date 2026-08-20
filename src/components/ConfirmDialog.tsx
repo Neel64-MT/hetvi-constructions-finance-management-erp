@@ -6,24 +6,30 @@ interface ConfirmDialogProps {
   message: string
   confirmLabel?: string
   danger?: boolean
+  busy?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 export default function ConfirmDialog({
-  open, title, message, confirmLabel = 'Confirm', danger, onConfirm, onCancel,
+  open, title, message, confirmLabel = 'Confirm', danger, busy, onConfirm, onCancel,
 }: ConfirmDialogProps) {
   return (
     <Modal
       open={open}
       title={title}
       size="sm"
-      onClose={onCancel}
+      onClose={() => { if (!busy) onCancel() }}
       footer={
         <>
-          <button className="btn" onClick={onCancel}>Cancel</button>
-          <button className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`} onClick={onConfirm}>
-            {confirmLabel}
+          <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button
+            type="button"
+            className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`}
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? 'Deleting…' : confirmLabel}
           </button>
         </>
       }

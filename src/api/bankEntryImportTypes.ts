@@ -2,6 +2,7 @@ export type BankEntryImportJobStatus =
   | 'queued'
   | 'processing'
   | 'needs_bank_mapping'
+  | 'needs_master_mapping'
   | 'completed'
   | 'partial'
   | 'failed'
@@ -25,6 +26,14 @@ export interface UnresolvedBankAlias {
   rowCount: number
   sampleRows: number[]
 }
+
+export interface UnresolvedVendorAlias {
+  alias: string
+  rowCount: number
+  sampleRows: number[]
+}
+
+export type UnresolvedSecondarySiteAlias = UnresolvedVendorAlias
 
 export interface BankEntryImportJobDto {
   jobId: string
@@ -52,6 +61,9 @@ export interface BankEntryImportJobDto {
   canRetry: boolean
   canResume: boolean
   needsBankMapping: boolean
+  needsVendorMapping: boolean
+  unresolvedVendors?: UnresolvedVendorAlias[]
+  unresolvedSecondarySites?: UnresolvedSecondarySiteAlias[]
   errorReportAvailable: boolean
 }
 
@@ -85,6 +97,7 @@ export const BANK_ENTRY_IMPORT_ACTIVE_STATUSES: BankEntryImportJobStatus[] = [
   'queued',
   'processing',
   'needs_bank_mapping',
+  'needs_master_mapping',
 ]
 
 export const BANK_ENTRY_IMPORT_TERMINAL_STATUSES: BankEntryImportJobStatus[] = [

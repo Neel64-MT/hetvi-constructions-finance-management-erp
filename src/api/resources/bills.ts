@@ -8,6 +8,8 @@ import type {
   BillReportFilterParams,
   BillReportSummary,
   BillSettlementDto,
+  BulkDeleteBillsBody,
+  BulkDeleteBillsResult,
   CreateBillBody,
   CreateSettlementBody,
   SettlementMutationResult,
@@ -62,6 +64,42 @@ export async function updateBill(id: string, body: UpdateBillBody): Promise<Bill
 
 export async function deleteBill(id: string): Promise<void> {
   await apiRequest<null>(`/bills/${id}`, { method: 'DELETE' })
+}
+
+async function postBillsBulkDelete(body: BulkDeleteBillsBody): Promise<BulkDeleteBillsResult> {
+  return apiRequest<BulkDeleteBillsResult>('/bills/bulk-delete', { method: 'POST', body })
+}
+
+async function mergeBulkResults(
+  chunks: BulkDeleteBillsBody[],
+): Promise<BulkDeleteBillsResult> {
+  let deleted = 0
+  const failed: BulkDeleteBillsResult['failed'] = []
+  for (const chunk of chunks) {
+    const result = await postBillsBulkDelete(chunk)
+    deleted += result.deleted
+    failed.push(...result.failed)
+  }
+  return { deleted, failed }
+}
+
+export async function deleteBillsBulk(body: BulkDeleteBillsBody): Promise<BulkDeleteBillsResult> {
+  if (body.ids && body.ids.length > 200) {
+    const chunks: BulkDeleteBillsBody[] = []
+    for (let i = 0; i < body.ids.length; i += 200) {
+      chunks.push({ ids: body.ids.slice(i, i + 200) })
+    }
+    return mergeBulkResults(chunks)
+  }
+  if (body.agencyIds && body.agencyIds.length > 50) {
+    const { agencyIds, ...rest } = body
+    const chunks: BulkDeleteBillsBody[] = []
+    for (let i = 0; i < agencyIds.length; i += 50) {
+      chunks.push({ ...rest, agencyIds: agencyIds.slice(i, i + 50) })
+    }
+    return mergeBulkResults(chunks)
+  }
+  return postBillsBulkDelete(body)
 }
 
 export async function listSettlements(billId: string): Promise<BillSettlementDto[]> {

@@ -22,7 +22,9 @@ describe('bankEntryImportPoll helpers', () => {
     expect(isBankImportJobActive('queued')).toBe(true)
     expect(isBankImportJobActive('processing')).toBe(true)
     expect(isBankImportJobActive('needs_bank_mapping')).toBe(true)
+    expect(isBankImportJobActive('needs_master_mapping')).toBe(true)
     expect(isBankImportNeedsMapping('needs_bank_mapping')).toBe(true)
+    expect(isBankImportNeedsMapping('needs_master_mapping')).toBe(true)
     expect(isBankImportJobActive('completed')).toBe(false)
     expect(isBankImportJobTerminal('partial')).toBe(true)
     expect(isBankImportJobTerminal('failed')).toBe(true)
@@ -55,6 +57,12 @@ describe('bankEntryImportPoll helpers', () => {
       unresolvedBanks: [{ alias: 'Kotak-1' }, { alias: 'HDFC' }],
     })).toMatch(/Map 2 Bank Type/)
     expect(bankImportSummaryMessage({
+      status: 'needs_master_mapping',
+      successCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+    })).toMatch(/Party Name mapping/)
+    expect(bankImportSummaryMessage({
       status: 'failed',
       successCount: 0,
       skippedCount: 0,
@@ -69,6 +77,7 @@ describe('Sheet1 template constants', () => {
     expect(BANK_ENTRY_IMPORT_HEADER_ROW).toBe(3)
     expect(BANK_ENTRY_IMPORT_HEADERS).toContain('Bank Type')
     expect(BANK_ENTRY_IMPORT_HEADERS).toContain('Party Name')
+    expect(BANK_ENTRY_IMPORT_HEADERS).toContain('Type')
     expect(BANK_ENTRY_IMPORT_HEADERS).not.toContain('PaymentMode')
   })
 })

@@ -64,6 +64,9 @@ export default function ManageCashApi() {
   const [form, setForm] = useState<CashForm>(emptyForm())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [deleteTarget, setDeleteTarget] = useState<CashEntryRow | null>(null)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [bulkDeleting, setBulkDeleting] = useState(false)
   const [periodOpening, setPeriodOpening] = useState(0)
 
   const [filters, setFilters] = useState({
@@ -83,6 +86,7 @@ export default function ManageCashApi() {
 
   useEffect(() => {
     register.setPage(1)
+    setSelectedKeys([])
   }, [filters.flowType, filters.subCategoryId, filters.from, filters.to, register.setPage])
 
   useEffect(() => {
@@ -216,10 +220,32 @@ export default function ManageCashApi() {
         await register.removeEntry(deleteTarget.id)
         toast('Cash entry deleted', 'info')
       }
+      setSelectedKeys((prev) => prev.filter((k) => k !== deleteTarget.id))
       setDeleteTarget(null)
       await register.refresh(apiFilters)
     } catch (err) {
       await handleAuthError(err)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (selectedKeys.length === 0) return
+    setBulkDeleting(true)
+    try {
+      const result = await cashEntriesApi.deleteCashEntriesBulk({ ids: selectedKeys })
+      if (result.deleted > 0) {
+        toast(`${result.deleted} entr${result.deleted === 1 ? 'y' : 'ies'} deleted`, 'info')
+      }
+      if (result.failed.length > 0) {
+        toast(`${result.failed.length} entr${result.failed.length === 1 ? 'y' : 'ies'} could not be deleted`, 'error')
+      }
+      setSelectedKeys([])
+      setBulkConfirmOpen(false)
+      await register.refresh(apiFilters)
+    } catch (err) {
+      await handleAuthError(err)
+    } finally {
+      setBulkDeleting(false)
     }
   }
 
@@ -419,7 +445,7 @@ export default function ManageCashApi() {
         rowKey={(e) => e.id}
         searchPlaceholder="Search particular / title…"
         searchQuery={register.search}
-        onSearchChange={register.setSearch}
+        onSearchChange={(q) => { register.setSearch(q); setSelectedKeys([]) }}
         emptyTitle="No cash entries"
         emptyDesc="Add an entry or adjust filters."
         pageSize={register.limit}
@@ -429,6 +455,20 @@ export default function ManageCashApi() {
         page={register.page}
         onPageChange={register.setPage}
         loading={false}
+        selectable={canWrite}
+        selectedKeys={selectedKeys}
+        onSelectedKeysChange={setSelectedKeys}
+        isRowSelectable={(e) => isManualEditable(e.source) && !e.transferId}
+        toolbarRight={canWrite ? (
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={selectedKeys.length === 0}
+            onClick={() => setBulkConfirmOpen(true)}
+          >
+            <Trash2 size={16} /> Delete{selectedKeys.length > 0 ? ` (${selectedKeys.length})` : ''}
+          </button>
+        ) : undefined}
         exportConfig={{
           filename: 'cash-entries',
           headers: ['Date', 'Particular', 'Income', 'Expense'],
@@ -477,6 +517,16 @@ export default function ManageCashApi() {
         confirmLabel="Delete" danger
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        title={`Delete ${selectedKeys.length} cash entr${selectedKeys.length === 1 ? 'y' : 'ies'}?`}
+        message="This will permanently remove the selected manual/import entries and recalculate cash balances."
+        confirmLabel="Delete" danger
+        busy={bulkDeleting}
+        onConfirm={() => void confirmBulkDelete()}
+        onCancel={() => { if (!bulkDeleting) setBulkConfirmOpen(false) }}
       />
 
       {canRunImport && (

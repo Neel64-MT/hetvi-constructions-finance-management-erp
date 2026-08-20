@@ -80,8 +80,9 @@ export default function DashboardLocal() {
       debouncedPnlRange.to,
       bills,
       { ...expenseCategoryNames, ...incomeCategoryNames },
+      lookups.secondarySites,
     ),
-    [bankEntries, cashEntries, lookups.sites, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills],
+    [bankEntries, cashEntries, lookups.sites, lookups.secondarySites, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills],
   )
 
   const sitePnl = useMemo(
@@ -96,9 +97,10 @@ export default function DashboardLocal() {
         debouncedPnlRange.to,
         bills,
         lookups.sites,
+        lookups.secondarySites,
       )
       : null),
-    [pnlSiteId, bankEntries, cashEntries, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills, lookups.sites],
+    [pnlSiteId, bankEntries, cashEntries, expenseCategoryNames, incomeCategoryNames, debouncedPnlRange.from, debouncedPnlRange.to, bills, lookups.sites, lookups.secondarySites],
   )
 
   const pnlSiteName = pnlSiteId
@@ -122,6 +124,9 @@ export default function DashboardLocal() {
       partyNames: nameMap(lookups.vendors),
       from: debouncedPnlRange.from,
       to: debouncedPnlRange.to,
+      bills,
+      incomeCategoryNames,
+      secondarySites: lookups.secondarySites,
     }),
     [
       investors,
@@ -134,10 +139,13 @@ export default function DashboardLocal() {
       settings.openingCashBalance,
       lookups.expenseCategories,
       lookups.sites,
+      lookups.secondarySites,
       lookups.investors,
       lookups.vendors,
       debouncedPnlRange.from,
       debouncedPnlRange.to,
+      bills,
+      incomeCategoryNames,
     ],
   )
 
