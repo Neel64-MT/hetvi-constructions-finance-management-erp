@@ -3,7 +3,7 @@ import { buildQuery, type MasterListParams } from '../listParams'
 import type { Paginated } from '../types'
 import type { Agency, Status } from '../../types'
 
-export type AgencyInput = { districtId: string; name: string; status?: Status }
+export type AgencyInput = { districtId?: string | null; name: string; status?: Status }
 
 export type AgencyListParams = MasterListParams & { districtId?: string }
 

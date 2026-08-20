@@ -65,6 +65,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const canWrite = canWriteMasters(user)
   const canRunImport = canImport(user)
   const showDistrictImport = master.apiMode && config.key === 'districts' && canRunImport
+  const showAgencyImport = master.apiMode && config.key === 'agencies' && canRunImport
+  const showVendorImport = isApiEnabled() && config.key === 'vendors' && canRunImport
+  const showMasterImport = showDistrictImport || showAgencyImport || showVendorImport
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
@@ -168,6 +171,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
       if (f.type === 'number') v = Number(v) || 0
       payload[f.name] = v
     }
+    if (config.key === 'agencies' && !payload.districtId) {
+      payload.districtId = null
+    }
     const newSecondarySiteName = config.key === 'sites'
       ? String(form.newSecondarySiteName ?? '').trim()
       : ''
@@ -261,7 +267,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookups])
 
-  const displayFields = config.fields.filter((f) => f.type !== 'textarea' && !f.formOnly)
+  const displayFields = config.fields.filter((f) => f.type !== 'textarea' && !f.formOnly && !f.hideInTable)
 
   const extraColumns: Column<Row>[] = []
   if (config.key === 'agencies') {
@@ -345,9 +351,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         title={config.title}
         desc={config.desc}
         actions={
-          (canWrite || showDistrictImport) ? (
+          (canWrite || showMasterImport) ? (
             <>
-              {showDistrictImport && (
+              {showMasterImport && (
                 <button type="button" className="btn" onClick={() => setImportOpen(true)}>
                   <FileUp size={16} /> Excel Import
                 </button>
@@ -477,6 +483,37 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           sampleRow={{ name: 'Aurangabad', status: 'active' }}
           onImported={() => {
             void master.refresh()
+            void syncMasterLookups()
+          }}
+        />
+      )}
+
+      {showAgencyImport && (
+        <ApiImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          title="Import Agencies"
+          resource="agencies"
+          templateName="agencies-template.xlsx"
+          headers={['Party', 'District', 'status']}
+          sampleRow={{ Party: 'Heer Construction', District: '', status: 'active' }}
+          onImported={() => {
+            void master.refresh()
+            void syncMasterLookups()
+          }}
+        />
+      )}
+
+      {showVendorImport && (
+        <ApiImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          title="Import Vendors"
+          resource="vendors"
+          templateName="vendors-template.xlsx"
+          headers={['Party', 'status']}
+          sampleRow={{ Party: 'Heer Construction', status: 'active' }}
+          onImported={() => {
             void syncMasterLookups()
           }}
         />

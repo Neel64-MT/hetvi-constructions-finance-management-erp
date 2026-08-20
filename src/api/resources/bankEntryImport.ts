@@ -7,6 +7,7 @@ import type {
   ListBankEntryImportRowsParams,
   ResolveBankMapping,
   UnresolvedBanksResponse,
+  UnresolvedVendorAlias,
 } from '../bankEntryImportTypes'
 import { buildQuery } from '../listParams'
 import type { Paginated } from '../types'
@@ -66,6 +67,34 @@ export async function getUnresolvedBanks(jobId: string, signal?: AbortSignal) {
   return apiRequest<UnresolvedBanksResponse>(
     `${BASE}/jobs/${encodeURIComponent(jobId)}/unresolved-banks`,
     { signal },
+  )
+}
+
+export async function getUnresolvedVendors(jobId: string, signal?: AbortSignal) {
+  return apiRequest<{
+    jobId: string
+    status: string
+    unresolvedVendors: UnresolvedVendorAlias[]
+    unresolvedSecondarySites?: UnresolvedVendorAlias[]
+  }>(
+    `${BASE}/jobs/${encodeURIComponent(jobId)}/unresolved-vendors`,
+    { signal },
+  )
+}
+
+export async function resolveVendors(
+  jobId: string,
+  mappings: Array<{ alias: string; vendorId: string }>,
+  secondarySiteMappings: Array<{ alias: string; secondarySiteId: string }> = [],
+) {
+  return apiRequest<{
+    jobId: string
+    status: string
+    unresolvedVendors: UnresolvedVendorAlias[]
+    unresolvedSecondarySites?: UnresolvedVendorAlias[]
+  }>(
+    `${BASE}/jobs/${encodeURIComponent(jobId)}/resolve-vendors`,
+    { method: 'POST', body: { mappings, secondarySiteMappings } },
   )
 }
 

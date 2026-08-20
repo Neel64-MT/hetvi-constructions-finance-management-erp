@@ -28,6 +28,8 @@ export interface MasterFieldConfig {
   filterable?: boolean
   /** exclude from master row payload — handled separately in MasterPage */
   formOnly?: boolean
+  /** exclude from list table columns (still shown in create/edit form) */
+  hideInTable?: boolean
   /** allow typing a new option in the Site master's secondary site picker */
   creatable?: boolean
   default?: string | number
@@ -149,10 +151,17 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
     apiResource: 'agencies',
     title: 'Agency Master',
     singular: 'Agency',
-    desc: 'Agencies belong to a district.',
+    desc: 'Agencies may optionally belong to a district.',
     fields: [
-      { name: 'districtId', label: 'District', type: 'select', lookup: 'districts', required: true, filterable: true },
       { name: 'name', label: 'Agency Name', type: 'text', required: true },
+      {
+        name: 'districtId',
+        label: 'District',
+        type: 'select',
+        lookup: 'districts',
+        filterable: true,
+        hideInTable: true,
+      },
     ],
     referencedBy: [],
   },

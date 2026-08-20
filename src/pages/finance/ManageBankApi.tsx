@@ -288,7 +288,9 @@ export default function ManageBankApi() {
       return (
         <div>
           <div className="cell-strong">
-            {formatRegisterParticular(e.title)}
+            <span style={e.source === 'import' && !e.vendorId ? { color: 'var(--red)' } : undefined}>
+              {formatRegisterParticular(e.title)}
+            </span>
             {link && (
               <span className="faint" style={{ marginLeft: 6, fontSize: 11 }}>[{link}]</span>
             )}

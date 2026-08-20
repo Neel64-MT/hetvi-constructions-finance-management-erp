@@ -137,8 +137,8 @@ export interface SubCategory extends BaseRow {
 
 export interface Agency extends BaseRow {
   name: string
-  districtId: ID
-  districtName?: string
+  districtId?: ID | null
+  districtName?: string | null
   status: Status
   updatedAt?: string
 }
