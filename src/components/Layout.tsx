@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
-  LogOut, Settings as SettingsIcon, X,
+  LogOut, Settings as SettingsIcon, X, PanelLeft, PanelLeftClose,
   Building2, Briefcase, ArrowDownLeft, HandCoins, HeartPulse, PiggyBank, UserRound, TrendingUp,
   MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
   UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
@@ -308,17 +308,15 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
     <header className="topbar">
       <div className="row" style={{ gap: 12, flex: 1, minWidth: 0 }}>
         <button
-          className={`icon-btn sidebar-toggle ${open ? 'is-open' : ''}`}
+          type="button"
+          className="icon-btn"
           onClick={onMenu}
           style={{ marginRight: 4 }}
-          aria-label={open ? 'Close sidebar' : 'Open sidebar'}
+          aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}
           aria-expanded={open}
+          title={open ? 'Collapse sidebar' : 'Expand sidebar'}
         >
-          <span className="sidebar-toggle__bars" aria-hidden>
-            <span />
-            <span />
-            <span />
-          </span>
+          {open ? <PanelLeftClose size={18} aria-hidden /> : <PanelLeft size={18} aria-hidden />}
         </button>
         <div style={{ minWidth: 0 }}>
           <div className="topbar__title">{meta.title}</div>
