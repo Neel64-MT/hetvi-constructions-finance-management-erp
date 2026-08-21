@@ -13,12 +13,12 @@ const base = { createdAt: now }
 const users = [
   { id: sid('user'), email: 'admin@mailinator.com', password: '#Admin@123', name: 'Admin', role: 'admin', ...base },
   { id: sid('user'), email: 'user@mailinator.com', password: '#User@123', name: 'User', role: 'user', ...base },
-]
+  ]
 
-const roles = [
-  { id: sid('role'), code: 'admin', name: 'Administrator', isSystem: true, isActive: true, ...base },
-  { id: sid('role'), code: 'user', name: 'User', isSystem: true, isActive: true, ...base },
-]
+  const roles = [
+    { id: sid('role'), code: 'admin', name: 'Administrator', isSystem: true, isActive: true, ...base },
+    { id: sid('role'), code: 'user', name: 'User', isSystem: true, isActive: true, ...base },
+  ]
 
 export function seedDB(): Collections {
   return {

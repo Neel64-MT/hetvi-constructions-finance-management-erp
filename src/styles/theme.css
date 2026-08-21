@@ -1619,17 +1619,56 @@ input[type='number']::-webkit-inner-spin-button {
 
 .table-toolbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
   flex-wrap: wrap;
 }
 
+.table-toolbar__start {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.table-toolbar__end {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.table-toolbar__search.search-box {
+  flex: 0 1 280px;
+  width: 280px;
+}
+
+.master-filter {
+  flex: 0 1 240px;
+  min-width: 180px;
+  max-width: 280px;
+}
+
+.master-filter .field {
+  margin: 0;
+}
+
+.master-filter .field__label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
 .search-box {
   position: relative;
   display: flex;
   align-items: center;
+  width: 260px;
+  max-width: 100%;
 }
 
 .search-box svg {
@@ -1644,13 +1683,17 @@ input[type='number']::-webkit-inner-spin-button {
   border: 1px solid var(--border-strong);
   background: var(--surface);
   font-size: 13px;
-  width: 260px;
+  width: 100%;
   outline: none;
 }
 
 .search-box input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(1, 164, 82, 0.14);
+}
+
+.global-search .search-box {
+  width: 100%;
 }
 
 .global-search .search-box input {
@@ -1670,6 +1713,31 @@ input[type='number']::-webkit-inner-spin-button {
   border-spacing: 0;
   font-size: 13px;
   min-width: 640px;
+}
+
+.table--fixed {
+  table-layout: fixed;
+}
+
+.table--fixed thead th,
+.table--fixed tbody td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table--fixed td.actions-cell,
+.table--fixed th.actions-cell {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.table--fixed .cell-strong,
+.table--fixed .cell-muted {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .table thead th {
@@ -3160,6 +3228,35 @@ input[type='number']::-webkit-inner-spin-button {
 
   .topbar__title {
     font-size: 17px;
+  }
+
+  .table-toolbar {
+    align-items: stretch;
+  }
+
+  .table-toolbar__start {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .table-toolbar__end {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .master-filter,
+  .table-toolbar__search.search-box {
+    flex: 1 1 auto;
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .search-box input {
+    width: 100%;
+    min-width: 0;
   }
 
   .main {

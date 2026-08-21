@@ -16,6 +16,8 @@ interface ApiImportModalProps {
   templateName: string
   headers: string[]
   sampleRow: Record<string, string>
+  /** Shown under expected columns (e.g. which fields are optional). */
+  columnsHint?: string
   onImported?: (result: ImportResultDto) => void
 }
 
@@ -27,6 +29,7 @@ export default function ApiImportModal({
   templateName,
   headers,
   sampleRow,
+  columnsHint,
   onImported,
 }: ApiImportModalProps) {
   const { toast } = useToast()
@@ -182,6 +185,9 @@ export default function ApiImportModal({
         <div className="summary-box" style={{ fontSize: 13 }}>
           <strong>Expected columns:</strong>
           <div className="muted" style={{ marginTop: 6 }}>{headers.join(' · ')}</div>
+          {columnsHint ? (
+            <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>{columnsHint}</div>
+          ) : null}
         </div>
       )}
 

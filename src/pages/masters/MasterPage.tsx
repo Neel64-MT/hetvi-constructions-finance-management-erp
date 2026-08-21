@@ -274,13 +274,18 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
     extraColumns.push({
       key: 'districtName',
       header: 'District',
-      render: (r) => <span className="cell-muted">{r.districtName || lookupMaps.districtId?.[r.districtId] || '—'}</span>,
+      width: '22%',
+      render: (r) => {
+        const label = r.districtName || lookupMaps.districtId?.[r.districtId] || ''
+        return <span className="cell-muted" title={label || undefined}>{label || '—'}</span>
+      },
     })
   }
   if (config.key === 'roles') {
     extraColumns.push({
       key: 'code',
       header: 'Code',
+      width: 140,
       render: (r) => <span className="chip">{r.code}</span>,
     })
   }
@@ -290,26 +295,38 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
       key: f.name,
       header: f.label,
       align: f.type === 'number' ? 'right' : 'left',
+      width:
+        f.name === 'name' ? undefined
+          : f.type === 'select' ? '22%'
+            : f.type === 'number' ? 140
+              : '18%',
       render: (r) => {
         if (f.type === 'select') {
           const val = f.lookup ? lookupMaps[f.name]?.[r[f.name]] : r[f.name]
-          return <span className="cell-muted">{val || '—'}</span>
+          return <span className="cell-muted" title={val || undefined}>{val || '—'}</span>
         }
         if (f.type === 'number') return formatCurrency(Number(r[f.name] || 0))
-        if (f.name === 'name') return <span className="cell-strong">{r[f.name]}</span>
-        return r[f.name] ? String(r[f.name]) : <span className="faint">—</span>
+        if (f.name === 'name') {
+          const label = String(r[f.name] ?? '')
+          return <span className="cell-strong" title={label || undefined}>{label}</span>
+        }
+        const text = r[f.name] ? String(r[f.name]) : ''
+        return text ? <span title={text}>{text}</span> : <span className="faint">—</span>
       },
     })),
     ...extraColumns,
     {
       key: 'status',
       header: 'Status',
+      width: 120,
       render: (r) => <StatusBadge status={statusForBadge(r, statusField)} />,
     },
     {
       key: 'actions',
       header: '',
       align: 'right',
+      width: 128,
+      className: 'actions-cell',
       render: (r) => (
         <span className="row-actions">
           <button className="icon-btn" title="Edit" onClick={() => openEdit(r)} disabled={!canWrite && master.apiMode}>
@@ -336,7 +353,8 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   ]
 
   const countRows = master.allRowsForCounts
-  const activeCount = countRows.filter((r) => isRowActive(r, statusField)).length
+  const activeCount = master.activeCount
+  const inactiveCount = master.inactiveCount
 
   const editKeys = config.fields
     .filter((f) => !f.formOnly)
@@ -368,22 +386,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
 
       <div className="row" style={{ gap: 8, marginBottom: 16 }}>
         <Badge kind="active">{activeCount} active</Badge>
-        <Badge kind="inactive">{countRows.length - activeCount} inactive</Badge>
-        <span className="chip">{master.apiMode ? master.total : countRows.length} total</span>
+        <Badge kind="inactive">{inactiveCount} inactive</Badge>
+        <span className="chip">{master.total} total</span>
       </div>
-
-      {filterField && (
-        <div style={{ maxWidth: 320, marginBottom: 16 }}>
-          <Field label={`Filter by ${filterField.label}`}>
-            <SearchSelect
-              options={toOptions(lookups[filterField.lookup!] as any, { selectedId: master.parentFilter })}
-              value={master.parentFilter}
-              onChange={(v) => { master.setParentFilter(v); master.setPage(1) }}
-              placeholder="All"
-            />
-          </Field>
-        </div>
-      )}
 
       <DataTable
         columns={columns}
@@ -402,6 +407,20 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
         searchPlaceholder={`Search ${config.singular.toLowerCase()}…`}
         emptyTitle={`No ${config.singular.toLowerCase()} records`}
         emptyDesc={`Click "Add ${config.singular}" to create the first one.`}
+        toolbarRight={
+          filterField ? (
+            <div className="master-filter">
+              <Field label={`Filter by ${filterField.label}`}>
+                <SearchSelect
+                  options={toOptions(lookups[filterField.lookup!] as any, { selectedId: master.parentFilter })}
+                  value={master.parentFilter}
+                  onChange={(v) => { master.setParentFilter(v); master.setPage(1) }}
+                  placeholder="All"
+                />
+              </Field>
+            </div>
+          ) : undefined
+        }
       />
 
       <Modal
@@ -495,8 +514,9 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           title="Import Agencies"
           resource="agencies"
           templateName="agencies-template.xlsx"
-          headers={['Party', 'District', 'status']}
-          sampleRow={{ Party: 'Heer Construction', District: '', status: 'active' }}
+          headers={['Party', 'District']}
+          sampleRow={{ Party: 'Heer Construction', District: '' }}
+          columnsHint="Name column may be Party, Party Name, Agency, or Agency Name (required). District is optional — leave blank to import without a district. Status is not imported; new agencies are always active."
           onImported={() => {
             void master.refresh()
             void syncMasterLookups()
