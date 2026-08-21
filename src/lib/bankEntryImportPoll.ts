@@ -5,6 +5,7 @@ import {
 } from '../api/bankEntryImportTypes'
 
 export const BANK_IMPORT_JOB_STORAGE_KEY = 'finerp_bank_import_job_v1'
+export const BANK_IMPORT_AUTO_DISMISS_MS = 3_000
 
 export const BANK_IMPORT_POLL_FAST_MS = 2_000
 export const BANK_IMPORT_POLL_SLOW_MS = 5_000

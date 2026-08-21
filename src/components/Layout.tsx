@@ -94,7 +94,6 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
   }
   if (canReadDiagnostics(user)) {
     adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
-    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
   }
   if (adminChildren.length === 0) return next
   const adminGroup: NavNode = {

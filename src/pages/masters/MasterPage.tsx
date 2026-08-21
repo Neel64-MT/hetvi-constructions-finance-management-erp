@@ -67,7 +67,10 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
   const showDistrictImport = master.apiMode && config.key === 'districts' && canRunImport
   const showAgencyImport = master.apiMode && config.key === 'agencies' && canRunImport
   const showVendorImport = isApiEnabled() && config.key === 'vendors' && canRunImport
-  const showMasterImport = showDistrictImport || showAgencyImport || showVendorImport
+  const showSiteImport = isApiEnabled() && config.key === 'sites' && canRunImport
+  const showSecondarySiteImport = master.apiMode && config.key === 'secondary-sites' && canRunImport
+  const showMasterImport =
+    showDistrictImport || showAgencyImport || showVendorImport || showSiteImport || showSecondarySiteImport
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<Row | null>(null)
@@ -534,6 +537,39 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           headers={['Party', 'status']}
           sampleRow={{ Party: 'Heer Construction', status: 'active' }}
           onImported={() => {
+            void syncMasterLookups()
+          }}
+        />
+      )}
+
+      {showSiteImport && (
+        <ApiImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          title="Import Sites"
+          resource="sites"
+          templateName="sites-template.xlsx"
+          headers={['Site']}
+          sampleRow={{ Site: 'Meerut' }}
+          columnsHint="Name column may be Site or Site Name (required). Status is not imported; new sites are always active main sites."
+          onImported={() => {
+            void syncMasterLookups()
+          }}
+        />
+      )}
+
+      {showSecondarySiteImport && (
+        <ApiImportModal
+          open={importOpen}
+          onClose={() => setImportOpen(false)}
+          title="Import Secondary Sites"
+          resource="secondary-sites"
+          templateName="secondary-sites-template.xlsx"
+          headers={['Secondary Site Name', 'Site']}
+          sampleRow={{ 'Secondary Site Name': 'Camp A', Site: 'Meerut' }}
+          columnsHint="Secondary Site Name is required (also accepts Secondary Site, Reference Site Name, or Name). Main site column may be Site or Site Name and must match an existing main site. Status is not imported; new secondary sites are always active."
+          onImported={() => {
+            void master.refresh()
             void syncMasterLookups()
           }}
         />

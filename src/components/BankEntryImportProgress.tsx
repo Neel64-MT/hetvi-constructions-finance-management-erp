@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,6 +14,7 @@ import BankEntryImportBankMapping from './BankEntryImportBankMapping'
 import BankEntryImportVendorMapping from './BankEntryImportVendorMapping'
 import { useBankEntryImport } from '../context/BankEntryImportContext'
 import {
+  BANK_IMPORT_AUTO_DISMISS_MS,
   bankImportStatusLabel,
   isBankImportJobTerminal,
   isBankImportNeedsMapping,
@@ -37,6 +38,16 @@ export default function BankEntryImportProgress() {
   } = useBankEntryImport()
   const [busy, setBusy] = useState(false)
   const canWrite = canWriteFinance(user)
+
+  useEffect(() => {
+    if (!job) return
+    // Success-style terminal banners (Completed / Completed with errors) auto-dismiss.
+    if (job.status !== 'completed' && job.status !== 'partial') return
+    const timer = window.setTimeout(() => {
+      clearJob()
+    }, BANK_IMPORT_AUTO_DISMISS_MS)
+    return () => window.clearTimeout(timer)
+  }, [job?.jobId, job?.status, clearJob])
 
   if (!job) return null
 
