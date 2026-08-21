@@ -306,24 +306,25 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const meta = TITLES.find((t) => t.match(pathname)) ?? TITLES[0]
   return (
     <header className="topbar">
-      <div className="row" style={{ gap: 12, flex: 1, minWidth: 0 }}>
+      <div className="topbar__main">
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn topbar__menu"
           onClick={onMenu}
-          style={{ marginRight: 4 }}
           aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}
           aria-expanded={open}
           title={open ? 'Collapse sidebar' : 'Expand sidebar'}
         >
           {open ? <PanelLeftClose size={18} aria-hidden /> : <PanelLeft size={18} aria-hidden />}
         </button>
-        <div style={{ minWidth: 0 }}>
+        <div className="topbar__meta">
           <div className="topbar__title">{meta.title}</div>
           <div className="topbar__subtitle">{meta.subtitle}</div>
         </div>
-        <div className="row" style={{ gap: 10, marginLeft: 'auto', flexShrink: 0, alignItems: 'center' }}>
-          <GlobalSearch />
+        <div className="topbar__actions">
+          <div className="topbar__search">
+            <GlobalSearch />
+          </div>
           <NotificationBell />
         </div>
       </div>
