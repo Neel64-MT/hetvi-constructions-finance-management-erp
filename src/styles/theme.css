@@ -1285,6 +1285,33 @@ textarea {
   grid-column: 1 / -1;
 }
 
+.field--locked {
+  opacity: 1;
+}
+
+.field--locked .field__label {
+  color: var(--text-muted);
+}
+
+.field--locked .input,
+.field--locked .select,
+.field--locked .ss__control,
+.field--locked .textarea {
+  background: color-mix(in srgb, var(--surface-2) 70%, #f3f4f6);
+  color: var(--text-faint);
+  border-color: var(--border);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.field--locked .ss__control:disabled,
+.field--locked .input:disabled,
+.field--locked .select:disabled {
+  background: color-mix(in srgb, var(--surface-2) 55%, #eceef2);
+  color: var(--text-faint);
+  opacity: 1;
+}
+
 .field__label {
   font-size: 12.5px;
   font-weight: 600;
@@ -1341,9 +1368,13 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .input:disabled,
-.select:disabled {
-  background: var(--surface-3);
+.select:disabled,
+.textarea:disabled {
+  background: color-mix(in srgb, var(--surface-2) 55%, #eceef2);
   color: var(--text-faint);
+  border-color: var(--border);
+  cursor: not-allowed;
+  opacity: 1;
 }
 
 .textarea {
@@ -1466,6 +1497,18 @@ input[type='number']::-webkit-inner-spin-button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.ss__control:disabled {
+  background: color-mix(in srgb, var(--surface-2) 55%, #eceef2);
+  color: var(--text-faint);
+  border-color: var(--border);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.ss__control:disabled.placeholder {
+  color: var(--text-faint);
 }
 
 .ss__control:focus {
@@ -1665,6 +1708,23 @@ input[type='number']::-webkit-inner-spin-button {
 
 .table tbody tr:hover {
   background: var(--surface-2);
+}
+
+.table tbody tr.table-row--clickable {
+  cursor: pointer;
+}
+
+.table tbody tr.table-row--clickable:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+}
+
+.table tbody tr.table-row--clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.table td.cell-link .cell-strong {
+  color: var(--accent);
 }
 
 .table th.num,

@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X,
-  Building2, Briefcase, ArrowDownLeft, Handshake, HandCoins, HeartPulse,
+  Building2, Briefcase, ArrowDownLeft, HandCoins, HeartPulse, PiggyBank, UserRound, TrendingUp,
   MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
   UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
 } from 'lucide-react'
@@ -60,10 +60,10 @@ const NAV: NavNode[] = [
     ],
   },
   {
-    type: 'group', label: 'Investor', icon: <Handshake size={ICON} />,
+    type: 'group', label: 'Investor', icon: <PiggyBank size={ICON} />,
     children: [
-      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile' },
-      { type: 'leaf', to: '/investors/investments', label: 'Investment' },
+      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile', icon: <UserRound size={ICON} /> },
+      { type: 'leaf', to: '/investors/investments', label: 'Investment', icon: <TrendingUp size={ICON} /> },
     ],
   },
   { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
@@ -93,6 +93,7 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
     )
   }
   if (canReadDiagnostics(user)) {
+    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
     adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
   }
   if (adminChildren.length === 0) return next
@@ -293,9 +294,9 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/masters/items'), title: 'Item Master', subtitle: 'Materials and bill line items', icon: <Package size={ICON} /> },
   { match: (p) => p.startsWith('/masters/roles'), title: 'Roles Master', subtitle: 'User roles and permissions', icon: <Shield size={ICON} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Database size={ICON} /> },
-  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
-  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
-  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <UserRound size={ICON} /> },
+  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <TrendingUp size={ICON} /> },
+  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <PiggyBank size={ICON} /> },
   { match: (p) => p.startsWith('/loans'), title: 'Loan', subtitle: 'Loans taken and given', icon: <HandCoins size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]

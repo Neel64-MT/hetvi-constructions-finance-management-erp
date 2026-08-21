@@ -88,6 +88,77 @@ function statusLabel(s: LoanStatusDto): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
+/** UI copy for repayment direction — taken = paying, given = receiving. */
+function repaymentDirectionCopy(loanType: 'taken' | 'given') {
+  if (loanType === 'given') {
+    return {
+      banner: 'You are receiving — reduces loan outstanding (interest first, then principal)',
+      addCta: 'Add Receipt',
+      modalTitleAdd: 'Add Receipt',
+      modalTitleEdit: 'Edit Receipt',
+      recordButton: 'Record receipt',
+      amountLabel: 'Received Amount',
+      principalLabel: 'Principal Received',
+      interestLabel: 'Interest Received',
+      historyAmountCol: 'Received',
+      amountMustBePositive: 'Received amount must be > 0',
+      amountsMustMatch: 'Principal + interest must equal received amount',
+      emptyTitle: 'No receipts yet',
+      emptyDesc: 'Record partial or full receipts until the loan is settled.',
+      toastCreated: 'Receipt recorded',
+      toastUpdated: 'Receipt updated',
+      historyTitle: 'Receipt History',
+    }
+  }
+  return {
+    banner: 'You are paying — reduces loan outstanding (interest first, then principal)',
+    addCta: 'Add Payment',
+    modalTitleAdd: 'Add Payment',
+    modalTitleEdit: 'Edit Payment',
+    recordButton: 'Record payment',
+    amountLabel: 'Paid Amount',
+    principalLabel: 'Principal Paid',
+    interestLabel: 'Interest Paid',
+    historyAmountCol: 'Paid',
+    amountMustBePositive: 'Paid amount must be > 0',
+    amountsMustMatch: 'Principal + interest must equal paid amount',
+    emptyTitle: 'No payments yet',
+    emptyDesc: 'Record partial or full payments until the loan is settled.',
+    toastCreated: 'Payment recorded',
+    toastUpdated: 'Payment updated',
+    historyTitle: 'Payment History',
+  }
+}
+
+/** Split a total interest-first, then principal. Caps so a final payment can reach exactly zero. */
+function allocateFromPaidAmount(
+  paidAmount: number,
+  outstandingPrincipal: number,
+  outstandingInterest: number,
+): { principalPaid: number; interestPaid: number; paidAmount: number } {
+  const interestCap = round2(Math.max(0, outstandingInterest))
+  const principalCap = round2(Math.max(0, outstandingPrincipal))
+  const maxPayable = round2(interestCap + principalCap)
+  let paid = round2(Math.max(0, paidAmount))
+  if (paid > maxPayable) paid = maxPayable
+
+  if (maxPayable > 0 && paid + 0.0001 >= maxPayable) {
+    return {
+      paidAmount: maxPayable,
+      principalPaid: principalCap,
+      interestPaid: interestCap,
+    }
+  }
+
+  const interestPaid = round2(Math.min(paid, interestCap))
+  const principalPaid = round2(Math.min(paid - interestPaid, principalCap))
+  return {
+    paidAmount: round2(principalPaid + interestPaid),
+    principalPaid,
+    interestPaid,
+  }
+}
+
 function sortRepayments(rows: LoanRepaymentRow[]): LoanRepaymentRow[] {
   return rows.slice().sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date)
@@ -226,6 +297,8 @@ export default function LoanDetailApi() {
       ? `Bank — ${loan.fundingBankName || '—'}`
       : 'Cash'
 
+  const repayCopy = repaymentDirectionCopy(loan.loanType)
+
   const openPay = () => {
     if (!canWrite) {
       toast('You do not have permission for this action', 'error')
@@ -235,19 +308,22 @@ export default function LoanDetailApi() {
       toast(`Cannot add repayments to a ${loan.status} loan`, 'error')
       return
     }
-    const suggestedInterest = loan.suggestedInterestDue ?? 0
-    const suggestedPrincipal = Math.max(0, loan.outstandingPrincipal)
     const initial: ApiRepaymentForm = {
       ...emptyRepayment(),
-      interestPaid: suggestedInterest > 0 ? round2(suggestedInterest) : 0,
-      principalPaid: suggestedPrincipal > 0 ? round2(Math.min(suggestedPrincipal, suggestedPrincipal)) : 0,
-      paidAmount: 0,
       paymentMode: loan.fundingMode ?? 'cash',
       bankId: loan.fundingMode === 'bank' ? (loan.fundingBankId ?? null) : null,
     }
-    initial.paidAmount = round2(initial.principalPaid + initial.interestPaid)
+    const principalCap = round2(Math.max(0, loan.outstandingPrincipal))
+    const interestCap = round2(
+      Math.max(0, loan.outstandingInterest ?? loan.suggestedInterestDue ?? 0),
+    )
+    const split = allocateFromPaidAmount(
+      round2(principalCap + interestCap),
+      principalCap,
+      interestCap,
+    )
     setEditingPay(null)
-    setPayForm(initial)
+    setPayForm({ ...initial, ...split })
     setPayBaseline(null)
     setPayErrors({})
     setPayOpen(true)
@@ -276,13 +352,28 @@ export default function LoanDetailApi() {
     setPayBaseline(null)
   }
 
-  const syncPaidAmount = (next: Partial<ApiRepaymentForm>) => {
-    const principal = next.principalPaid ?? payForm.principalPaid
-    const interest = next.interestPaid ?? payForm.interestPaid
+  const outstandingPrincipalCap = editingPay
+    ? round2(loan.outstandingPrincipal + editingPay.principalPaid)
+    : round2(Math.max(0, loan.outstandingPrincipal))
+
+  const outstandingInterestCap = editingPay
+    ? round2(
+        (loan.outstandingInterest ?? loan.suggestedInterestDue ?? 0) + editingPay.interestPaid,
+      )
+    : round2(Math.max(0, loan.outstandingInterest ?? loan.suggestedInterestDue ?? 0))
+
+  const totalOutstandingCap = round2(outstandingPrincipalCap + outstandingInterestCap)
+
+  /** Received/Paid amount drives locked principal + interest (interest first). */
+  const syncFromPaidAmount = (paidAmount: number) => {
+    const split = allocateFromPaidAmount(
+      paidAmount,
+      outstandingPrincipalCap,
+      outstandingInterestCap,
+    )
     setPayForm({
       ...payForm,
-      ...next,
-      paidAmount: round2(Number(principal) + Number(interest)),
+      ...split,
     })
   }
 
@@ -290,11 +381,17 @@ export default function LoanDetailApi() {
     if (editingPay && payBaseline && !isDirty(payForm, payBaseline, REPAY_EDIT_KEYS)) return
     const e: Record<string, string> = {}
     if (!payForm.date) e.date = 'Required'
-    if (payForm.paidAmount <= 0) e.paidAmount = 'Paid amount must be > 0'
+    if (payForm.paidAmount <= 0) e.paidAmount = repayCopy.amountMustBePositive
     if (payForm.principalPaid < 0) e.principalPaid = 'Cannot be negative'
     if (payForm.interestPaid < 0) e.interestPaid = 'Cannot be negative'
     if (round2(payForm.principalPaid + payForm.interestPaid) !== round2(payForm.paidAmount)) {
-      e.paidAmount = 'Principal + interest must equal paid amount'
+      e.paidAmount = repayCopy.amountsMustMatch
+    }
+    if (payForm.principalPaid > outstandingPrincipalCap + 0.001) {
+      e.principalPaid = `Cannot exceed outstanding principal (${formatCurrency(outstandingPrincipalCap)})`
+    }
+    if (payForm.paidAmount > totalOutstandingCap + 0.001) {
+      e.paidAmount = `Cannot exceed total outstanding (${formatCurrency(totalOutstandingCap)})`
     }
     if (payForm.paymentMode === 'bank' && !payForm.bankId) e.bankId = 'Select a bank'
     setPayErrors(e)
@@ -305,7 +402,7 @@ export default function LoanDetailApi() {
         ? await updateRepayment(loan.id, editingPay.id, payForm)
         : await createRepayment(loan.id, payForm)
       applyLoanDto(result.loan)
-      toast(editingPay ? 'Repayment updated' : 'Repayment recorded')
+      toast(editingPay ? repayCopy.toastUpdated : repayCopy.toastCreated)
       closePay()
     } catch (err) {
       await handleAuthError(err, setPayErrors)
@@ -383,7 +480,7 @@ export default function LoanDetailApi() {
             onClick={openPay}
             disabled={saving || repaymentsLocked}
           >
-            <Plus size={14} /> Add Repayment
+            <Plus size={14} /> {repayCopy.addCta}
           </button>
         </div>
       </div>
@@ -562,17 +659,27 @@ export default function LoanDetailApi() {
 
       <div className="card" style={{ marginTop: 18 }}>
         <div className="row row--between" style={{ marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>Repayment History</h3>
+          <h3 style={{ margin: 0 }}>{repayCopy.historyTitle}</h3>
         </div>
         {repayments.length === 0 ? (
-          <EmptyState title="No repayments yet" desc="Record a repayment to update outstanding balances." />
+          <EmptyState
+            title={repayCopy.emptyTitle}
+            desc={repayCopy.emptyDesc}
+            action={
+              canWrite && !repaymentsLocked ? (
+                <button type="button" className="btn btn--primary btn--sm" onClick={openPay}>
+                  <Plus size={14} /> {repayCopy.addCta}
+                </button>
+              ) : undefined
+            }
+          />
         ) : (
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th className="num">Paid</th>
+                  <th className="num">{repayCopy.historyAmountCol}</th>
                   <th className="num">Principal</th>
                   <th className="num">Interest</th>
                   <th>Mode</th>
@@ -617,7 +724,7 @@ export default function LoanDetailApi() {
 
       <Modal
         open={payOpen}
-        title={editingPay ? 'Edit Repayment' : 'Add Repayment'}
+        title={editingPay ? repayCopy.modalTitleEdit : repayCopy.modalTitleAdd}
         subtitle={loan.title}
         onClose={closePay}
         footer={
@@ -630,12 +737,25 @@ export default function LoanDetailApi() {
               onClick={() => void submitPay()}
               disabled={saving || paySaveDisabled}
             >
-              {saving ? 'Saving…' : editingPay ? 'Save changes' : 'Record repayment'}
+              {saving ? 'Saving…' : editingPay ? 'Save changes' : repayCopy.recordButton}
             </button>
           </>
         }
       >
         <div className="form-grid">
+          <div
+            className="cell-muted"
+            style={{
+              gridColumn: '1 / -1',
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: 'var(--surface-2)',
+              fontSize: 13,
+              lineHeight: 1.4,
+            }}
+          >
+            {repayCopy.banner}
+          </div>
           <Field label="Date" required error={payErrors.date}>
             <input
               className="input"
@@ -651,26 +771,48 @@ export default function LoanDetailApi() {
               onChange={(e) => setPayForm({ ...payForm, referenceNumber: e.target.value })}
             />
           </Field>
-          <Field label="Principal Paid" required error={payErrors.principalPaid}>
+          <Field
+            label={repayCopy.principalLabel}
+            disabled
+            hint={!editingPay ? `Max ${formatCurrency(outstandingPrincipalCap)}` : undefined}
+          >
             <input
               className="input"
               type="number"
-              min={0}
-              step="any"
+              disabled
               value={payForm.principalPaid || ''}
-              onKeyDown={blockNegativeNumberKeys}
-              onChange={(e) =>
-                onNonNegativeChange(e.target.value, (n) => syncPaidAmount({ principalPaid: n }))
-              }
+              readOnly
             />
           </Field>
           <Field
-            label="Interest Paid"
-            required
-            error={payErrors.interestPaid}
+            label={repayCopy.interestLabel}
+            disabled
             hint={
-              loan.suggestedInterestDue != null && !editingPay
-                ? `Suggested: ${formatCurrency(loan.suggestedInterestDue)}`
+              outstandingInterestCap > 0 && !editingPay
+                ? `Suggested: ${formatCurrency(outstandingInterestCap)}`
+                : undefined
+            }
+          >
+            <input
+              className="input"
+              type="number"
+              disabled
+              value={payForm.interestPaid || ''}
+              readOnly
+            />
+          </Field>
+          <Field
+            label={repayCopy.amountLabel}
+            required
+            error={payErrors.paidAmount}
+            full
+            hint={
+              !editingPay
+                ? `Remaining principal ${formatCurrency(outstandingPrincipalCap)}${
+                    outstandingInterestCap > 0
+                      ? ` · Interest due ${formatCurrency(outstandingInterestCap)}`
+                      : ''
+                  }`
                 : undefined
             }
           >
@@ -679,23 +821,10 @@ export default function LoanDetailApi() {
               type="number"
               min={0}
               step="any"
-              value={payForm.interestPaid || ''}
-              onKeyDown={blockNegativeNumberKeys}
-              onChange={(e) =>
-                onNonNegativeChange(e.target.value, (n) => syncPaidAmount({ interestPaid: n }))
-              }
-            />
-          </Field>
-          <Field label="Paid Amount" required error={payErrors.paidAmount} full>
-            <input
-              className="input"
-              type="number"
-              min={0}
-              step="any"
               value={payForm.paidAmount || ''}
               onKeyDown={blockNegativeNumberKeys}
               onChange={(e) =>
-                onNonNegativeChange(e.target.value, (n) => setPayForm({ ...payForm, paidAmount: n }))
+                onNonNegativeChange(e.target.value, (n) => syncFromPaidAmount(n))
               }
             />
           </Field>
@@ -720,6 +849,8 @@ export default function LoanDetailApi() {
             required={payForm.paymentMode === 'bank'}
             error={payErrors.bankId}
             full
+            disabled={payForm.paymentMode === 'cash'}
+            hint={payForm.paymentMode === 'cash' ? 'Bank is not used for cash payments' : undefined}
           >
             <SearchSelect
               options={toOptions(activeBanks, { selectedId: payForm.bankId })}
@@ -773,7 +904,7 @@ export default function LoanDetailApi() {
                 onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
               />
             </Field>
-            <Field label="Loan Date" required error={editErrors.loanDate}>
+            <Field label="Loan Date" required error={editErrors.loanDate} disabled={hasRepayments}>
               <input
                 className="input"
                 type="date"
@@ -790,7 +921,7 @@ export default function LoanDetailApi() {
                 onChange={(e) => setEditForm({ ...editForm, dueDate: e.target.value })}
               />
             </Field>
-            <Field label="Principal Amount" required error={editErrors.principalAmount}>
+            <Field label="Principal Amount" required error={editErrors.principalAmount} disabled={hasRepayments}>
               <input
                 className="input"
                 type="number"
@@ -813,7 +944,7 @@ export default function LoanDetailApi() {
                 onChange={(e) => setEditForm({ ...editForm, referenceNumber: e.target.value })}
               />
             </Field>
-            <Field label="Interest Type" error={editErrors.interestType}>
+            <Field label="Interest Type" error={editErrors.interestType} disabled={hasRepayments}>
               <select
                 className="select"
                 value={editForm.interestType}
@@ -830,7 +961,11 @@ export default function LoanDetailApi() {
                 <option value="compound">Compound</option>
               </select>
             </Field>
-            <Field label="Interest Rate (% p.a.)" error={editErrors.interestRate}>
+            <Field
+              label="Interest Rate (% p.a.)"
+              error={editErrors.interestRate}
+              disabled={hasRepayments || editForm.interestType === 'none'}
+            >
               <input
                 className="input"
                 type="number"
@@ -846,7 +981,7 @@ export default function LoanDetailApi() {
                 }
               />
             </Field>
-            <Field label="Funding Via" error={editErrors.fundingMode}>
+            <Field label="Funding Via" error={editErrors.fundingMode} disabled={hasRepayments}>
               <RadioGroup<SettlementMode>
                 value={editForm.fundingMode}
                 disabled={hasRepayments}
@@ -868,6 +1003,14 @@ export default function LoanDetailApi() {
               required={editForm.fundingMode === 'bank'}
               error={editErrors.fundingBankId}
               full
+              disabled={hasRepayments || editForm.fundingMode === 'cash'}
+              hint={
+                editForm.fundingMode === 'cash'
+                  ? 'Bank is not used for cash funding'
+                  : hasRepayments
+                    ? 'Locked after payments exist'
+                    : undefined
+              }
             >
               <SearchSelect
                 options={toOptions(activeBanks, { selectedId: editForm.fundingBankId })}

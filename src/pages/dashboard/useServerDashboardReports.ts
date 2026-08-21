@@ -17,7 +17,7 @@ const emptyBalanceSheet = (): BalanceSheetData => ({
   partyLoans: { title: 'Loan Taken A/c', lines: [], total: 0 },
   profit: 0,
   totalLiabilities: 0,
-  fixedAssets: { title: 'Fixed Assets', lines: [], total: 0 },
+  fixedAssets: { title: 'Investment Payouts', lines: [], total: 0 },
   balances: { title: 'Balance', lines: [], total: 0 },
   loansGiven: { title: 'Loan / Advance', lines: [], total: 0 },
   totalAssets: 0,

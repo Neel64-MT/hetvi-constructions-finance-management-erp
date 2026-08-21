@@ -269,6 +269,7 @@ export default function LoanListApi() {
       {
         key: 'title',
         header: 'Title',
+        className: 'cell-link',
         render: (l) => <span className="cell-strong">{l.title}</span>,
       },
       {
@@ -297,24 +298,38 @@ export default function LoanListApi() {
         key: 'actions',
         header: '',
         align: 'right',
+        className: 'actions-cell',
         render: (l) => (
-          <span className="row-actions">
+          <span className="row-actions" onClick={(e) => e.stopPropagation()}>
             <button
               className="icon-btn"
               title="View"
-              onClick={() => navigate(`/loans/${l.id}`)}
+              onClick={(e) => {
+                e.stopPropagation()
+                navigate(`/loans/${l.id}`)
+              }}
             >
               <Eye size={15} />
             </button>
             {canWrite ? (
               <>
-                <button className="icon-btn" title="Edit" onClick={() => openEdit(l)}>
+                <button
+                  className="icon-btn"
+                  title="Edit"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openEdit(l)
+                  }}
+                >
                   <Pencil size={15} />
                 </button>
                 <button
                   className="icon-btn icon-btn--danger"
                   title="Delete"
-                  onClick={() => setDeleteTarget(l)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setDeleteTarget(l)
+                  }}
                 >
                   <Trash2 size={15} />
                 </button>
@@ -496,6 +511,7 @@ export default function LoanListApi() {
         columns={columns}
         rows={loans.items}
         rowKey={(l) => l.id}
+        onRowClick={(l) => navigate(`/loans/${l.id}`)}
         searchQuery={loans.search}
         onSearchChange={loans.setSearch}
         searchPlaceholder="Search title / reference / party / bank…"

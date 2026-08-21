@@ -107,9 +107,10 @@ export default function SearchSelect({
       <button
         type="button"
         id={id}
-        className={`ss__control ${selected ? '' : 'placeholder'}`}
+        className={`ss__control ${selected ? '' : 'placeholder'}${disabled ? ' is-disabled' : ''}`}
         onClick={() => !disabled && setOpen((o) => !o)}
         disabled={disabled}
+        aria-disabled={disabled || undefined}
       >
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {selected ? selected.label : placeholder}

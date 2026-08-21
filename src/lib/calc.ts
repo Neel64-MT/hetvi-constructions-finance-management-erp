@@ -349,6 +349,7 @@ export const PNL_UNCATEGORIZED_INCOME_NAME = 'Uncategorized Income'
 export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
 export const PNL_UNASSIGNED_SITE_NAME = 'Unassigned'
 export const PNL_MISCELLANEOUS_NAME = 'Miscellaneous'
+export const BS_INVESTMENT_PAYOUTS_TITLE = 'Investment Payouts'
 
 export interface PnlNamedTotal {
   name: string
@@ -907,7 +908,7 @@ export function buildBalanceSheet(input: {
   const balanceLines: BalanceSheetLine[] = balanceOverrides?.bankLines?.length || balanceOverrides?.cashBalance != null
     ? [
       ...(balanceOverrides.bankLines ?? []),
-      { id: 'cash', name: 'Cash', value: round2(balanceOverrides.cashBalance ?? cashBalance(openingCash, cashEntries)) },
+      { id: 'cash', name: 'Cash', value: round2(balanceOverrides.cashBalance ?? balanceAsOf(cashEntries, openingCash, to)) },
     ]
     : [
       ...banks
@@ -915,10 +916,14 @@ export function buildBalanceSheet(input: {
         .map((b) => ({
           id: b.id,
           name: b.name,
-          value: bankBalance(b, bankEntries),
+          value: balanceAsOf(
+            bankEntries.filter((e) => e.paymentMode === 'bank' && e.bankId === b.id),
+            b.openingBalance,
+            to,
+          ),
         }))
         .sort((a, b) => b.value - a.value),
-      { id: 'cash', name: 'Cash', value: cashBalance(openingCash, cashEntries) },
+      { id: 'cash', name: 'Cash', value: balanceAsOf(cashEntries, openingCash, to) },
     ]
 
   const loansGivenLines = groupSumByKey(
@@ -945,7 +950,7 @@ export function buildBalanceSheet(input: {
     partyLoans: { title: 'Loan Taken A/c', lines: loansTakenLines, total: partyLoansTotal },
     profit: pnl.profit,
     totalLiabilities,
-    fixedAssets: { title: 'Fixed Assets', lines: fixedAssetLines, total: fixedAssetsTotal },
+    fixedAssets: { title: BS_INVESTMENT_PAYOUTS_TITLE, lines: fixedAssetLines, total: fixedAssetsTotal },
     balances: { title: 'Balance', lines: balanceLines, total: balancesTotal },
     loansGiven: { title: 'Loan / Advance', lines: loansGivenLines, total: loansGivenTotal },
     totalAssets,

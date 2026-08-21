@@ -77,6 +77,8 @@ interface DataTableProps<T> {
   selectedKeys?: string[]
   onSelectedKeysChange?: (keys: string[]) => void
   isRowSelectable?: (row: T) => boolean
+  /** When set, entire row is clickable (keyboard: Enter / Space). */
+  onRowClick?: (row: T) => void
 }
 
 function SelectAllCheckbox({
@@ -116,6 +118,7 @@ export default function DataTable<T>({
   serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
   sortBy: controlledSortBy, sortOrder: controlledSortOrder, onSortChange,
   selectable, selectedKeys = [], onSelectedKeysChange, isRowSelectable,
+  onRowClick,
 }: DataTableProps<T>) {
   const { toast } = useToast()
   const [internalQuery, setInternalQuery] = useState('')
@@ -370,8 +373,25 @@ export default function DataTable<T>({
                 {pageRows.map((r, i) => {
                   const key = rowKey ? rowKey(r) : String(i)
                   const canSelect = Boolean(selectable && rowKey && (isRowSelectable ? isRowSelectable(r) : true))
+                  const clickable = Boolean(onRowClick)
                   return (
-                    <tr key={key}>
+                    <tr
+                      key={key}
+                      className={clickable ? 'table-row--clickable' : undefined}
+                      role={clickable ? 'button' : undefined}
+                      tabIndex={clickable ? 0 : undefined}
+                      onClick={clickable ? () => onRowClick?.(r) : undefined}
+                      onKeyDown={
+                        clickable
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                onRowClick?.(r)
+                              }
+                            }
+                          : undefined
+                      }
+                    >
                       {selectable && (
                         <td className="check">
                           <input
