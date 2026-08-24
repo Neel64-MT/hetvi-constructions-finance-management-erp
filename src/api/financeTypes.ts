@@ -75,6 +75,7 @@ export interface FinanceListParams {
   subCategoryId?: string
   agencyId?: string
   districtId?: string
+  siteId?: string
   entryClass?: string
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
@@ -92,6 +93,8 @@ export interface CreateBankEntryBody {
   subCategoryId?: string
   agencyId?: string
   districtId?: string
+  vendorId?: string
+  siteId?: string
   reference?: string
   notes?: string
   capexOpex?: CapexOpex

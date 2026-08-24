@@ -23,6 +23,7 @@ function listQuery(params?: FinanceListParams) {
     subCategoryId: params?.subCategoryId,
     agencyId: params?.agencyId,
     districtId: params?.districtId,
+    siteId: params?.siteId,
     entryClass: params?.entryClass,
     sortBy: params?.sortBy ?? 'createdAt',
     sortOrder: params?.sortOrder ?? 'desc',

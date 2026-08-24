@@ -76,10 +76,15 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
     const phase2: NavNode[] = [
       { type: 'leaf', to: '/masters/districts', label: 'District', icon: <MapPin size={ICON} /> },
       { type: 'leaf', to: '/masters/agencies', label: 'Agency', icon: <Briefcase size={ICON} /> },
+      { type: 'leaf', to: '/masters/sites', label: 'Site', icon: <MapPinned size={ICON} /> },
+      { type: 'leaf', to: '/masters/secondary-sites', label: 'Secondary Site', icon: <Signpost size={ICON} /> },
       { type: 'leaf', to: '/masters/categories', label: 'Category', icon: <FolderTree size={ICON} /> },
       { type: 'leaf', to: '/masters/sub-categories', label: 'Sub Category', icon: <Layers size={ICON} /> },
     ]
-    return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
+    const withoutSites = n.children.filter(
+      (c) => !(c.type === 'leaf' && (c.to === '/masters/sites' || c.to === '/masters/secondary-sites')),
+    )
+    return { ...n, children: [...withoutSites.slice(0, 1), ...phase2, ...withoutSites.slice(1)] }
   })
   if (!hasPermission(user, 'auth:manage')
     && !canReadDiagnostics(user)) {

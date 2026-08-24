@@ -46,7 +46,7 @@ const BANK_EDIT_KEYS = [
 ]
 
 const EXPORT_HEADERS = [
-  'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Bank', 'Category', 'Vendor', 'Site', 'Class', 'Reference', 'Notes',
+  'Date', 'Particular', 'Income', 'Expense', 'Balance', 'Bank', 'Category', 'Site', 'Class', 'Reference', 'Notes',
 ]
 
 export default function ManageBankApi() {
@@ -141,7 +141,7 @@ export default function ManageBankApi() {
   }
 
   const maps = useMemo(() => ({
-    bank: nameMap(banks), site: nameMap(lookups.sites), vendor: nameMap(lookups.vendors),
+    bank: nameMap(banks), site: nameMap(lookups.sites),
     cat: nameMap(lookups.categories), sub: nameMap(lookups.subCategories),
   }), [banks, lookups])
 
@@ -315,8 +315,21 @@ export default function ManageBankApi() {
     ) },
     { key: 'bank', header: 'Bank', render: (e) => <span className="cell-muted">{nameFrom(maps.bank, e.bankId)}</span> },
     { key: 'cat', header: 'Category', render: (e) => <span className="cell-muted">{catName(e)}</span> },
-    { key: 'vendor', header: 'Vendor', render: (e) => <span className="cell-muted">{nameFrom(maps.vendor, e.vendorId)}</span> },
-    { key: 'site', header: 'Site', sortable: true, clientSortOnly: true, sortValue: (e) => nameFrom(maps.site, e.siteId), render: (e) => <span className="cell-muted">{nameFrom(maps.site, e.siteId)}</span> },
+    {
+      key: 'site',
+      header: 'Site',
+      sortable: true,
+      clientSortOnly: true,
+      sortValue: (e) => {
+        const fromMap = e.siteId ? maps.site[e.siteId] : undefined
+        return fromMap || e.siteName || ''
+      },
+      render: (e) => {
+        const fromMap = e.siteId ? maps.site[e.siteId] : undefined
+        const label = fromMap || e.siteName
+        return <span className="cell-muted">{label || '—'}</span>
+      },
+    },
     { key: 'capex', header: 'Class', render: (e) => <Badge kind={e.capexOpex}>{e.capexOpex}</Badge> },
     { key: 'actions', header: '', align: 'right', render: (e) => (
       <span className="row-actions">

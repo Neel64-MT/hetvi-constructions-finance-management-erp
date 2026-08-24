@@ -14,8 +14,16 @@ type RefundMetadata = Pick<
   LedgerEntryDto,
   'refundedTotal' | 'remainingRefundable' | 'isFullyRefunded' | 'refundEligible'
 >
-export type BankEntryRow = BankEntry & { balanceAfter?: number } & RefundMetadata
-export type CashEntryRow = CashEntry & { balanceAfter?: number } & RefundMetadata
+export type BankEntryRow = BankEntry & {
+  balanceAfter?: number
+  /** Present when API returns joined site name (fallback if lookups lag). */
+  siteName?: string
+} & RefundMetadata
+export type CashEntryRow = CashEntry & {
+  balanceAfter?: number
+  siteName?: string
+  refSiteName?: string
+} & RefundMetadata
 
 function flowToBankOperation(flowType: FlowType): BankOperation {
   return flowType === 'income' ? 'income' : 'expense'
@@ -40,6 +48,8 @@ export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
           subCategoryId: form.subCategoryId ?? undefined,
         }
       : {}),
+    vendorId: form.vendorId ?? undefined,
+    siteId: form.siteId ?? undefined,
     reference: form.reference?.trim() || undefined,
     notes: form.notes?.trim() || undefined,
     capexOpex: (form.capexOpex ?? 'other') as CapexOpex,
@@ -57,6 +67,8 @@ export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
     bankId: base.bankId,
     categoryId: base.categoryId,
     subCategoryId: base.subCategoryId,
+    vendorId: base.vendorId,
+    siteId: base.siteId,
     reference: base.reference,
     notes: base.notes,
     capexOpex: base.capexOpex,
@@ -124,7 +136,8 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
     categoryId: dto.categoryId ?? null,
     subCategoryId: dto.subCategoryId ?? null,
     vendorId: dto.vendorId ?? null,
-    siteId: null,
+    siteId: dto.siteId ?? null,
+    siteName: dto.siteName,
     paymentByEmployeeId: null,
     paidByEmployeeId: null,
     reference: dto.reference ?? '',
@@ -157,7 +170,9 @@ export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
     subCategoryId: dto.subCategoryId ?? null,
     vendorId: dto.vendorId ?? null,
     siteId: dto.siteId ?? null,
+    siteName: dto.siteName,
     refSiteId: dto.refSiteId ?? null,
+    refSiteName: dto.refSiteName,
     receiverEmployeeId: null,
     paymentByEmployeeId: dto.paymentByEmployeeId ?? null,
     capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
@@ -184,6 +199,8 @@ export interface BankFormLike {
   flowType?: FlowType
   categoryId?: string | null
   subCategoryId?: string | null
+  vendorId?: string | null
+  siteId?: string | null
   reference?: string
   notes?: string
   capexOpex?: CapexOpex
