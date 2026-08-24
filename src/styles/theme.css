@@ -15,6 +15,9 @@
   --sidebar-fg: #aeb4c2;
   --sidebar-fg-muted: #6b7185;
   --sidebar-active: #01a452;
+  --sidebar-width: 280px;
+  --sidebar-width-min: 280px;
+  --sidebar-width-max: 420px;
 
   /* text */
   --text: #1b2030;
@@ -266,7 +269,7 @@ textarea {
 /* ---- Sidebar ------------------------------------------------------------- */
 
 .sidebar {
-  width: 280px;
+  width: var(--sidebar-width);
   flex-shrink: 0;
   background: var(--sidebar-bg);
   border-radius: var(--radius-lg);
@@ -274,11 +277,47 @@ textarea {
   flex-direction: column;
   padding: 20px 14px;
   color: var(--sidebar-fg);
+  position: relative;
   transition:
     width 0.38s cubic-bezier(0.4, 0, 0.2, 1),
     padding 0.38s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: width;
   overflow: hidden;
+}
+
+.sidebar.sidebar--resizing {
+  transition: none;
+  will-change: width;
+}
+
+/* Drag handle — desktop only (see media query below) */
+.sidebar__resize {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 5;
+  touch-action: none;
+  user-select: none;
+}
+
+.sidebar__resize::after {
+  content: none;
+}
+
+@media (min-width: 1025px) {
+  .sidebar:not(.sidebar--collapsed) .sidebar__resize {
+    display: block;
+  }
+}
+
+@media (max-width: 1024px) {
+  .sidebar:not(.sidebar--collapsed) {
+    width: var(--sidebar-width-min);
+  }
 }
 
 /* ---- Collapsed sidebar (icon rail) --------------------------------------- */
@@ -561,32 +600,34 @@ textarea {
   background: var(--sidebar-active);
 }
 
-.nav-item > svg:first-child {
-  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
+.nav-item > svg:first-child,
+.nav-sub > svg:first-child {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
   flex-shrink: 0;
+  overflow: visible;
+  transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .nav-item__label {
-  flex: 1;
-  max-width: 200px;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  transition:
-    max-width 0.36s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.28s ease,
-    flex 0.36s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .nav-caret {
   transition:
     transform 0.18s,
-    max-width 0.32s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.24s ease,
-    margin 0.32s ease;
+    opacity 0.24s ease;
   opacity: 0.7;
-  max-width: 20px;
-  overflow: hidden;
   flex-shrink: 0;
+  margin-left: auto;
+  width: 15px;
+  height: 15px;
 }
 
 .nav-caret.open {
@@ -657,6 +698,7 @@ textarea {
 
 .nav-sub--group .nav-caret {
   width: 13px;
+  height: 13px;
 }
 
 .nav-section-label {

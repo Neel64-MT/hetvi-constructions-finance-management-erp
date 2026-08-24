@@ -57,6 +57,13 @@ export async function apiFetchMe(): Promise<AuthUserPayload> {
   return apiRequest<AuthUserPayload>('/auth/me')
 }
 
+export async function apiUpdateMe(body: { email: string }): Promise<AuthUserPayload> {
+  return apiRequest<AuthUserPayload>('/auth/me', {
+    method: 'PATCH',
+    body,
+  })
+}
+
 export async function tryRestoreSession(): Promise<AuthUserPayload | null> {
   try {
     const refreshed = await apiRequest<{ accessToken: string; user: AuthUserPayload }>('/auth/refresh', {

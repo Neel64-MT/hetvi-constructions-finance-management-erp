@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
   LogOut, Settings as SettingsIcon, X, PanelLeft, PanelLeftClose,
   Building2, Briefcase, ArrowDownLeft, HandCoins, HeartPulse, PiggyBank, UserRound, TrendingUp,
-  MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
+  MapPin, FolderTree, Layers, ListTree, Contact, CircleDollarSign, Tag, MapPinned, Signpost,
   UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -47,7 +47,7 @@ const NAV: NavNode[] = [
         type: 'group', label: 'Expense', icon: <CircleDollarSign size={ICON} />,
         children: [
           { type: 'leaf', to: '/masters/expense-categories', label: 'Expense Category', icon: <Tag size={ICON} /> },
-          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category', icon: <Tags size={ICON} /> },
+          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category', icon: <ListTree size={ICON} /> },
         ],
       },
       { type: 'leaf', to: '/masters/sites', label: 'Site', icon: <MapPinned size={ICON} /> },
@@ -186,15 +186,17 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
 }
 
 function Sidebar({
-  open, collapsed, hideLabels, hideBrandText, onNavigate, onExpandForGroup, onClose,
+  open, collapsed, hideLabels, hideBrandText, resizing, onNavigate, onExpandForGroup, onClose, onResizeStart,
 }: {
   open: boolean
   collapsed: boolean
   hideLabels: boolean
   hideBrandText: boolean
+  resizing: boolean
   onNavigate: () => void
   onExpandForGroup: (label: string) => void
   onClose: () => void
+  onResizeStart: (e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -212,7 +214,7 @@ function Sidebar({
   }
 
   return (
-    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''}`}>
+    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''} ${resizing ? 'sidebar--resizing' : ''}`}>
       <div className="sidebar__brand">
         <BrandMark className="brand__mark" />
         {!hideBrandText ? (
@@ -260,6 +262,14 @@ function Sidebar({
         </div>
       </div>
 
+      <div
+        className="sidebar__resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        onPointerDown={onResizeStart}
+      />
+
       <ConfirmDialog
         open={logoutOpen}
         title="Log out?"
@@ -287,7 +297,7 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/masters/sub-categories'), title: 'Sub Category Master', subtitle: 'Detailed breakdown under each category', icon: <Layers size={ICON} /> },
   { match: (p) => p.startsWith('/masters/categories'), title: 'Category Master', subtitle: 'Income & expense categories for registers', icon: <FolderTree size={ICON} /> },
   { match: (p) => p.startsWith('/masters/partners'), title: 'Partner Master', subtitle: 'Business partners and contacts', icon: <Contact size={ICON} /> },
-  { match: (p) => p.startsWith('/masters/expense-sub-categories'), title: 'Expense Sub Category Master', subtitle: 'Sub-types under expense categories', icon: <Tags size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/expense-sub-categories'), title: 'Expense Sub Category Master', subtitle: 'Sub-types under expense categories', icon: <ListTree size={ICON} /> },
   { match: (p) => p.startsWith('/masters/expense-categories'), title: 'Expense Category Master', subtitle: 'Top-level expense classification', icon: <Tag size={ICON} /> },
   { match: (p) => p.startsWith('/masters/secondary-sites'), title: 'Secondary Site Master', subtitle: 'Sub-locations linked to main sites', icon: <Signpost size={ICON} /> },
   { match: (p) => p.startsWith('/masters/sites'), title: 'Site Master', subtitle: 'Main sites and camps', icon: <MapPinned size={ICON} /> },
@@ -337,9 +347,23 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
 }
 
 const COLLAPSE_KEY = 'finerp_sidebar_collapsed'
+const WIDTH_KEY = 'finerp_sidebar_width'
+const SIDEBAR_WIDTH_MIN = 280
+const SIDEBAR_WIDTH_MAX = 420
 
 const LABEL_HIDE_DELAY_MS = 150
 const BRAND_HIDE_DELAY_MS = LABEL_HIDE_DELAY_MS
+
+function readStoredSidebarWidth(): number {
+  try {
+    const raw = localStorage.getItem(WIDTH_KEY)
+    const n = raw ? Number(raw) : SIDEBAR_WIDTH_MIN
+    if (!Number.isFinite(n)) return SIDEBAR_WIDTH_MIN
+    return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(n)))
+  } catch {
+    return SIDEBAR_WIDTH_MIN
+  }
+}
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pageLoading } = usePageLoading()
@@ -347,11 +371,19 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [hideLabels, setHideLabels] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [hideBrandText, setHideBrandText] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [sidebarWidth, setSidebarWidth] = useState(readStoredSidebarWidth)
+  const [resizing, setResizing] = useState(false)
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches,
   )
+  const [canResizeSidebar, setCanResizeSidebar] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1025px)').matches,
+  )
+  const resizeStartX = useRef(0)
+  const resizeStartWidth = useRef(SIDEBAR_WIDTH_MIN)
 
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
+  useEffect(() => { localStorage.setItem(WIDTH_KEY, String(sidebarWidth)) }, [sidebarWidth])
 
   useEffect(() => {
     if (!collapsed) {
@@ -374,12 +406,58 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [collapsed, hideBrandText])
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 720px)')
-    const sync = () => setIsMobile(mq.matches)
+    const mqMobile = window.matchMedia('(max-width: 720px)')
+    const mqDesktop = window.matchMedia('(min-width: 1025px)')
+    const sync = () => {
+      setIsMobile(mqMobile.matches)
+      setCanResizeSidebar(mqDesktop.matches)
+    }
     sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
+    mqMobile.addEventListener('change', sync)
+    mqDesktop.addEventListener('change', sync)
+    return () => {
+      mqMobile.removeEventListener('change', sync)
+      mqDesktop.removeEventListener('change', sync)
+    }
   }, [])
+
+  const onResizeStart = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canResizeSidebar || collapsed) return
+    e.preventDefault()
+    resizeStartX.current = e.clientX
+    resizeStartWidth.current = sidebarWidth
+    setResizing(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }, [canResizeSidebar, collapsed, sidebarWidth])
+
+  useEffect(() => {
+    if (!resizing) return
+
+    const onMove = (e: PointerEvent) => {
+      const delta = e.clientX - resizeStartX.current
+      const next = Math.min(
+        SIDEBAR_WIDTH_MAX,
+        Math.max(SIDEBAR_WIDTH_MIN, Math.round(resizeStartWidth.current + delta)),
+      )
+      setSidebarWidth(next)
+    }
+    const onUp = () => setResizing(false)
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+    }
+  }, [resizing])
 
   // The topbar button: on desktop it collapses/expands the sidebar;
   // on mobile (off-canvas) it opens/closes the drawer.
@@ -394,15 +472,20 @@ export default function Layout({ children }: { children: ReactNode }) {
   const sidebarHideBrandText = isMobile ? false : hideBrandText
 
   const shell = (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={{ ['--sidebar-width' as string]: `${sidebarWidth}px` }}
+    >
       <Sidebar
         open={mobileOpen}
         collapsed={sidebarCollapsed}
         hideLabels={sidebarHideLabels}
         hideBrandText={sidebarHideBrandText}
+        resizing={resizing}
         onNavigate={() => setMobileOpen(false)}
         onExpandForGroup={() => setCollapsed(false)}
         onClose={() => setMobileOpen(false)}
+        onResizeStart={onResizeStart}
       />
       <div className="main">
         <Topbar onMenu={handleMenu} open={menuOpen} />

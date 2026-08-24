@@ -18,18 +18,23 @@ import { useSyncPageLoading } from '../context/PageLoadingContext'
 export default function Settings() {
   const settings = useSettings()
   const { toast } = useToast()
-  const { user, logout } = useAuth()
+  const { user, logout, updateProfile } = useAuth()
   const apiMode = isApiEnabled()
   const canWrite = hasPermission(user, 'settings:write')
   const canWriteCashOpening = canWriteFinance(user) || canWrite
 
   const [companyName, setCompanyName] = useState(settings.companyName)
   const [openingCash, setOpeningCash] = useState(String(settings.openingCashBalance))
+  const [email, setEmail] = useState(user?.email ?? '')
   const [confirm, setConfirm] = useState<null | 'reset' | 'clear'>(null)
   const [loading, setLoading] = useState(apiMode)
   const [saving, setSaving] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   useSyncPageLoading(apiMode && loading)
+
+  useEffect(() => {
+    if (user?.email) setEmail(user.email)
+  }, [user?.email])
 
   useEffect(() => {
     if (!apiMode) return
@@ -60,6 +65,20 @@ export default function Settings() {
       setSaving(true)
       setFieldErrors({})
       try {
+        const trimmedEmail = email.trim()
+        if (!trimmedEmail) {
+          setFieldErrors({ email: 'Email is required' })
+          toast('Email is required', 'error')
+          return
+        }
+        if (user && trimmedEmail.toLowerCase() !== user.email.toLowerCase()) {
+          const profile = await updateProfile({ email: trimmedEmail })
+          if (!profile.ok) {
+            setFieldErrors(profile.fieldErrors ?? { email: profile.error || 'Email update failed' })
+            toast(profile.error || 'This email is already taken', 'error')
+            return
+          }
+        }
         if (canWrite) {
           await settingsApi.patchSettings({ company: { companyName } })
         }
@@ -78,6 +97,12 @@ export default function Settings() {
           return
         }
         if (e instanceof ApiError && e.status === 409) {
+          const fields = fieldErrorsFromApi(e)
+          if (fields.email) {
+            setFieldErrors(fields)
+            toast(fields.email, 'error')
+            return
+          }
           toast(messageFromApi(e, 'Opening cash balance cannot be changed after transactions exist'), 'error')
           return
         }
@@ -87,6 +112,22 @@ export default function Settings() {
         setSaving(false)
       }
       return
+    }
+
+    setFieldErrors({})
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      setFieldErrors({ email: 'Email is required' })
+      toast('Email is required', 'error')
+      return
+    }
+    if (user && trimmedEmail.toLowerCase() !== user.email.toLowerCase()) {
+      const profile = await updateProfile({ email: trimmedEmail })
+      if (!profile.ok) {
+        setFieldErrors(profile.fieldErrors ?? { email: profile.error || 'Email update failed' })
+        toast(profile.error || 'This email is already taken', 'error')
+        return
+      }
     }
     saveSettings({ companyName, openingCashBalance: Number(openingCash) || 0 })
     toast('Settings saved')
@@ -103,6 +144,18 @@ export default function Settings() {
               <div className="stack" style={{ gap: 15 }}>
                 <Field label="Company Name" error={fieldErrors.companyName}>
                   <input className="input" value={companyName} disabled={apiMode && !canWrite} onChange={(e) => setCompanyName(e.target.value)} />
+                </Field>
+                <Field label="Email" error={fieldErrors.email} hint="Your login email. Must be unique across users.">
+                  <input
+                    className="input"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value)
+                      if (fieldErrors.email) setFieldErrors((f) => ({ ...f, email: '' }))
+                    }}
+                  />
                 </Field>
                 <Field label="Opening Cash Balance" hint="Initial seed balance before any cash entries. Each day's opening is this seed plus all prior days' net movements (carry-forward)." error={fieldErrors.openingCashBalance}>
                   <input
@@ -123,7 +176,7 @@ export default function Settings() {
                   />
                 </Field>
                 <div>
-                  <button className="btn btn--primary" onClick={save} disabled={saving || (apiMode && !canWrite && !canWriteCashOpening)}>
+                  <button className="btn btn--primary" onClick={() => void save()} disabled={saving}>
                     <Save size={16} /> {saving ? 'Saving…' : 'Save settings'}
                   </button>
                 </div>
