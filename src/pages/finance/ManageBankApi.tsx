@@ -34,14 +34,14 @@ import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 const emptyForm = (): BankForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
-  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
+  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null, subCategoryIds: [],
   vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
   reference: '', notes: '', source: 'manual', refundApply: false,
 })
 
 const BANK_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
-  'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
+  'categoryId', 'subCategoryId', 'subCategoryIds', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
   'reference', 'notes', 'refundApply',
 ]
 
@@ -281,7 +281,14 @@ export default function ManageBankApi() {
       sortable: true,
       sortValue: (e) => (e.title ?? '').toLowerCase(),
       render: (e) => {
-      const sub = e.subCategoryId ? nameFrom(maps.sub, e.subCategoryId) : ''
+      const sub =
+        e.subCategoryNames?.length
+          ? e.subCategoryNames.join(', ')
+          : e.subCategoryIds?.length
+            ? e.subCategoryIds.map((id) => nameFrom(maps.sub, id)).filter((n) => n && n !== '—').join(', ')
+            : e.subCategoryId
+              ? nameFrom(maps.sub, e.subCategoryId)
+              : ''
       const subLabel = sub && sub !== '—' ? sub : ''
       const link = linkedEntryLabel(e)
       const showRefundBadge = shouldShowRefundBadge(e)

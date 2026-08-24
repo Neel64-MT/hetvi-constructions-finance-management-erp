@@ -96,6 +96,13 @@ export async function createCashImportSite(name: string, parentSiteId?: string |
   )
 }
 
+export async function listCashImportVendors(signal?: AbortSignal) {
+  return apiRequest<Array<{ id: string; name: string; status: string }>>(
+    `${BASE}/masters/vendors`,
+    { signal },
+  )
+}
+
 export async function createCashImportVendor(name: string) {
   return apiRequest<{ id: string; name: string; status: string }>(
     `${BASE}/masters/vendors`,

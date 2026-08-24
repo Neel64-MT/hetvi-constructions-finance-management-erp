@@ -25,6 +25,15 @@ interface CashEntryImportMasterMappingProps {
 
 type MasterKind = 'site' | 'secondarySite' | 'vendor' | 'employee'
 
+type NamedOption = { id: string; name: string; status: string }
+
+function mergeById<T extends { id: string }>(base: T[], extra: T[]): T[] {
+  const byId = new Map<string, T>()
+  for (const row of base) byId.set(row.id, row)
+  for (const row of extra) byId.set(row.id, row)
+  return [...byId.values()]
+}
+
 function activeOnly<T extends { status: string }>(items: T[]): T[] {
   return items.filter((i) => i.status === 'active')
 }
@@ -55,10 +64,25 @@ export default function CashEntryImportMasterMapping({
   const [createMainSiteId, setCreateMainSiteId] = useState<string | null>(null)
   const [createIsMainSite, setCreateIsMainSite] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [extraSites, setExtraSites] = useState<NamedOption[]>([])
+  const [extraSecondarySites, setExtraSecondarySites] = useState<Array<NamedOption & { siteId?: string }>>([])
+  const [extraVendors, setExtraVendors] = useState<NamedOption[]>([])
+  const [extraEmployees, setExtraEmployees] = useState<NamedOption[]>([])
 
   const totalUnresolved = useMemo(() => countUnresolvedMasters(unresolved), [unresolved])
-  const activeSites = useMemo(() => activeOnly(sites).filter((site) => !site.parentSiteId), [sites])
-  const activeSecondarySites = useMemo(() => activeOnly(secondarySites), [secondarySites])
+  const activeSites = useMemo(
+    () => activeOnly(mergeById(sites, extraSites)).filter((site) => !('parentSiteId' in site && site.parentSiteId)),
+    [sites, extraSites],
+  )
+  const activeSecondarySites = useMemo(
+    () => activeOnly(mergeById(secondarySites, extraSecondarySites)),
+    [secondarySites, extraSecondarySites],
+  )
+  const vendorOptions = useMemo(() => mergeById(vendors, extraVendors), [vendors, extraVendors])
+  const employeeOptions = useMemo(
+    () => mergeById(employees, extraEmployees),
+    [employees, extraEmployees],
+  )
   const secondarySiteIdSet = useMemo(
     () => new Set(activeSecondarySites.map((row) => row.id)),
     [activeSecondarySites],
@@ -66,8 +90,9 @@ export default function CashEntryImportMasterMapping({
   const siteNameById = useMemo(() => {
     const map: Record<string, string> = {}
     for (const site of sites) map[site.id] = site.name
+    for (const site of extraSites) map[site.id] = site.name
     return map
-  }, [sites])
+  }, [sites, extraSites])
   /** Site map-masters picker: Site + Reference Site (same Excel Site Name column). */
   const siteOrRefSelectOptions = useMemo(
     () => [
@@ -183,6 +208,26 @@ export default function CashEntryImportMasterMapping({
     }
   }
 
+  const rememberCreated = (
+    kind: MasterKind,
+    item: { id: string; name: string; status?: string; siteId?: string },
+  ) => {
+    const row: NamedOption = {
+      id: item.id,
+      name: item.name,
+      status: item.status === 'inactive' ? 'inactive' : 'active',
+    }
+    if (kind === 'site') {
+      setExtraSites((prev) => mergeById(prev, [row]))
+    } else if (kind === 'secondarySite') {
+      setExtraSecondarySites((prev) => mergeById(prev, [{ ...row, siteId: item.siteId }]))
+    } else if (kind === 'vendor') {
+      setExtraVendors((prev) => mergeById(prev, [row]))
+    } else {
+      setExtraEmployees((prev) => mergeById(prev, [row]))
+    }
+  }
+
   const createMaster = async () => {
     const name = createName.trim()
     if (!name) return
@@ -198,29 +243,36 @@ export default function CashEntryImportMasterMapping({
           name,
           createIsMainSite ? null : createMainSiteId,
         )
+        rememberCreated('site', site)
         ensureInStore('site', site)
         assign('site', createAlias, site.id)
       } else if (createKind === 'secondarySite' && createIsMainSite) {
-        // Marked as Main Site: create site master, then a reference site under it for mapping.
         const site = await cashEntryImportApi.createCashImportSite(name)
+        rememberCreated('site', site)
         ensureInStore('site', site)
         const secondary = await cashEntryImportApi.createCashImportSecondarySite(name, site.id)
+        rememberCreated('secondarySite', secondary)
         ensureInStore('secondarySite', secondary)
         assign('secondarySite', createAlias, secondary.id)
       } else if (createKind === 'secondarySite') {
         const created = await cashEntryImportApi.createCashImportSecondarySite(name, createMainSiteId!)
+        rememberCreated('secondarySite', created)
         ensureInStore('secondarySite', created)
         assign('secondarySite', createAlias, created.id)
       } else if (createKind === 'vendor') {
         const created = await cashEntryImportApi.createCashImportVendor(name)
+        rememberCreated('vendor', created)
         ensureInStore('vendor', created)
         assign('vendor', createAlias, created.id)
       } else {
         const created = await cashEntryImportApi.createCashImportEmployee(name)
+        rememberCreated('employee', created)
         ensureInStore('employee', created)
         assign('employee', createAlias, created.id)
       }
-      if (isApiEnabled()) void syncMasterLookups()
+      if (isApiEnabled()) {
+        await syncMasterLookups()
+      }
       setCreateOpen(false)
       toast(`Created ${name}`, 'success')
     } catch {
@@ -309,7 +361,7 @@ export default function CashEntryImportMasterMapping({
           <div className="row" style={{ gap: 8, alignItems: 'stretch' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <SearchSelect
-                options={toOptions(activeOnly(options), {
+                options={toOptions(options, {
                   selectedId: selections[u.alias] ?? null,
                   hint:
                     kind === 'site'
@@ -329,6 +381,7 @@ export default function CashEntryImportMasterMapping({
                       : undefined,
                 })}
                 value={selections[u.alias] ?? null}
+                selectedLabel={options.find((row) => row.id === selections[u.alias])?.name}
                 onChange={(v) => {
                   if (v) assign(kind, u.alias, v)
                   else onSelect(u.alias, null)
@@ -377,14 +430,14 @@ export default function CashEntryImportMasterMapping({
               setSecondarySiteSelections((prev) => ({ ...prev, [alias]: id }))
             },
           )}
-          {renderGroup('vendor', 'Vendor', unresolved.vendors, vendors, vendorSelections, (alias, id) => {
+          {renderGroup('vendor', 'Vendor', unresolved.vendors, vendorOptions, vendorSelections, (alias, id) => {
             setVendorSelections((prev) => ({ ...prev, [alias]: id }))
           })}
           {renderGroup(
             'employee',
             'Employee',
             unresolved.employees,
-            employees,
+            employeeOptions,
             employeeSelections,
             (alias, id) => {
               setEmployeeSelections((prev) => ({ ...prev, [alias]: id }))

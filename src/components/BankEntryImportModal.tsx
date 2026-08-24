@@ -236,9 +236,13 @@ export default function BankEntryImportModal({ open, onClose }: BankEntryImportM
           Title on row 1 · headers on row 3 · {BANK_ENTRY_IMPORT_HEADERS.join(' · ')}
         </div>
         <div className="muted" style={{ marginTop: 6 }}>
-          Required: Date, Party Name, Income or Expense (not both), Bank Type.
-          Banks are resolved from the Bank Type column (aliases). Cash W/d rows are skipped.
-          Contractor, Site Name, Paymentor, and Ch No. are not stored.
+          Required: Date, Party Name, Income or Expense (not both; blank, 0, or - on the unused side), Bank Type
+          (except Investment/UPAD rows). Banks are resolved from the Bank Type column (aliases). Cash W/d rows
+          are skipped. Expense rows: Particular → Expense Category, Details-T → Expense Sub Category(ies)
+          (comma-separated values map to multiple; map or
+          create if missing; blank/- on both skips category). Type=Investment creates Investment capital or
+          return plus Cash (not Bank Register; Site Name ignored for now). Type=Upad posts an Investment payout
+          plus Cash expense. Contractor, Paymentor, and Ch No. are not stored.
         </div>
       </div>
     </Modal>

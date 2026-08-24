@@ -3,6 +3,7 @@ import type { CapexOpex, CashEntry, FlowType } from '../../types'
 import type { Lookups } from '../../data/hooks'
 import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
+import MultiSearchSelect from '../../components/MultiSearchSelect'
 import { toOptions } from '../../lib/refs'
 import { blockNegativeNumberKeys, onNonNegativeChange } from '../../lib/numbers'
 import { isApiEnabled } from '../../config/env'
@@ -24,6 +25,8 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
   const categories = apiMode ? lookups.categories : lookups.expenseCategories
   const subCategories = apiMode ? lookups.subCategories : lookups.expenseSubCategories
   const subOptions = subCategories.filter((s) => s.categoryId === value.categoryId)
+  const selectedSubIds =
+    value.subCategoryIds ?? (value.subCategoryId ? [value.subCategoryId] : [])
   const mainSites = useMemo(
     () => lookups.sites.filter((s) => s.status === 'active' && !s.parentSiteId),
     [lookups.sites],
@@ -51,6 +54,7 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
             entryType: v === 'income' ? 'credit' : 'debit',
             categoryId: null,
             subCategoryId: null,
+            subCategoryIds: [],
             ...(v === 'income'
               ? { paymentByEmployeeId: null }
               : { receiverEmployeeId: null }),
@@ -92,21 +96,22 @@ export default function CashEntryForm({ value, errors, lookups, onChange }: Prop
             <SearchSelect
               options={toOptions(categories, { selectedId: value.categoryId })}
               value={value.categoryId ?? null}
-              onChange={(v) => set({ categoryId: v, subCategoryId: null })}
+              onChange={(v) => set({ categoryId: v, subCategoryId: null, subCategoryIds: [] })}
               placeholder="Select category…"
             />
           </Field>
           <Field
-            label="Expense Sub Category"
-            hint={value.categoryId ? undefined : 'Select a category first'}
-            error={errors.subCategoryId}
+            label="Expense Sub Categories"
+            hint={value.categoryId ? 'Select one or more' : 'Select a category first'}
+            error={errors.subCategoryIds ?? errors.subCategoryId}
+            full
           >
-            <SearchSelect
-              options={toOptions(subOptions, { selectedId: value.subCategoryId })}
-              value={value.subCategoryId ?? null}
-              onChange={(v) => set({ subCategoryId: v })}
+            <MultiSearchSelect
+              options={toOptions(subOptions)}
+              values={selectedSubIds}
+              onChange={(ids) => set({ subCategoryIds: ids, subCategoryId: ids[0] ?? null })}
               disabled={!value.categoryId}
-              placeholder="Select sub category…"
+              placeholder="Select sub categories…"
             />
           </Field>
         </>

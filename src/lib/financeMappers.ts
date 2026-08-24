@@ -18,11 +18,13 @@ export type BankEntryRow = BankEntry & {
   balanceAfter?: number
   /** Present when API returns joined site name (fallback if lookups lag). */
   siteName?: string
+  subCategoryNames?: string[]
 } & RefundMetadata
 export type CashEntryRow = CashEntry & {
   balanceAfter?: number
   siteName?: string
   refSiteName?: string
+  subCategoryNames?: string[]
 } & RefundMetadata
 
 function flowToBankOperation(flowType: FlowType): BankOperation {
@@ -33,9 +35,22 @@ function flowToCashOperation(flowType: FlowType): CashOperation {
   return flowType === 'income' ? 'income' : 'expense'
 }
 
+function resolveSubCategoryIds(form: {
+  subCategoryIds?: (string | null)[] | null
+  subCategoryId?: string | null
+}): string[] | undefined {
+  if (form.subCategoryIds != null) {
+    const ids = form.subCategoryIds.filter((id): id is string => Boolean(id))
+    return ids
+  }
+  if (form.subCategoryId) return [form.subCategoryId]
+  return undefined
+}
+
 export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
   const flowType = form.flowType ?? 'expense'
   const includeCategories = flowType === 'expense'
+  const subCategoryIds = resolveSubCategoryIds(form)
   return {
     operation: flowToBankOperation(flowType),
     date: form.date!,
@@ -45,7 +60,7 @@ export function bankFormToCreateBody(form: BankFormLike): CreateBankEntryBody {
     ...(includeCategories
       ? {
           categoryId: form.categoryId ?? undefined,
-          subCategoryId: form.subCategoryId ?? undefined,
+          subCategoryIds,
         }
       : {}),
     vendorId: form.vendorId ?? undefined,
@@ -66,7 +81,7 @@ export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
     amount: base.amount,
     bankId: base.bankId,
     categoryId: base.categoryId,
-    subCategoryId: base.subCategoryId,
+    subCategoryIds: base.subCategoryIds ?? [],
     vendorId: base.vendorId,
     siteId: base.siteId,
     reference: base.reference,
@@ -79,6 +94,7 @@ export function bankFormToUpdateBody(form: BankFormLike): UpdateBankEntryBody {
 export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
   const flowType = form.flowType ?? 'expense'
   const includeCategories = flowType === 'expense'
+  const subCategoryIds = resolveSubCategoryIds(form)
   return {
     operation: flowToCashOperation(flowType),
     date: form.date!,
@@ -87,7 +103,7 @@ export function cashFormToCreateBody(form: CashFormLike): CreateCashEntryBody {
     ...(includeCategories
       ? {
           categoryId: form.categoryId ?? undefined,
-          subCategoryId: form.subCategoryId ?? undefined,
+          subCategoryIds,
         }
       : {}),
     siteId: form.siteId ?? undefined,
@@ -108,7 +124,7 @@ export function cashFormToUpdateBody(form: CashFormLike): UpdateCashEntryBody {
     title: base.title,
     amount: base.amount,
     categoryId: base.categoryId,
-    subCategoryId: base.subCategoryId,
+    subCategoryIds: base.subCategoryIds ?? [],
     siteId: base.siteId,
     refSiteId: base.refSiteId,
     vendorId: base.vendorId,
@@ -122,6 +138,12 @@ export function cashFormToUpdateBody(form: CashFormLike): UpdateCashEntryBody {
 export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
   const flowType: FlowType =
     dto.flowType === 'income' || dto.flowType === 'expense' ? dto.flowType : 'expense'
+  const subCategoryIds =
+    dto.subCategoryIds?.length
+      ? dto.subCategoryIds
+      : dto.subCategoryId
+        ? [dto.subCategoryId]
+        : []
   return {
     id: dto.id,
     createdAt: dto.createdAt,
@@ -134,7 +156,9 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
     capexOpex: (dto.capexOpex as CapexOpex) ?? 'other',
     flowType,
     categoryId: dto.categoryId ?? null,
-    subCategoryId: dto.subCategoryId ?? null,
+    subCategoryId: subCategoryIds[0] ?? null,
+    subCategoryIds,
+    subCategoryNames: dto.subCategoryNames,
     vendorId: dto.vendorId ?? null,
     siteId: dto.siteId ?? null,
     siteName: dto.siteName,
@@ -158,6 +182,12 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
 export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
   const flowType: FlowType =
     dto.flowType === 'income' || dto.flowType === 'expense' ? dto.flowType : 'expense'
+  const subCategoryIds =
+    dto.subCategoryIds?.length
+      ? dto.subCategoryIds
+      : dto.subCategoryId
+        ? [dto.subCategoryId]
+        : []
   return {
     id: dto.id,
     createdAt: dto.createdAt,
@@ -167,7 +197,9 @@ export function ledgerToCashEntry(dto: LedgerEntryDto): CashEntryRow {
     amount: dto.amount,
     flowType,
     categoryId: dto.categoryId ?? null,
-    subCategoryId: dto.subCategoryId ?? null,
+    subCategoryId: subCategoryIds[0] ?? null,
+    subCategoryIds,
+    subCategoryNames: dto.subCategoryNames,
     vendorId: dto.vendorId ?? null,
     siteId: dto.siteId ?? null,
     siteName: dto.siteName,
@@ -199,6 +231,7 @@ export interface BankFormLike {
   flowType?: FlowType
   categoryId?: string | null
   subCategoryId?: string | null
+  subCategoryIds?: string[]
   vendorId?: string | null
   siteId?: string | null
   reference?: string
@@ -214,6 +247,7 @@ export interface CashFormLike {
   flowType?: FlowType
   categoryId?: string | null
   subCategoryId?: string | null
+  subCategoryIds?: string[]
   siteId?: string | null
   refSiteId?: string | null
   vendorId?: string | null

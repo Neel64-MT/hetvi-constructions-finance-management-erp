@@ -44,8 +44,18 @@ interface BankEntryImportContextValue {
   resumeActiveJob: () => Promise<void>
   resolveAndResume: (mappings: ResolveBankMapping[]) => Promise<void>
   resolveVendorsAndResume: (payload: {
-    mappings: Array<{ alias: string; vendorId: string }>
+    mappings?: Array<{ alias: string; vendorId: string }>
     secondarySiteMappings?: Array<{ alias: string; secondarySiteId: string }>
+    investorMappings?: Array<{ alias: string; investorId: string }>
+  }) => Promise<void>
+  resolveCategoriesAndResume: (payload: {
+    categoryMappings: Array<{ alias: string; categoryId: string }>
+    subCategoryMappings: Array<{
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }>
   }) => Promise<void>
   downloadErrorReport: () => Promise<void>
   downloadLogReport: () => Promise<void>
@@ -333,19 +343,18 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
   }, [canMutate, applyJob, toast])
 
   const resolveVendorsAndResume = useCallback(async (payload: {
-    mappings: Array<{ alias: string; vendorId: string }>
+    mappings?: Array<{ alias: string; vendorId: string }>
     secondarySiteMappings?: Array<{ alias: string; secondarySiteId: string }>
+    investorMappings?: Array<{ alias: string; investorId: string }>
   }) => {
     const current = jobRef.current
     if (!current || !canMutate) return
     try {
-      const result = await bankEntryImportApi.resolveVendors(
-        current.jobId,
-        payload.mappings,
-        payload.secondarySiteMappings ?? [],
-      )
+      const result = await bankEntryImportApi.resolveVendors(current.jobId, payload)
       const leftover =
-        result.unresolvedVendors.length + (result.unresolvedSecondarySites?.length ?? 0)
+        result.unresolvedVendors.length +
+        (result.unresolvedSecondarySites?.length ?? 0) +
+        (result.unresolvedInvestors?.length ?? 0)
       if (leftover > 0) {
         const refreshed = await bankEntryImportApi.getBankEntryImportJob(current.jobId)
         applyJob(refreshed)
@@ -360,6 +369,39 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
       setSummaryOpen(false)
     } catch (e) {
       toast(messageFromApi(e, 'Could not resolve party mapping'), 'error')
+      throw e
+    }
+  }, [canMutate, applyJob, toast])
+
+  const resolveCategoriesAndResume = useCallback(async (payload: {
+    categoryMappings: Array<{ alias: string; categoryId: string }>
+    subCategoryMappings: Array<{
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }>
+  }) => {
+    const current = jobRef.current
+    if (!current || !canMutate) return
+    try {
+      const result = await bankEntryImportApi.resolveCategories(current.jobId, payload)
+      const leftover =
+        result.unresolvedCategories.length + result.unresolvedSubCategories.length
+      if (leftover > 0) {
+        const refreshed = await bankEntryImportApi.getBankEntryImportJob(current.jobId)
+        applyJob(refreshed)
+        toast(`${leftover} category value(s) still need mapping`, 'warning')
+        return
+      }
+      const next = await bankEntryImportApi.resumeBankEntryImportJob(current.jobId)
+      trackingStartedAtRef.current = Date.now()
+      notifiedMappingIdRef.current = null
+      applyJob(next)
+      toast('Category mapping saved — import resumed', 'info')
+      setSummaryOpen(false)
+    } catch (e) {
+      toast(messageFromApi(e, 'Could not resolve category mapping'), 'error')
       throw e
     }
   }, [canMutate, applyJob, toast])
@@ -397,6 +439,7 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     downloadErrorReport: downloadImportLog,
     downloadLogReport: downloadImportLog,
@@ -413,6 +456,7 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     subscribeTerminal,
   ])

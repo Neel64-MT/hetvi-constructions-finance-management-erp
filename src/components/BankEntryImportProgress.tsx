@@ -12,6 +12,8 @@ import {
 import Modal from './Modal'
 import BankEntryImportBankMapping from './BankEntryImportBankMapping'
 import BankEntryImportVendorMapping from './BankEntryImportVendorMapping'
+import BankEntryImportInvestorMapping from './BankEntryImportInvestorMapping'
+import BankEntryImportCategoryMapping from './BankEntryImportCategoryMapping'
 import { useBankEntryImport } from '../context/BankEntryImportContext'
 import {
   BANK_IMPORT_AUTO_DISMISS_MS,
@@ -33,6 +35,7 @@ export default function BankEntryImportProgress() {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     clearJob,
   } = useBankEntryImport()
@@ -55,9 +58,23 @@ export default function BankEntryImportProgress() {
   const needsMapping = isBankImportNeedsMapping(job.status)
   const needsBankMapping = job.status === 'needs_bank_mapping'
   const needsVendorMapping = job.status === 'needs_master_mapping'
+  const needsCategoryMapping = job.status === 'needs_category_mapping'
   const statusLabel = bankImportStatusLabel(job.status)
   const unresolved = job.unresolvedBanks ?? []
-  const unresolvedVendors = (job.unresolvedVendors ?? [])
+  const unresolvedVendors = job.unresolvedVendors ?? []
+  const unresolvedInvestors = job.unresolvedInvestors ?? []
+  const unresolvedCategories = job.unresolvedCategories ?? []
+  const unresolvedSubCategories = job.unresolvedSubCategories ?? []
+  const canShowResume =
+    job.canResume &&
+    canWrite &&
+    (!needsBankMapping || unresolved.length === 0) &&
+    (!needsVendorMapping ||
+      ((job.unresolvedVendors?.length ?? 0) === 0 &&
+        (job.unresolvedSecondarySites?.length ?? 0) === 0 &&
+        (job.unresolvedInvestors?.length ?? 0) === 0)) &&
+    (!needsCategoryMapping ||
+      (unresolvedCategories.length === 0 && unresolvedSubCategories.length === 0))
   const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
 
   const onCancel = async () => {
@@ -106,12 +123,32 @@ export default function BankEntryImportProgress() {
   }
 
   const onResolveVendors = async (payload: {
-    mappings: { alias: string; vendorId: string }[]
+    mappings?: { alias: string; vendorId: string }[]
     secondarySiteMappings?: { alias: string; secondarySiteId: string }[]
+    investorMappings?: { alias: string; investorId: string }[]
   }) => {
     setBusy(true)
     try {
       await resolveVendorsAndResume(payload)
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onResolveCategories = async (payload: {
+    categoryMappings: { alias: string; categoryId: string }[]
+    subCategoryMappings: {
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }[]
+  }) => {
+    setBusy(true)
+    try {
+      await resolveCategoriesAndResume(payload)
     } catch {
       /* toasted */
     } finally {
@@ -153,8 +190,12 @@ export default function BankEntryImportProgress() {
             {job.bankName ? ` · ${job.bankName}` : ''}
             {needsBankMapping && unresolved.length > 0
               ? ` · ${unresolved.length} Bank Type(s) to map`
-              : needsVendorMapping && unresolvedVendors.length > 0
-              ? ` · ${unresolvedVendors.length} Party Name(s) to map`
+              : needsVendorMapping &&
+                  (unresolvedVendors.length > 0 || unresolvedInvestors.length > 0)
+              ? ` · ${unresolvedVendors.length + unresolvedInvestors.length} Party Name(s) to map`
+              : needsCategoryMapping &&
+                  (unresolvedCategories.length > 0 || unresolvedSubCategories.length > 0)
+                ? ` · ${unresolvedCategories.length + unresolvedSubCategories.length} category value(s) to map`
               : ''}
           </div>
           <div className="bank-import-progress__bar">
@@ -181,7 +222,7 @@ export default function BankEntryImportProgress() {
               disabled={busy}
               onClick={() => setSummaryOpen(true)}
             >
-              Map banks
+              {needsBankMapping ? 'Map banks' : needsVendorMapping ? 'Map parties' : 'Map categories'}
             </button>
           )}
           {job.canCancel && canWrite && (
@@ -210,13 +251,23 @@ export default function BankEntryImportProgress() {
 
       <Modal
         open={summaryOpen}
-        title={needsBankMapping ? 'Map Bank Types' : needsVendorMapping ? 'Map Party Names' : 'Bank import'}
+        title={
+          needsBankMapping
+            ? 'Map Bank Types'
+            : needsVendorMapping
+              ? 'Map Party Names'
+              : needsCategoryMapping
+                ? 'Map Expense Categories'
+                : 'Bank import'
+        }
         subtitle={
           needsBankMapping
             ? 'Select an existing bank or create a new one for each unmatched Bank Type'
             : needsVendorMapping
-            ? 'Map each Party Name to a vendor or create a new vendor'
-            : statusLabel
+              ? 'Map each Party Name to a vendor or create a new vendor'
+              : needsCategoryMapping
+                ? 'Map Excel Particular and Details-T to Expense Category and Sub Category'
+                : statusLabel
         }
         size={needsMapping ? 'lg' : 'md'}
         onClose={() => setSummaryOpen(false)}
@@ -234,7 +285,7 @@ export default function BankEntryImportProgress() {
                   <Download size={15} /> Download import log
                 </button>
               )}
-              {job.canResume && unresolved.length === 0 && canWrite && (
+              {canShowResume && (
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -300,18 +351,34 @@ export default function BankEntryImportProgress() {
         )}
 
         {needsVendorMapping && canWrite && (
-          <BankEntryImportVendorMapping
-            unresolvedVendors={unresolvedVendors}
-            unresolvedSecondarySites={job.unresolvedSecondarySites ?? []}
+          <>
+            <BankEntryImportVendorMapping
+              unresolvedVendors={unresolvedVendors}
+              unresolvedSecondarySites={job.unresolvedSecondarySites ?? []}
+              busy={busy}
+              onSubmit={onResolveVendors}
+            />
+            <BankEntryImportInvestorMapping
+              unresolvedInvestors={unresolvedInvestors}
+              busy={busy}
+              onSubmit={onResolveVendors}
+            />
+          </>
+        )}
+
+        {needsCategoryMapping && canWrite && (
+          <BankEntryImportCategoryMapping
+            unresolvedCategories={unresolvedCategories}
+            unresolvedSubCategories={unresolvedSubCategories}
             busy={busy}
-            onSubmit={onResolveVendors}
+            onSubmit={onResolveCategories}
           />
         )}
 
         {needsMapping && !canWrite && (
           <div className="row" style={{ gap: 6, color: 'var(--orange)', fontSize: 13 }}>
             <AlertTriangle size={15} />
-            This import is waiting for bank mapping. You need write access to map Bank Types.
+            This import is waiting for mapping. You need write access to map values and resume.
           </div>
         )}
       </Modal>

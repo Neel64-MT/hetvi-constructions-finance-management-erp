@@ -16,6 +16,8 @@ interface SearchSelectProps {
   disabled?: boolean
   clearable?: boolean
   id?: string
+  /** Label to show when `value` is set but not (yet) in `options`. */
+  selectedLabel?: string
   /** When search has no matches, offer creating with the typed query. */
   onCreateOption?: (query: string) => void
   createOptionLabel?: (query: string) => string
@@ -24,7 +26,7 @@ interface SearchSelectProps {
 /** Searchable autocomplete select (all master pickers use this). */
 export default function SearchSelect({
   options, value, onChange, placeholder = 'Select…', disabled, clearable = true, id,
-  onCreateOption, createOptionLabel,
+  selectedLabel, onCreateOption, createOptionLabel,
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -41,13 +43,23 @@ export default function SearchSelect({
     setMenuRect({ top: rect.bottom + 5, left: rect.left, width: rect.width })
   }
 
-  const selected = options.find((o) => o.value === value)
+  const selected = useMemo(() => {
+    const found = options.find((o) => o.value === value)
+    if (found) return found
+    if (value && selectedLabel) return { value, label: selectedLabel }
+    return undefined
+  }, [options, value, selectedLabel])
+
+  const listOptions = useMemo(() => {
+    if (!selected || options.some((o) => o.value === selected.value)) return options
+    return [selected, ...options]
+  }, [options, selected])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return options
-    return options.filter((o) => o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q))
-  }, [options, query])
+    if (!q) return listOptions
+    return listOptions.filter((o) => o.label.toLowerCase().includes(q) || o.hint?.toLowerCase().includes(q))
+  }, [listOptions, query])
 
   useEffect(() => {
     if (!open) return

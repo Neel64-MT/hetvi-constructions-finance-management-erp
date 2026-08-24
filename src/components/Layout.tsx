@@ -39,6 +39,14 @@ const NAV: NavNode[] = [
   { type: 'leaf', to: '/cash', label: 'Cash Register', icon: <Wallet size={ICON} /> },
   { type: 'leaf', to: '/bills/inward', label: 'Bill Register', icon: <ReceiptText size={ICON} /> },
   {
+    type: 'group', label: 'Investor', icon: <PiggyBank size={ICON} />,
+    children: [
+      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile', icon: <UserRound size={ICON} /> },
+      { type: 'leaf', to: '/investors/investments', label: 'Investment', icon: <TrendingUp size={ICON} /> },
+    ],
+  },
+  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
+  {
     type: 'group', label: 'Masters', icon: <Database size={ICON} />,
     children: [
       { type: 'leaf', to: '/masters/banks', label: 'Bank', icon: <Landmark size={ICON} /> },
@@ -59,14 +67,6 @@ const NAV: NavNode[] = [
       { type: 'leaf', to: '/masters/items', label: 'Item', icon: <Package size={ICON} /> },
     ],
   },
-  {
-    type: 'group', label: 'Investor', icon: <PiggyBank size={ICON} />,
-    children: [
-      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile', icon: <UserRound size={ICON} /> },
-      { type: 'leaf', to: '/investors/investments', label: 'Investment', icon: <TrendingUp size={ICON} /> },
-    ],
-  },
-  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
 ]
 
 function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {

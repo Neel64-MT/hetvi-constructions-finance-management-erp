@@ -20,8 +20,12 @@ export interface LedgerEntryDto {
   bankName?: string
   categoryId?: string
   categoryName?: string
+  /** @deprecated Prefer subCategoryIds */
   subCategoryId?: string
+  /** @deprecated Prefer subCategoryNames */
   subCategoryName?: string
+  subCategoryIds?: string[]
+  subCategoryNames?: string[]
   agencyId?: string
   agencyName?: string
   districtId?: string
@@ -90,7 +94,7 @@ export interface CreateBankEntryBody {
   amount: number
   bankId: string
   categoryId?: string
-  subCategoryId?: string
+  subCategoryIds?: string[]
   agencyId?: string
   districtId?: string
   vendorId?: string
@@ -113,7 +117,7 @@ export interface CreateCashEntryBody {
   title: string
   amount: number
   categoryId?: string
-  subCategoryId?: string
+  subCategoryIds?: string[]
   agencyId?: string
   districtId?: string
   siteId?: string

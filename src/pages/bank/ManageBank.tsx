@@ -25,14 +25,14 @@ import BankEntryForm, { type BankForm } from './BankEntryForm'
 
 const emptyForm = (): BankForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
-  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
+  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null, subCategoryIds: [],
   vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
   reference: '', notes: '', source: 'manual', refundApply: false,
 })
 
 const BANK_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
-  'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
+  'categoryId', 'subCategoryId', 'subCategoryIds', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
   'reference', 'notes', 'refundApply',
 ]
 
@@ -226,8 +226,12 @@ function ManageBankLocal() {
   const columns: Column<BankEntry>[] = [
     { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
     { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
-      const sub = e.flowType === 'expense' && e.subCategoryId
-        ? nameFrom(maps.expSub, e.subCategoryId)
+      const sub = e.flowType === 'expense'
+        ? (e.subCategoryIds?.length
+            ? e.subCategoryIds.map((id) => nameFrom(maps.expSub, id)).filter((n) => n && n !== '—').join(', ')
+            : e.subCategoryId
+              ? nameFrom(maps.expSub, e.subCategoryId)
+              : '')
         : ''
       const subLabel = sub && sub !== '—' ? sub : ''
       return (

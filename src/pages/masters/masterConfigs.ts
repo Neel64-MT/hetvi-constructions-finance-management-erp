@@ -210,8 +210,8 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
       { name: 'description', label: 'Description', type: 'textarea', full: true },
     ],
     referencedBy: [
-      { collection: 'bankEntries', fields: ['subCategoryId'], label: 'bank entries' },
-      { collection: 'cashEntries', fields: ['subCategoryId'], label: 'cash entries' },
+      { collection: 'bankEntries', fields: ['subCategoryId', 'subCategoryIds'], label: 'bank entries' },
+      { collection: 'cashEntries', fields: ['subCategoryId', 'subCategoryIds'], label: 'cash entries' },
     ],
   },
 
