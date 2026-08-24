@@ -119,19 +119,26 @@ function expireSession(): void {
   notifySessionExpired()
 }
 
-let refreshInFlight: Promise<boolean> | null = null
+let refreshInFlight: Promise<{ accessToken: string; user?: { id: string; name: string; email: string; role: string; permissions?: string[] } } | null> | null = null
 
-async function refreshAccessToken(): Promise<boolean> {
+/** Shared refresh — concurrent callers await the same in-flight request. */
+export async function refreshSession(): Promise<{
+  accessToken: string
+  user?: { id: string; name: string; email: string; role: string; permissions?: string[] }
+} | null> {
   if (refreshInFlight) return refreshInFlight
-  refreshInFlight = doRefreshAccessToken().finally(() => {
+  refreshInFlight = doRefreshSession().finally(() => {
     refreshInFlight = null
   })
   return refreshInFlight
 }
 
-async function doRefreshAccessToken(): Promise<boolean> {
+async function doRefreshSession(): Promise<{
+  accessToken: string
+  user?: { id: string; name: string; email: string; role: string; permissions?: string[] }
+} | null> {
   const base = getApiBaseUrl()
-  if (!base) return false
+  if (!base) return null
   try {
     const res = await fetch(`${base}/auth/refresh`, {
       method: 'POST',
@@ -139,15 +146,23 @@ async function doRefreshAccessToken(): Promise<boolean> {
     })
     if (!res.ok) {
       clearAccessToken()
-      return false
+      return null
     }
-    const body = await parseEnvelope<{ accessToken: string }>(res)
+    const body = await parseEnvelope<{
+      accessToken: string
+      user?: { id: string; name: string; email: string; role: string; permissions?: string[] }
+    }>(res)
     setAccessToken(body.data.accessToken)
-    return true
+    return body.data
   } catch {
     clearAccessToken()
-    return false
+    return null
   }
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  const data = await refreshSession()
+  return data != null
 }
 
 function authHeaders(headers: Headers, useAuth: boolean): void {

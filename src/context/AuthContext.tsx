@@ -174,12 +174,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (restored) {
         let authUser = toAuthUser(restored)
         authUser = await hydrateUserFromApi(authUser)
+        if (cancelled) return
         setUser(authUser)
         persistUser(authUser, rememberMe)
         clearLocalBillData()
-        await syncMasterLookups()
+        try {
+          await syncMasterLookups()
+        } catch {
+          // Lookups failure must not drop an otherwise valid session
+        }
       }
-      setBootstrapping(false)
+      if (!cancelled) setBootstrapping(false)
     })()
     return () => {
       cancelled = true
