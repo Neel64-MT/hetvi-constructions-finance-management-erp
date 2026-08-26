@@ -231,18 +231,25 @@ export default function BankEntryImportModal({ open, onClose }: BankEntryImportM
       )}
 
       <div className="summary-box" style={{ marginTop: 16, fontSize: 12.5 }}>
-        <strong>Bank Payment Register (Sheet1):</strong>
-        <div className="muted" style={{ marginTop: 6 }}>
-          Title on row 1 · headers on row 3 · {BANK_ENTRY_IMPORT_HEADERS.join(' · ')}
-        </div>
-        <div className="muted" style={{ marginTop: 6 }}>
-          Required: Date, Party Name, Income or Expense (not both; blank, 0, or - on the unused side), Bank Type
-          (except Investment/UPAD rows). Banks are resolved from the Bank Type column (aliases). Cash W/d rows
-          are skipped. Expense rows: Particular → Expense Category, Details-T → Expense Sub Category(ies)
-          (comma-separated values map to multiple; map or
-          create if missing; blank/- on both skips category). Type=Investment creates Investment capital or
-          return plus Cash (not Bank Register; Site Name ignored for now). Type=Upad posts an Investment payout
-          plus Cash expense. Contractor, Paymentor, and Ch No. are not stored.
+        <strong>Excel format (Sheet1)</strong>
+        <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
+          <li>Headers on <strong>row 3</strong></li>
+          <li>
+            Required: <strong>Date</strong>, <strong>Party Name</strong>, <strong>Bank Type</strong>, and either{' '}
+            <strong>Income</strong> or <strong>Expense</strong> (not both)
+          </li>
+          <li>
+            Expense mapping: <strong>Particular</strong> → Category, <strong>Details-T</strong> → Sub Category
+            (comma = multiple)
+          </li>
+          <li>
+            Special <strong>Type</strong>: Site / Secondary → Bank Register · Investment / Upad → Investment + Cash ·
+            Cash W/d skipped
+          </li>
+          <li>Not saved: Contractor, Paymentor, Ch No.</li>
+        </ul>
+        <div className="muted" style={{ marginTop: 8, fontSize: 11.5 }}>
+          Columns: {BANK_ENTRY_IMPORT_HEADERS.join(', ')}
         </div>
       </div>
     </Modal>

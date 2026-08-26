@@ -24,6 +24,9 @@ export type RegisterKind = 'bank' | 'cash'
 
 export interface BankRegisterFilters {
   bankId: string | null
+  siteId?: string | null
+  refSiteId?: string | null
+  vendorId?: string | null
   entryType: '' | 'credit' | 'debit'
   from: string
   to: string
@@ -70,6 +73,9 @@ function filtersToQuery(
     return {
       ...base,
       bankId: f.bankId ?? undefined,
+      siteId: f.siteId ?? undefined,
+      refSiteId: f.refSiteId ?? undefined,
+      vendorId: f.vendorId ?? undefined,
       entryType: f.entryType || undefined,
     }
   }

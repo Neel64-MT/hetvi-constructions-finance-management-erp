@@ -162,6 +162,7 @@ export function ledgerToBankEntry(dto: LedgerEntryDto): BankEntryRow {
     vendorId: dto.vendorId ?? null,
     siteId: dto.siteId ?? null,
     siteName: dto.siteName,
+    refSiteId: dto.refSiteId ?? null,
     paymentByEmployeeId: null,
     paidByEmployeeId: null,
     reference: dto.reference ?? '',

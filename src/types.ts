@@ -191,6 +191,8 @@ export interface BankEntry extends BaseRow {
   subCategoryIds?: ID[]
   vendorId?: ID | null
   siteId?: ID | null
+  /** Secondary / reference site (import Type=Secondary / Site matching secondary). */
+  refSiteId?: ID | null
   paymentByEmployeeId?: ID | null
   paidByEmployeeId?: ID | null
   reference?: string

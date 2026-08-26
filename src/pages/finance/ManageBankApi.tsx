@@ -16,6 +16,7 @@ import ExpenseRefundModal from '../../components/ExpenseRefundModal'
 import { canRefundEntry, formatRegisterParticular, isManualEditable, linkedEntryLabel, shouldShowRefundBadge } from '../../lib/financeEntryGuards'
 import { useToast } from '../../components/Toast'
 import { toOptions, nameMap, nameFrom } from '../../lib/refs'
+import { secondarySiteLabel } from '../../lib/secondarySiteLabels'
 import { formatCurrency, formatDate, todayISO, monthStartISO, patchDateRange } from '../../lib/format'
 import { incomeAmount, expenseAmount } from '../../lib/calc'
 import { isDirty } from '../../lib/dirty'
@@ -76,23 +77,48 @@ export default function ManageBankApi() {
   const [periodOpening, setPeriodOpening] = useState(0)
 
   const [filters, setFilters] = useState({
-    bankId: null as string | null, siteId: null as string | null, vendorId: null as string | null,
-    entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
-    from: monthStartISO(), to: todayISO(),
+    bankId: null as string | null,
+    siteId: null as string | null,
+    refSiteId: null as string | null,
+    vendorId: null as string | null,
+    entryType: '' as '' | 'credit' | 'debit',
+    capexOpex: '' as '' | 'capex' | 'opex' | 'other',
+    from: monthStartISO(),
+    to: todayISO(),
   })
   const debouncedFilters = useDebouncedValue(filters)
 
   const apiFilters: BankRegisterFilters = useMemo(() => ({
     bankId: debouncedFilters.bankId,
+    siteId: debouncedFilters.siteId,
+    refSiteId: debouncedFilters.refSiteId,
+    vendorId: debouncedFilters.vendorId,
     entryType: debouncedFilters.entryType,
     from: debouncedFilters.from,
     to: debouncedFilters.to,
-  }), [debouncedFilters.bankId, debouncedFilters.entryType, debouncedFilters.from, debouncedFilters.to])
+  }), [
+    debouncedFilters.bankId,
+    debouncedFilters.siteId,
+    debouncedFilters.refSiteId,
+    debouncedFilters.vendorId,
+    debouncedFilters.entryType,
+    debouncedFilters.from,
+    debouncedFilters.to,
+  ])
 
   useEffect(() => {
     register.setPage(1)
     setSelectedKeys([])
-  }, [debouncedFilters.bankId, debouncedFilters.entryType, debouncedFilters.from, debouncedFilters.to, register.setPage])
+  }, [
+    debouncedFilters.bankId,
+    debouncedFilters.siteId,
+    debouncedFilters.refSiteId,
+    debouncedFilters.vendorId,
+    debouncedFilters.entryType,
+    debouncedFilters.from,
+    debouncedFilters.to,
+    register.setPage,
+  ])
 
   useEffect(() => {
     void register.refresh(apiFilters)
@@ -142,8 +168,19 @@ export default function ManageBankApi() {
 
   const maps = useMemo(() => ({
     bank: nameMap(banks), site: nameMap(lookups.sites),
+    refSite: nameMap(lookups.secondarySites),
     cat: nameMap(lookups.categories), sub: nameMap(lookups.subCategories),
   }), [banks, lookups])
+
+  const secondarySiteFilterOptions = useMemo(() => {
+    const list = filters.siteId
+      ? lookups.secondarySites.filter((s) => s.siteId === filters.siteId && s.status === 'active')
+      : lookups.secondarySites.filter((s) => s.status === 'active')
+    return list.map((s) => ({
+      value: s.id,
+      label: secondarySiteLabel(s, lookups.sites),
+    }))
+  }, [filters.siteId, lookups.secondarySites, lookups.sites])
 
   const catName = (e: BankEntry) => (e.flowType === 'expense' ? nameFrom(maps.cat, e.categoryId) : '')
 
@@ -166,7 +203,7 @@ export default function ManageBankApi() {
   }), [register.periodTotals, totalBalance])
 
   const activeFilterCount = [
-    filters.bankId, filters.siteId, filters.vendorId, filters.entryType, filters.capexOpex,
+    filters.bankId, filters.siteId, filters.refSiteId, filters.vendorId, filters.entryType, filters.capexOpex,
     filters.from !== monthStartISO() ? filters.from : null,
     filters.to !== todayISO() ? filters.to : null,
   ].filter(Boolean).length
@@ -420,7 +457,22 @@ export default function ManageBankApi() {
           <Field label="From date"><input className="input" type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { from: e.target.value }) })} /></Field>
           <Field label="To date"><input className="input" type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, ...patchDateRange(filters, { to: e.target.value }) })} /></Field>
           <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
-          <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
+          <Field label="Site">
+            <SearchSelect
+              options={toOptions(lookups.sites, { selectedId: filters.siteId })}
+              value={filters.siteId}
+              onChange={(v) => setFilters({ ...filters, siteId: v, refSiteId: null })}
+              placeholder="All sites"
+            />
+          </Field>
+          <Field label="Secondary Site">
+            <SearchSelect
+              options={secondarySiteFilterOptions}
+              value={filters.refSiteId}
+              onChange={(v) => setFilters({ ...filters, refSiteId: v })}
+              placeholder="All secondary sites"
+            />
+          </Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
           <Field label="Type">
             <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as '' | 'credit' | 'debit' })}>
@@ -434,7 +486,7 @@ export default function ManageBankApi() {
           </Field>
           <div style={{ display: 'flex', alignItems: 'end' }}>
             {activeFilterCount > 0 && (
-              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, refSiteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
             )}
           </div>
         </div>
@@ -508,6 +560,9 @@ export default function ManageBankApi() {
             fromDate: debouncedFilters.from || undefined,
             toDate: debouncedFilters.to || undefined,
             bankId: debouncedFilters.bankId ?? undefined,
+            siteId: debouncedFilters.siteId ?? undefined,
+            refSiteId: debouncedFilters.refSiteId ?? undefined,
+            vendorId: debouncedFilters.vendorId ?? undefined,
             entryType: debouncedFilters.entryType || undefined,
             sortBy: register.sortBy === 'title' ? 'title' : register.sortBy === 'createdAt' ? 'createdAt' : 'date',
             sortOrder: register.sortOrder,
