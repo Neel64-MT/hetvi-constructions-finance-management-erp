@@ -96,6 +96,7 @@ export default function ManageBankApi() {
     vendorId: debouncedFilters.vendorId,
     categoryId: debouncedFilters.categoryId,
     entryType: debouncedFilters.entryType,
+    capexOpex: debouncedFilters.capexOpex,
     from: debouncedFilters.from,
     to: debouncedFilters.to,
   }), [
@@ -105,6 +106,7 @@ export default function ManageBankApi() {
     debouncedFilters.vendorId,
     debouncedFilters.categoryId,
     debouncedFilters.entryType,
+    debouncedFilters.capexOpex,
     debouncedFilters.from,
     debouncedFilters.to,
   ])
@@ -119,6 +121,7 @@ export default function ManageBankApi() {
     debouncedFilters.vendorId,
     debouncedFilters.categoryId,
     debouncedFilters.entryType,
+    debouncedFilters.capexOpex,
     debouncedFilters.from,
     debouncedFilters.to,
     register.setPage,
@@ -577,6 +580,7 @@ export default function ManageBankApi() {
             vendorId: debouncedFilters.vendorId ?? undefined,
             categoryId: debouncedFilters.categoryId ?? undefined,
             entryType: debouncedFilters.entryType || undefined,
+            capexOpex: debouncedFilters.capexOpex || undefined,
             sortBy: register.sortBy === 'title' ? 'title' : register.sortBy === 'createdAt' ? 'createdAt' : 'date',
             sortOrder: register.sortOrder,
           })

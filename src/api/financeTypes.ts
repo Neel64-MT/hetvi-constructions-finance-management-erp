@@ -83,6 +83,7 @@ export interface FinanceListParams {
   refSiteId?: string
   vendorId?: string
   entryClass?: string
+  capexOpex?: CapexOpex
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   /** When set, list endpoints return FinanceCsvExportDto instead of a page. */

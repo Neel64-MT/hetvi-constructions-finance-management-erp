@@ -29,6 +29,7 @@ export interface BankRegisterFilters {
   vendorId?: string | null
   categoryId?: string | null
   entryType: '' | 'credit' | 'debit'
+  capexOpex?: '' | 'capex' | 'opex' | 'other'
   from: string
   to: string
 }
@@ -79,6 +80,7 @@ function filtersToQuery(
       vendorId: f.vendorId ?? undefined,
       categoryId: f.categoryId ?? undefined,
       entryType: f.entryType || undefined,
+      capexOpex: f.capexOpex || undefined,
     }
   }
   const f = filters as CashRegisterFilters
