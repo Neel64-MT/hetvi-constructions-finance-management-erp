@@ -27,6 +27,7 @@ export interface BankRegisterFilters {
   siteId?: string | null
   refSiteId?: string | null
   vendorId?: string | null
+  categoryId?: string | null
   entryType: '' | 'credit' | 'debit'
   from: string
   to: string
@@ -76,6 +77,7 @@ function filtersToQuery(
       siteId: f.siteId ?? undefined,
       refSiteId: f.refSiteId ?? undefined,
       vendorId: f.vendorId ?? undefined,
+      categoryId: f.categoryId ?? undefined,
       entryType: f.entryType || undefined,
     }
   }

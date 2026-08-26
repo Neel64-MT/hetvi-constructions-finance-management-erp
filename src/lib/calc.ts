@@ -348,7 +348,8 @@ export const PNL_MISCELLANEOUS_ID = '__pnl_miscellaneous__'
 export const PNL_UNCATEGORIZED_INCOME_NAME = 'Uncategorized Income'
 export const PNL_UNCATEGORIZED_EXPENSE_NAME = 'Uncategorized Expense'
 export const PNL_UNASSIGNED_SITE_NAME = 'Unassigned'
-export const PNL_MISCELLANEOUS_NAME = 'Miscellaneous'
+/** Bill commission + ledger commission category on site drill-down. */
+export const PNL_MISCELLANEOUS_NAME = 'Miscellaneous Expense'
 export const BS_INVESTMENT_PAYOUTS_TITLE = 'Investment Payouts'
 
 export interface PnlNamedTotal {
@@ -439,6 +440,8 @@ type PnlEntry = {
   entryType: EntryType
   flowType: 'income' | 'expense'
   siteId?: string | null
+  /** Secondary site — expense with this set is excluded; bill commission counts instead. */
+  refSiteId?: string | null
   categoryId?: string | null
   /** loan / investment register posts are financing, not operating P&L. */
   source?: string | null
@@ -525,8 +528,8 @@ function accumulateBillCommissionBySite(
  * Single-pass P&L over bank + cash entries for a date range.
  * Income and expense: both grouped by site (same labels / drill-down).
  * Loan/investment register posts are excluded so site drill-downs roll up cleanly.
- * Bill commission + ledger "Commission" income are treated as site expense (Miscellaneous on drill-down).
- * Secondary-site bill commission rolls up to the parent main site's expense.
+ * Expenses with Secondary site (refSiteId) are skipped; Bill commission counts as site expense.
+ * Ledger "Commission" income is treated as site expense (Miscellaneous Expense on drill-down).
  */
 export function pnlBySiteAndCategory(
   bankEntries: PnlEntry[],
@@ -590,6 +593,8 @@ export function pnlBySiteAndCategory(
         totalIncome += amt
       }
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
+      // Secondary-site ledger expense excluded; Bill commission counts instead.
+      if (e.refSiteId) return
       ensureSite(siteKey)
       expenseTotals[siteKey] = (expenseTotals[siteKey] ?? 0) + amt
       totalExpense += amt
@@ -638,7 +643,7 @@ export function pnlBySiteAndCategory(
 /**
  * P&L for a single site: expense + income both grouped by category,
  * including only entries linked to that site.
- * Commission (ledger category or bill commission) is shown as expense "Miscellaneous", not under Income.
+ * Secondary-site expenses are skipped; Bill commission + ledger Commission → "Miscellaneous Expense".
  */
 export function pnlForSite(
   siteId: string,
@@ -656,7 +661,7 @@ export function pnlForSite(
   const expenseTotals: Record<string, { name: string; value: number }> = {}
   let totalIncome = 0
   let totalExpense = 0
-  let miscellaneous = 0
+  let miscellaneousExpense = 0
 
   const categoryNames = { ...expenseCategoryNames, ...incomeCategoryNames }
 
@@ -675,13 +680,14 @@ export function pnlForSite(
     if (e.flowType === 'income' && e.entryType === 'credit') {
       const bucket = resolveIncomeCategoryBucket(e.categoryId, incomeCategoryNames)
       if (isCommissionCategoryName(bucket.name) || isCommissionCategoryName(categoryNames[e.categoryId ?? ''])) {
-        miscellaneous += amt
+        miscellaneousExpense += amt
         totalExpense += amt
       } else {
         addCategoryTotal(incomeTotals, bucket, amt)
         totalIncome += amt
       }
     } else if (e.flowType === 'expense' && e.entryType === 'debit') {
+      if (e.refSiteId) return
       const bucket = resolveExpenseCategoryBucket(e.categoryId, expenseCategoryNames)
       addCategoryTotal(expenseTotals, bucket, amt)
       totalExpense += amt
@@ -692,14 +698,14 @@ export function pnlForSite(
   for (const e of cashEntries) visit(e)
 
   const billCommission = accumulateBillCommissionBySite(bills, sites, from, to, secondarySites).get(siteId) ?? 0
-  miscellaneous = round2(miscellaneous + billCommission)
+  miscellaneousExpense = round2(miscellaneousExpense + billCommission)
   totalExpense = round2(totalExpense + billCommission)
 
-  if (miscellaneous > 0) {
+  if (miscellaneousExpense > 0) {
     addCategoryTotal(
       expenseTotals,
       { id: PNL_MISCELLANEOUS_ID, name: PNL_MISCELLANEOUS_NAME },
-      miscellaneous,
+      miscellaneousExpense,
     )
   }
 

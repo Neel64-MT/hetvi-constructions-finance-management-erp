@@ -81,6 +81,7 @@ export default function ManageBankApi() {
     siteId: null as string | null,
     refSiteId: null as string | null,
     vendorId: null as string | null,
+    categoryId: null as string | null,
     entryType: '' as '' | 'credit' | 'debit',
     capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(),
@@ -93,6 +94,7 @@ export default function ManageBankApi() {
     siteId: debouncedFilters.siteId,
     refSiteId: debouncedFilters.refSiteId,
     vendorId: debouncedFilters.vendorId,
+    categoryId: debouncedFilters.categoryId,
     entryType: debouncedFilters.entryType,
     from: debouncedFilters.from,
     to: debouncedFilters.to,
@@ -101,6 +103,7 @@ export default function ManageBankApi() {
     debouncedFilters.siteId,
     debouncedFilters.refSiteId,
     debouncedFilters.vendorId,
+    debouncedFilters.categoryId,
     debouncedFilters.entryType,
     debouncedFilters.from,
     debouncedFilters.to,
@@ -114,6 +117,7 @@ export default function ManageBankApi() {
     debouncedFilters.siteId,
     debouncedFilters.refSiteId,
     debouncedFilters.vendorId,
+    debouncedFilters.categoryId,
     debouncedFilters.entryType,
     debouncedFilters.from,
     debouncedFilters.to,
@@ -203,7 +207,7 @@ export default function ManageBankApi() {
   }), [register.periodTotals, totalBalance])
 
   const activeFilterCount = [
-    filters.bankId, filters.siteId, filters.refSiteId, filters.vendorId, filters.entryType, filters.capexOpex,
+    filters.bankId, filters.siteId, filters.refSiteId, filters.vendorId, filters.categoryId, filters.entryType, filters.capexOpex,
     filters.from !== monthStartISO() ? filters.from : null,
     filters.to !== todayISO() ? filters.to : null,
   ].filter(Boolean).length
@@ -474,6 +478,14 @@ export default function ManageBankApi() {
             />
           </Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
+          <Field label="Category">
+            <SearchSelect
+              options={toOptions(lookups.categories, { selectedId: filters.categoryId })}
+              value={filters.categoryId}
+              onChange={(v) => setFilters({ ...filters, categoryId: v })}
+              placeholder="All categories"
+            />
+          </Field>
           <Field label="Type">
             <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as '' | 'credit' | 'debit' })}>
               <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
@@ -486,7 +498,7 @@ export default function ManageBankApi() {
           </Field>
           <div style={{ display: 'flex', alignItems: 'end' }}>
             {activeFilterCount > 0 && (
-              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, refSiteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, refSiteId: null, vendorId: null, categoryId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
             )}
           </div>
         </div>
@@ -563,6 +575,7 @@ export default function ManageBankApi() {
             siteId: debouncedFilters.siteId ?? undefined,
             refSiteId: debouncedFilters.refSiteId ?? undefined,
             vendorId: debouncedFilters.vendorId ?? undefined,
+            categoryId: debouncedFilters.categoryId ?? undefined,
             entryType: debouncedFilters.entryType || undefined,
             sortBy: register.sortBy === 'title' ? 'title' : register.sortBy === 'createdAt' ? 'createdAt' : 'date',
             sortOrder: register.sortOrder,
