@@ -72,6 +72,7 @@ export function useServerLoans() {
   const [saving, setSaving] = useState(false)
   const refreshRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
+  const inFlightKeyRef = useRef<string | null>(null)
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedSearch(search), 300)
@@ -82,19 +83,19 @@ export function useServerLoans() {
     setPage(1)
   }, [debouncedSearch])
 
-  useEffect(() => () => {
-    abortRef.current?.abort()
-  }, [])
-
   const refresh = useCallback(
     async (filters: LoanListFilters) => {
+      const params = filtersToQuery(filters, page, limit, debouncedSearch)
+      const key = JSON.stringify(params)
+      if (inFlightKeyRef.current === key) return
+
       abortRef.current?.abort()
       const ac = new AbortController()
       abortRef.current = ac
+      inFlightKeyRef.current = key
       const token = ++refreshRef.current
       setLoading(true)
       try {
-        const params = filtersToQuery(filters, page, limit, debouncedSearch)
         const result = await loansApi.listLoans(params, ac.signal)
         if (token !== refreshRef.current || ac.signal.aborted) return
         setItems(result.items.map(dtoToLoanRow))
@@ -104,6 +105,7 @@ export function useServerLoans() {
         if (e instanceof DOMException && e.name === 'AbortError') return
         throw e
       } finally {
+        if (inFlightKeyRef.current === key) inFlightKeyRef.current = null
         if (token === refreshRef.current) setLoading(false)
       }
     },

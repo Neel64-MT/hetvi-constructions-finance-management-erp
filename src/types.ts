@@ -187,8 +187,12 @@ export interface BankEntry extends BaseRow {
   flowType: FlowType
   categoryId?: ID | null
   subCategoryId?: ID | null
+  /** Multiple expense sub categories (API mode). */
+  subCategoryIds?: ID[]
   vendorId?: ID | null
   siteId?: ID | null
+  /** Secondary / reference site (import Type=Secondary / Site matching secondary). */
+  refSiteId?: ID | null
   paymentByEmployeeId?: ID | null
   paidByEmployeeId?: ID | null
   reference?: string
@@ -208,6 +212,8 @@ export interface CashEntry extends BaseRow {
   flowType: FlowType
   categoryId?: ID | null
   subCategoryId?: ID | null
+  /** Multiple expense sub categories (API mode). */
+  subCategoryIds?: ID[]
   vendorId?: ID | null
   siteId?: ID | null
   refSiteId?: ID | null

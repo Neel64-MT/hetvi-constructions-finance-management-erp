@@ -6,7 +6,11 @@ import type {
   ListBankEntryImportJobsParams,
   ListBankEntryImportRowsParams,
   ResolveBankMapping,
+  ResolveCategoryMapping,
+  ResolveSubCategoryMapping,
   UnresolvedBanksResponse,
+  UnresolvedCategoryAlias,
+  UnresolvedSubCategoryAlias,
   UnresolvedVendorAlias,
 } from '../bankEntryImportTypes'
 import { buildQuery } from '../listParams'
@@ -76,6 +80,7 @@ export async function getUnresolvedVendors(jobId: string, signal?: AbortSignal) 
     status: string
     unresolvedVendors: UnresolvedVendorAlias[]
     unresolvedSecondarySites?: UnresolvedVendorAlias[]
+    unresolvedInvestors?: UnresolvedVendorAlias[]
   }>(
     `${BASE}/jobs/${encodeURIComponent(jobId)}/unresolved-vendors`,
     { signal },
@@ -84,17 +89,58 @@ export async function getUnresolvedVendors(jobId: string, signal?: AbortSignal) 
 
 export async function resolveVendors(
   jobId: string,
-  mappings: Array<{ alias: string; vendorId: string }>,
-  secondarySiteMappings: Array<{ alias: string; secondarySiteId: string }> = [],
+  payload: {
+    mappings?: Array<{ alias: string; vendorId: string }>
+    secondarySiteMappings?: Array<{ alias: string; secondarySiteId: string }>
+    investorMappings?: Array<{ alias: string; investorId: string }>
+  },
 ) {
   return apiRequest<{
     jobId: string
     status: string
     unresolvedVendors: UnresolvedVendorAlias[]
     unresolvedSecondarySites?: UnresolvedVendorAlias[]
+    unresolvedInvestors?: UnresolvedVendorAlias[]
   }>(
     `${BASE}/jobs/${encodeURIComponent(jobId)}/resolve-vendors`,
-    { method: 'POST', body: { mappings, secondarySiteMappings } },
+    {
+      method: 'POST',
+      body: {
+        mappings: payload.mappings ?? [],
+        secondarySiteMappings: payload.secondarySiteMappings ?? [],
+        investorMappings: payload.investorMappings ?? [],
+      },
+    },
+  )
+}
+
+export async function getUnresolvedCategories(jobId: string, signal?: AbortSignal) {
+  return apiRequest<{
+    jobId: string
+    status: string
+    unresolvedCategories: UnresolvedCategoryAlias[]
+    unresolvedSubCategories: UnresolvedSubCategoryAlias[]
+  }>(
+    `${BASE}/jobs/${encodeURIComponent(jobId)}/unresolved-categories`,
+    { signal },
+  )
+}
+
+export async function resolveCategories(
+  jobId: string,
+  payload: {
+    categoryMappings: ResolveCategoryMapping[]
+    subCategoryMappings: ResolveSubCategoryMapping[]
+  },
+) {
+  return apiRequest<{
+    jobId: string
+    status: string
+    unresolvedCategories: UnresolvedCategoryAlias[]
+    unresolvedSubCategories: UnresolvedSubCategoryAlias[]
+  }>(
+    `${BASE}/jobs/${encodeURIComponent(jobId)}/resolve-categories`,
+    { method: 'POST', body: payload },
   )
 }
 

@@ -44,8 +44,18 @@ interface BankEntryImportContextValue {
   resumeActiveJob: () => Promise<void>
   resolveAndResume: (mappings: ResolveBankMapping[]) => Promise<void>
   resolveVendorsAndResume: (payload: {
-    mappings: Array<{ alias: string; vendorId: string }>
+    mappings?: Array<{ alias: string; vendorId: string }>
     secondarySiteMappings?: Array<{ alias: string; secondarySiteId: string }>
+    investorMappings?: Array<{ alias: string; investorId: string }>
+  }) => Promise<void>
+  resolveCategoriesAndResume: (payload: {
+    categoryMappings: Array<{ alias: string; categoryId: string }>
+    subCategoryMappings: Array<{
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }>
   }) => Promise<void>
   downloadErrorReport: () => Promise<void>
   downloadLogReport: () => Promise<void>
@@ -105,6 +115,13 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     setSummaryOpen(true)
   }, [toast])
 
+  const applyJobRef = useRef(applyJob)
+  const notifyTerminalRef = useRef(notifyTerminal)
+  const notifyMappingRef = useRef(notifyMapping)
+  applyJobRef.current = applyJob
+  notifyTerminalRef.current = notifyTerminal
+  notifyMappingRef.current = notifyMapping
+
   const trackJob = useCallback((next: BankEntryImportJobDto) => {
     trackingStartedAtRef.current = Date.now()
     notifiedTerminalIdRef.current = null
@@ -136,31 +153,30 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
   // Restore active job after navigation / refresh
   useEffect(() => {
     if (!enabled) {
-      applyJob(null)
+      applyJobRef.current(null)
       return
     }
 
     let cancelled = false
-    const ac = new AbortController()
 
     ;(async () => {
       try {
         const storedId = readStoredBankImportJobId()
         if (storedId) {
           try {
-            const storedJob = await bankEntryImportApi.getBankEntryImportJob(storedId, ac.signal)
+            const storedJob = await bankEntryImportApi.getBankEntryImportJob(storedId)
             if (cancelled) return
             if (isBankImportJobActive(storedJob.status)) {
               trackingStartedAtRef.current = Date.now()
-              applyJob(storedJob)
+              applyJobRef.current(storedJob)
               if (isBankImportNeedsMapping(storedJob.status)) {
-                notifyMapping(storedJob)
+                notifyMappingRef.current(storedJob)
               }
               return
             }
-            applyJob(storedJob)
+            applyJobRef.current(storedJob)
             if (isBankImportJobTerminal(storedJob.status)) {
-              notifyTerminal(storedJob)
+              notifyTerminalRef.current(storedJob)
             }
             return
           } catch (e) {
@@ -171,15 +187,14 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
 
         const active = await bankEntryImportApi.listBankEntryImportJobs(
           { page: 1, limit: 1, status: BANK_IMPORT_ACTIVE_STATUS_QUERY },
-          ac.signal,
         )
         if (cancelled) return
         const first = active.items[0]
         if (first && isBankImportJobActive(first.status)) {
           trackingStartedAtRef.current = Date.now()
-          applyJob(first)
+          applyJobRef.current(first)
           if (isBankImportNeedsMapping(first.status)) {
-            notifyMapping(first)
+            notifyMappingRef.current(first)
           }
         }
       } catch (e) {
@@ -191,9 +206,8 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true
-      ac.abort()
     }
-  }, [enabled, applyJob, notifyTerminal, notifyMapping, user?.id])
+  }, [enabled, user?.id])
 
   // Visibility-aware polling
   useEffect(() => {
@@ -333,19 +347,18 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
   }, [canMutate, applyJob, toast])
 
   const resolveVendorsAndResume = useCallback(async (payload: {
-    mappings: Array<{ alias: string; vendorId: string }>
+    mappings?: Array<{ alias: string; vendorId: string }>
     secondarySiteMappings?: Array<{ alias: string; secondarySiteId: string }>
+    investorMappings?: Array<{ alias: string; investorId: string }>
   }) => {
     const current = jobRef.current
     if (!current || !canMutate) return
     try {
-      const result = await bankEntryImportApi.resolveVendors(
-        current.jobId,
-        payload.mappings,
-        payload.secondarySiteMappings ?? [],
-      )
+      const result = await bankEntryImportApi.resolveVendors(current.jobId, payload)
       const leftover =
-        result.unresolvedVendors.length + (result.unresolvedSecondarySites?.length ?? 0)
+        result.unresolvedVendors.length +
+        (result.unresolvedSecondarySites?.length ?? 0) +
+        (result.unresolvedInvestors?.length ?? 0)
       if (leftover > 0) {
         const refreshed = await bankEntryImportApi.getBankEntryImportJob(current.jobId)
         applyJob(refreshed)
@@ -360,6 +373,39 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
       setSummaryOpen(false)
     } catch (e) {
       toast(messageFromApi(e, 'Could not resolve party mapping'), 'error')
+      throw e
+    }
+  }, [canMutate, applyJob, toast])
+
+  const resolveCategoriesAndResume = useCallback(async (payload: {
+    categoryMappings: Array<{ alias: string; categoryId: string }>
+    subCategoryMappings: Array<{
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }>
+  }) => {
+    const current = jobRef.current
+    if (!current || !canMutate) return
+    try {
+      const result = await bankEntryImportApi.resolveCategories(current.jobId, payload)
+      const leftover =
+        result.unresolvedCategories.length + result.unresolvedSubCategories.length
+      if (leftover > 0) {
+        const refreshed = await bankEntryImportApi.getBankEntryImportJob(current.jobId)
+        applyJob(refreshed)
+        toast(`${leftover} category value(s) still need mapping`, 'warning')
+        return
+      }
+      const next = await bankEntryImportApi.resumeBankEntryImportJob(current.jobId)
+      trackingStartedAtRef.current = Date.now()
+      notifiedMappingIdRef.current = null
+      applyJob(next)
+      toast('Category mapping saved — import resumed', 'info')
+      setSummaryOpen(false)
+    } catch (e) {
+      toast(messageFromApi(e, 'Could not resolve category mapping'), 'error')
       throw e
     }
   }, [canMutate, applyJob, toast])
@@ -397,6 +443,7 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     downloadErrorReport: downloadImportLog,
     downloadLogReport: downloadImportLog,
@@ -413,6 +460,7 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     subscribeTerminal,
   ])

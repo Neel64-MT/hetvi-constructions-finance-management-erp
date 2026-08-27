@@ -130,11 +130,7 @@ export default function BankEntryImportVendorMapping({
   }
 
   if (unresolvedVendors.length === 0 && unresolvedSecondarySites.length === 0) {
-    return (
-      <div className="muted" style={{ fontSize: 13 }}>
-        All Party Names and secondary sites are mapped. Click Resume to continue the import.
-      </div>
-    )
+    return null
   }
 
   return (

@@ -1,5 +1,5 @@
 import { apiRequest } from '../client'
-import { buildQuery } from '../listParams'
+import { buildQuery, fetchAllPages } from '../listParams'
 import type {
   CreateInvestorBody,
   InvestorDto,
@@ -7,6 +7,9 @@ import type {
   InvestorListResult,
   UpdateInvestorBody,
 } from '../investmentTypes'
+
+/** Page size used by investor dropdowns (import mapping + investment forms). */
+export const ACTIVE_INVESTORS_DROPDOWN_LIMIT = 200
 
 function listQuery(params?: InvestorListParams) {
   return buildQuery({
@@ -21,6 +24,18 @@ function listQuery(params?: InvestorListParams) {
 
 export async function listInvestors(params?: InvestorListParams, signal?: AbortSignal): Promise<InvestorListResult> {
   return apiRequest<InvestorListResult>(`/investors${listQuery(params)}`, { signal })
+}
+
+/** Active investors for SearchSelect dropdowns. First request is page=1&limit=200. */
+export async function listActiveInvestors(signal?: AbortSignal): Promise<InvestorDto[]> {
+  return fetchAllPages(
+    (page, limit) =>
+      listInvestors(
+        { page, limit, status: 'active', sortBy: 'name', sortOrder: 'asc' },
+        signal,
+      ),
+    ACTIVE_INVESTORS_DROPDOWN_LIMIT,
+  )
 }
 
 export async function getInvestor(id: string): Promise<InvestorDto> {

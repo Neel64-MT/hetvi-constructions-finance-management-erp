@@ -1,17 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Landmark, Wallet, ReceiptText, Database, ChevronRight,
-  LogOut, Settings as SettingsIcon, X,
-  Building2, Briefcase, ArrowDownLeft, Handshake, HandCoins, ScrollText, Activity, HeartPulse,
-  MapPin, FolderTree, Layers, Contact, CircleDollarSign, Tag, Tags, MapPinned, Signpost,
-  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield,
+  LogOut, Settings as SettingsIcon, X, PanelLeft, PanelLeftClose,
+  Building2, Briefcase, ArrowDownLeft, HandCoins, HeartPulse, PiggyBank, UserRound, TrendingUp,
+  MapPin, FolderTree, Layers, ListTree, Contact, CircleDollarSign, Tag, MapPinned, Signpost,
+  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
 import {
-  canReadActivity,
-  canReadAudit,
   canReadDiagnostics,
   canReadMasters,
   hasPermission,
@@ -41,6 +39,14 @@ const NAV: NavNode[] = [
   { type: 'leaf', to: '/cash', label: 'Cash Register', icon: <Wallet size={ICON} /> },
   { type: 'leaf', to: '/bills/inward', label: 'Bill Register', icon: <ReceiptText size={ICON} /> },
   {
+    type: 'group', label: 'Investor', icon: <PiggyBank size={ICON} />,
+    children: [
+      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile', icon: <UserRound size={ICON} /> },
+      { type: 'leaf', to: '/investors/investments', label: 'Investment', icon: <TrendingUp size={ICON} /> },
+    ],
+  },
+  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
+  {
     type: 'group', label: 'Masters', icon: <Database size={ICON} />,
     children: [
       { type: 'leaf', to: '/masters/banks', label: 'Bank', icon: <Landmark size={ICON} /> },
@@ -49,7 +55,7 @@ const NAV: NavNode[] = [
         type: 'group', label: 'Expense', icon: <CircleDollarSign size={ICON} />,
         children: [
           { type: 'leaf', to: '/masters/expense-categories', label: 'Expense Category', icon: <Tag size={ICON} /> },
-          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category', icon: <Tags size={ICON} /> },
+          { type: 'leaf', to: '/masters/expense-sub-categories', label: 'Expense Sub Category', icon: <ListTree size={ICON} /> },
         ],
       },
       { type: 'leaf', to: '/masters/sites', label: 'Site', icon: <MapPinned size={ICON} /> },
@@ -61,14 +67,6 @@ const NAV: NavNode[] = [
       { type: 'leaf', to: '/masters/items', label: 'Item', icon: <Package size={ICON} /> },
     ],
   },
-  {
-    type: 'group', label: 'Investor', icon: <Handshake size={ICON} />,
-    children: [
-      { type: 'leaf', to: '/investors/profiles', label: 'Investor Profile' },
-      { type: 'leaf', to: '/investors/investments', label: 'Investment' },
-    ],
-  },
-  { type: 'leaf', to: '/loans', label: 'Loan', icon: <HandCoins size={ICON} /> },
 ]
 
 function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
@@ -78,14 +76,17 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
     const phase2: NavNode[] = [
       { type: 'leaf', to: '/masters/districts', label: 'District', icon: <MapPin size={ICON} /> },
       { type: 'leaf', to: '/masters/agencies', label: 'Agency', icon: <Briefcase size={ICON} /> },
+      { type: 'leaf', to: '/masters/sites', label: 'Site', icon: <MapPinned size={ICON} /> },
+      { type: 'leaf', to: '/masters/secondary-sites', label: 'Secondary Site', icon: <Signpost size={ICON} /> },
       { type: 'leaf', to: '/masters/categories', label: 'Category', icon: <FolderTree size={ICON} /> },
       { type: 'leaf', to: '/masters/sub-categories', label: 'Sub Category', icon: <Layers size={ICON} /> },
     ]
-    return { ...n, children: [...n.children.slice(0, 1), ...phase2, ...n.children.slice(1)] }
+    const withoutSites = n.children.filter(
+      (c) => !(c.type === 'leaf' && (c.to === '/masters/sites' || c.to === '/masters/secondary-sites')),
+    )
+    return { ...n, children: [...withoutSites.slice(0, 1), ...phase2, ...withoutSites.slice(1)] }
   })
   if (!hasPermission(user, 'auth:manage')
-    && !canReadAudit(user)
-    && !canReadActivity(user)
     && !canReadDiagnostics(user)) {
     return next
   }
@@ -93,17 +94,11 @@ function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']):
   if (hasPermission(user, 'auth:manage')) {
     adminChildren.push(
       { type: 'leaf', to: '/masters/roles', label: 'Roles', icon: <Shield size={ICON} /> },
-      { type: 'leaf', to: '/admin/users', label: 'Users' },
+      { type: 'leaf', to: '/admin/users', label: 'Users', icon: <Users size={ICON} /> },
     )
   }
-  if (canReadAudit(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/audit-trail', label: 'Audit Trail' })
-  }
-  if (canReadActivity(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/activity-logs', label: 'Activity Logs' })
-  }
   if (canReadDiagnostics(user)) {
-    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics' })
+    adminChildren.push({ type: 'leaf', to: '/admin/diagnostics', label: 'Diagnostics', icon: <HeartPulse size={ICON} /> })
   }
   if (adminChildren.length === 0) return next
   const adminGroup: NavNode = {
@@ -191,15 +186,17 @@ function NavTree({ nodes, depth, expanded, toggle, pathname, onNavigate, collaps
 }
 
 function Sidebar({
-  open, collapsed, hideLabels, hideBrandText, onNavigate, onExpandForGroup, onClose,
+  open, collapsed, hideLabels, hideBrandText, resizing, onNavigate, onExpandForGroup, onClose, onResizeStart,
 }: {
   open: boolean
   collapsed: boolean
   hideLabels: boolean
   hideBrandText: boolean
+  resizing: boolean
   onNavigate: () => void
   onExpandForGroup: (label: string) => void
   onClose: () => void
+  onResizeStart: (e: ReactPointerEvent<HTMLDivElement>) => void
 }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -217,7 +214,7 @@ function Sidebar({
   }
 
   return (
-    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''}`}>
+    <aside className={`sidebar ${open ? 'open' : ''} ${collapsed ? 'sidebar--collapsed' : ''} ${hideLabels ? 'sidebar--hide-labels' : ''} ${hideBrandText ? 'sidebar--hide-brand' : ''} ${resizing ? 'sidebar--resizing' : ''}`}>
       <div className="sidebar__brand">
         <BrandMark className="brand__mark" />
         {!hideBrandText ? (
@@ -265,6 +262,14 @@ function Sidebar({
         </div>
       </div>
 
+      <div
+        className="sidebar__resize"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        onPointerDown={onResizeStart}
+      />
+
       <ConfirmDialog
         open={logoutOpen}
         title="Log out?"
@@ -284,17 +289,15 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/cash/imports'), title: 'Cash Import History', subtitle: 'Excel import jobs for cash entries', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/cash'), title: 'Cash Register', subtitle: 'Cash register — received & paid', icon: <Wallet size={18} /> },
   { match: (p) => p.startsWith('/bills/inward'), title: 'Bill Register', subtitle: 'Bills taken — track receivable & settlements', icon: <ArrowDownLeft size={18} /> },
-  { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Building2 size={18} /> },
-  { match: (p) => p.startsWith('/admin/audit-trail'), title: 'Audit Trail', subtitle: 'Data change history', icon: <ScrollText size={18} /> },
-  { match: (p) => p.startsWith('/admin/activity-logs'), title: 'Activity Logs', subtitle: 'User and system activity', icon: <Activity size={18} /> },
-  { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={18} /> },
+  { match: (p) => p.startsWith('/admin/users'), title: 'Users', subtitle: 'User administration', icon: <Users size={ICON} /> },
+  { match: (p) => p.startsWith('/admin/diagnostics'), title: 'Diagnostics', subtitle: 'Application health & backend status', icon: <HeartPulse size={ICON} /> },
   { match: (p) => p.startsWith('/masters/banks'), title: 'Bank Master', subtitle: 'Bank accounts used on the bank register', icon: <Landmark size={ICON} /> },
   { match: (p) => p.startsWith('/masters/districts'), title: 'District Master', subtitle: 'Districts used for agency grouping', icon: <MapPin size={ICON} /> },
   { match: (p) => p.startsWith('/masters/agencies'), title: 'Agency Master', subtitle: 'Parties / agencies used across bills and reports', icon: <Briefcase size={ICON} /> },
   { match: (p) => p.startsWith('/masters/sub-categories'), title: 'Sub Category Master', subtitle: 'Detailed breakdown under each category', icon: <Layers size={ICON} /> },
   { match: (p) => p.startsWith('/masters/categories'), title: 'Category Master', subtitle: 'Income & expense categories for registers', icon: <FolderTree size={ICON} /> },
   { match: (p) => p.startsWith('/masters/partners'), title: 'Partner Master', subtitle: 'Business partners and contacts', icon: <Contact size={ICON} /> },
-  { match: (p) => p.startsWith('/masters/expense-sub-categories'), title: 'Expense Sub Category Master', subtitle: 'Sub-types under expense categories', icon: <Tags size={ICON} /> },
+  { match: (p) => p.startsWith('/masters/expense-sub-categories'), title: 'Expense Sub Category Master', subtitle: 'Sub-types under expense categories', icon: <ListTree size={ICON} /> },
   { match: (p) => p.startsWith('/masters/expense-categories'), title: 'Expense Category Master', subtitle: 'Top-level expense classification', icon: <Tag size={ICON} /> },
   { match: (p) => p.startsWith('/masters/secondary-sites'), title: 'Secondary Site Master', subtitle: 'Sub-locations linked to main sites', icon: <Signpost size={ICON} /> },
   { match: (p) => p.startsWith('/masters/sites'), title: 'Site Master', subtitle: 'Main sites and camps', icon: <MapPinned size={ICON} /> },
@@ -305,9 +308,9 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/masters/items'), title: 'Item Master', subtitle: 'Materials and bill line items', icon: <Package size={ICON} /> },
   { match: (p) => p.startsWith('/masters/roles'), title: 'Roles Master', subtitle: 'User roles and permissions', icon: <Shield size={ICON} /> },
   { match: (p) => p.startsWith('/masters'), title: 'Masters', subtitle: 'Reference data that drives every transaction', icon: <Database size={ICON} /> },
-  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <Handshake size={18} /> },
-  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <Handshake size={18} /> },
-  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <Handshake size={18} /> },
+  { match: (p) => p.startsWith('/investors/profiles'), title: 'Investor Profile', subtitle: 'Investor master information', icon: <UserRound size={ICON} /> },
+  { match: (p) => p.startsWith('/investors/investments'), title: 'Investment', subtitle: 'Investments, payments & profit tracking', icon: <TrendingUp size={ICON} /> },
+  { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <PiggyBank size={ICON} /> },
   { match: (p) => p.startsWith('/loans'), title: 'Loan', subtitle: 'Loans taken and given', icon: <HandCoins size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
 ]
@@ -317,26 +320,25 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const meta = TITLES.find((t) => t.match(pathname)) ?? TITLES[0]
   return (
     <header className="topbar">
-      <div className="row" style={{ gap: 12, flex: 1, minWidth: 0 }}>
+      <div className="topbar__main">
         <button
-          className={`icon-btn sidebar-toggle ${open ? 'is-open' : ''}`}
+          type="button"
+          className="icon-btn topbar__menu"
           onClick={onMenu}
-          style={{ marginRight: 4 }}
-          aria-label={open ? 'Close sidebar' : 'Open sidebar'}
+          aria-label={open ? 'Collapse sidebar' : 'Expand sidebar'}
           aria-expanded={open}
+          title={open ? 'Collapse sidebar' : 'Expand sidebar'}
         >
-          <span className="sidebar-toggle__bars" aria-hidden>
-            <span />
-            <span />
-            <span />
-          </span>
+          {open ? <PanelLeftClose size={18} aria-hidden /> : <PanelLeft size={18} aria-hidden />}
         </button>
-        <div style={{ minWidth: 0 }}>
+        <div className="topbar__meta">
           <div className="topbar__title">{meta.title}</div>
           <div className="topbar__subtitle">{meta.subtitle}</div>
         </div>
-        <div className="row" style={{ gap: 10, marginLeft: 'auto', flexShrink: 0, alignItems: 'center' }}>
-          <GlobalSearch />
+        <div className="topbar__actions">
+          <div className="topbar__search">
+            <GlobalSearch />
+          </div>
           <NotificationBell />
         </div>
       </div>
@@ -345,9 +347,23 @@ function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
 }
 
 const COLLAPSE_KEY = 'finerp_sidebar_collapsed'
+const WIDTH_KEY = 'finerp_sidebar_width'
+const SIDEBAR_WIDTH_MIN = 280
+const SIDEBAR_WIDTH_MAX = 420
 
 const LABEL_HIDE_DELAY_MS = 150
 const BRAND_HIDE_DELAY_MS = LABEL_HIDE_DELAY_MS
+
+function readStoredSidebarWidth(): number {
+  try {
+    const raw = localStorage.getItem(WIDTH_KEY)
+    const n = raw ? Number(raw) : SIDEBAR_WIDTH_MIN
+    if (!Number.isFinite(n)) return SIDEBAR_WIDTH_MIN
+    return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(n)))
+  } catch {
+    return SIDEBAR_WIDTH_MIN
+  }
+}
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pageLoading } = usePageLoading()
@@ -355,11 +371,19 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [hideLabels, setHideLabels] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [hideBrandText, setHideBrandText] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [sidebarWidth, setSidebarWidth] = useState(readStoredSidebarWidth)
+  const [resizing, setResizing] = useState(false)
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches,
   )
+  const [canResizeSidebar, setCanResizeSidebar] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1025px)').matches,
+  )
+  const resizeStartX = useRef(0)
+  const resizeStartWidth = useRef(SIDEBAR_WIDTH_MIN)
 
   useEffect(() => { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0') }, [collapsed])
+  useEffect(() => { localStorage.setItem(WIDTH_KEY, String(sidebarWidth)) }, [sidebarWidth])
 
   useEffect(() => {
     if (!collapsed) {
@@ -382,12 +406,58 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [collapsed, hideBrandText])
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 720px)')
-    const sync = () => setIsMobile(mq.matches)
+    const mqMobile = window.matchMedia('(max-width: 720px)')
+    const mqDesktop = window.matchMedia('(min-width: 1025px)')
+    const sync = () => {
+      setIsMobile(mqMobile.matches)
+      setCanResizeSidebar(mqDesktop.matches)
+    }
     sync()
-    mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
+    mqMobile.addEventListener('change', sync)
+    mqDesktop.addEventListener('change', sync)
+    return () => {
+      mqMobile.removeEventListener('change', sync)
+      mqDesktop.removeEventListener('change', sync)
+    }
   }, [])
+
+  const onResizeStart = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canResizeSidebar || collapsed) return
+    e.preventDefault()
+    resizeStartX.current = e.clientX
+    resizeStartWidth.current = sidebarWidth
+    setResizing(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }, [canResizeSidebar, collapsed, sidebarWidth])
+
+  useEffect(() => {
+    if (!resizing) return
+
+    const onMove = (e: PointerEvent) => {
+      const delta = e.clientX - resizeStartX.current
+      const next = Math.min(
+        SIDEBAR_WIDTH_MAX,
+        Math.max(SIDEBAR_WIDTH_MIN, Math.round(resizeStartWidth.current + delta)),
+      )
+      setSidebarWidth(next)
+    }
+    const onUp = () => setResizing(false)
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+    }
+  }, [resizing])
 
   // The topbar button: on desktop it collapses/expands the sidebar;
   // on mobile (off-canvas) it opens/closes the drawer.
@@ -402,15 +472,20 @@ export default function Layout({ children }: { children: ReactNode }) {
   const sidebarHideBrandText = isMobile ? false : hideBrandText
 
   const shell = (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={{ ['--sidebar-width' as string]: `${sidebarWidth}px` }}
+    >
       <Sidebar
         open={mobileOpen}
         collapsed={sidebarCollapsed}
         hideLabels={sidebarHideLabels}
         hideBrandText={sidebarHideBrandText}
+        resizing={resizing}
         onNavigate={() => setMobileOpen(false)}
         onExpandForGroup={() => setCollapsed(false)}
         onClose={() => setMobileOpen(false)}
+        onResizeStart={onResizeStart}
       />
       <div className="main">
         <Topbar onMenu={handleMenu} open={menuOpen} />

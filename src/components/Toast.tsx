@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, X, Info, AlertTriangle } from 'lucide-react'
 
 type ToastKind = 'success' | 'error' | 'info' | 'warning'
@@ -30,8 +30,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (dismissTimer.current) clearTimeout(dismissTimer.current)
   }, [])
 
+  const value = useMemo<ToastCtx>(() => ({ toast }), [toast])
+
   return (
-    <Ctx.Provider value={{ toast }}>
+    <Ctx.Provider value={value}>
       {children}
       <div className="toast-wrap">
         {items.map((t) => (

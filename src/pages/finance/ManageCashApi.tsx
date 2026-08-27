@@ -33,13 +33,13 @@ import { useSyncPageLoading } from '../../context/PageLoadingContext'
 
 const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
-  categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
+  categoryId: null, subCategoryId: null, subCategoryIds: [], vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
   refundApply: false,
 })
 
 const CASH_EDIT_KEYS = [
-  'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
+  'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId', 'subCategoryIds',
   'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
   'refundApply',
 ]

@@ -91,9 +91,10 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
-    const dismissMs = next.status === 'completed' ? 3_000 : 6_000
+    if (next.failedCount > 0) return
+    if (next.status !== 'completed') return
     window.setTimeout(() => {
-      if (jobRef.current?.jobId === next.jobId && isCashImportJobTerminal(jobRef.current.status)) {
+      if (jobRef.current?.jobId === next.jobId && jobRef.current.status === 'completed' && jobRef.current.failedCount === 0) {
         setJob(null)
         jobRef.current = null
         writeStoredCashImportJobId(null)
@@ -101,7 +102,7 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
         notifiedTerminalIdRef.current = null
         notifiedMappingIdRef.current = null
       }
-    }, dismissMs)
+    }, 3_000)
   }, [toast])
 
   const notifyMapping = useCallback((next: CashEntryImportJobDto) => {
@@ -110,6 +111,13 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
     notifiedMappingIdRef.current = next.jobId
     toast(cashImportSummaryMessage(next), 'warning')
   }, [toast])
+
+  const applyJobRef = useRef(applyJob)
+  const notifyTerminalRef = useRef(notifyTerminal)
+  const notifyMappingRef = useRef(notifyMapping)
+  applyJobRef.current = applyJob
+  notifyTerminalRef.current = notifyTerminal
+  notifyMappingRef.current = notifyMapping
 
   const trackJob = useCallback((next: CashEntryImportJobDto) => {
     trackingStartedAtRef.current = Date.now()
@@ -141,31 +149,30 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!enabled) {
-      applyJob(null)
+      applyJobRef.current(null)
       return
     }
 
     let cancelled = false
-    const ac = new AbortController()
 
     ;(async () => {
       try {
         const storedId = readStoredCashImportJobId()
         if (storedId) {
           try {
-            const storedJob = await cashEntryImportApi.getCashEntryImportJob(storedId, ac.signal)
+            const storedJob = await cashEntryImportApi.getCashEntryImportJob(storedId)
             if (cancelled) return
             if (isCashImportJobActive(storedJob.status)) {
               trackingStartedAtRef.current = Date.now()
-              applyJob(storedJob)
+              applyJobRef.current(storedJob)
               if (isCashImportNeedsMapping(storedJob.status)) {
-                notifyMapping(storedJob)
+                notifyMappingRef.current(storedJob)
               }
               return
             }
-            applyJob(storedJob)
+            applyJobRef.current(storedJob)
             if (isCashImportJobTerminal(storedJob.status)) {
-              notifyTerminal(storedJob)
+              notifyTerminalRef.current(storedJob)
             }
             return
           } catch (e) {
@@ -176,15 +183,14 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
 
         const active = await cashEntryImportApi.listCashEntryImportJobs(
           { page: 1, limit: 1, status: CASH_IMPORT_ACTIVE_STATUS_QUERY },
-          ac.signal,
         )
         if (cancelled) return
         const first = active.items[0]
         if (first && isCashImportJobActive(first.status)) {
           trackingStartedAtRef.current = Date.now()
-          applyJob(first)
+          applyJobRef.current(first)
           if (isCashImportNeedsMapping(first.status)) {
-            notifyMapping(first)
+            notifyMappingRef.current(first)
           }
         }
       } catch (e) {
@@ -195,9 +201,8 @@ export function CashEntryImportProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true
-      ac.abort()
     }
-  }, [enabled, applyJob, notifyTerminal, notifyMapping, user?.id])
+  }, [enabled, user?.id])
 
   useEffect(() => {
     if (!enabled || !job || !isCashImportJobActive(job.status)) return

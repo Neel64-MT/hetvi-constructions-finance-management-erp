@@ -30,6 +30,15 @@ function conflictFieldErrors(err: unknown): Record<string, string> {
   if (err.status === 409 && /bill number/i.test(err.message)) {
     return { billNumber: err.message || 'Bill number already exists' }
   }
+  if (err.status === 409 && /email/i.test(err.message)) {
+    return { email: err.message || 'This email is already taken' }
+  }
+  if (err.status === 409 && err.errors && typeof err.errors === 'object' && !Array.isArray(err.errors)) {
+    const details = (err.errors as { details?: { field?: string } }).details
+    if (details?.field === 'email') {
+      return { email: err.message || 'This email is already taken' }
+    }
+  }
   return {}
 }
 
