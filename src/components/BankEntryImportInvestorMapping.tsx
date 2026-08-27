@@ -53,14 +53,8 @@ export default function BankEntryImportInvestorMapping({
     if (!isApiEnabled()) return
     setLoadingMasters(true)
     try {
-      const result = await investorsApi.listInvestors({
-        page: 1,
-        limit: 200,
-        status: 'active',
-        sortBy: 'name',
-        sortOrder: 'asc',
-      })
-      setInvestors(result.items.map((r) => ({ id: r.id, name: r.name, status: r.status || 'active' })))
+      const rows = await investorsApi.listActiveInvestors()
+      setInvestors(rows.map((r) => ({ id: r.id, name: r.name, status: r.status || 'active' })))
     } catch {
       toast('Could not load investors', 'warning')
     } finally {

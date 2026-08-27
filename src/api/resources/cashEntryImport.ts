@@ -117,6 +117,13 @@ export async function createCashImportEmployee(name: string) {
   )
 }
 
+export async function createCashImportInvestor(name: string) {
+  return apiRequest<{ id: string; name: string; status: string }>(
+    `${BASE}/masters/investors`,
+    { method: 'POST', body: { name } },
+  )
+}
+
 export async function cancelCashEntryImportJob(jobId: string) {
   return apiRequest<CashEntryImportJobDto>(
     `${BASE}/jobs/${encodeURIComponent(jobId)}/cancel`,

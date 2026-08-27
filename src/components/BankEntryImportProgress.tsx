@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Loader2,
   Play,
+  Plus,
   RefreshCw,
   X,
 } from 'lucide-react'
@@ -14,6 +15,7 @@ import BankEntryImportBankMapping from './BankEntryImportBankMapping'
 import BankEntryImportVendorMapping from './BankEntryImportVendorMapping'
 import BankEntryImportInvestorMapping from './BankEntryImportInvestorMapping'
 import BankEntryImportCategoryMapping from './BankEntryImportCategoryMapping'
+import CreateImportPartyModal from './CreateImportPartyModal'
 import { useBankEntryImport } from '../context/BankEntryImportContext'
 import {
   BANK_IMPORT_AUTO_DISMISS_MS,
@@ -21,8 +23,12 @@ import {
   isBankImportJobTerminal,
   isBankImportNeedsMapping,
 } from '../lib/bankEntryImportPoll'
-import { canWriteFinance } from '../lib/permissions'
+import { isMissingPartyMasterError, partyNameFromImportRaw } from '../lib/importPartyMaster'
+import { canWriteFinance, canWriteMasters } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
+import type { BankEntryImportRowDto } from '../api/bankEntryImportTypes'
+import * as bankEntryImportApi from '../api/resources/bankEntryImport'
+import { useToast } from './Toast'
 
 export default function BankEntryImportProgress() {
   const { user } = useAuth()
@@ -40,17 +46,47 @@ export default function BankEntryImportProgress() {
     clearJob,
   } = useBankEntryImport()
   const [busy, setBusy] = useState(false)
+  const [failedRows, setFailedRows] = useState<BankEntryImportRowDto[]>([])
+  const [rowsLoading, setRowsLoading] = useState(false)
+  const [createPartyName, setCreatePartyName] = useState<string | null>(null)
   const canWrite = canWriteFinance(user)
+  const canCreateParty = canWriteMasters(user)
+  const { toast } = useToast()
 
   useEffect(() => {
     if (!job) return
+    if (job.failedCount > 0) return
+    if (summaryOpen) return
     // Success-style terminal banners (Completed / Completed with errors) auto-dismiss.
     if (job.status !== 'completed' && job.status !== 'partial') return
     const timer = window.setTimeout(() => {
       clearJob()
     }, BANK_IMPORT_AUTO_DISMISS_MS)
     return () => window.clearTimeout(timer)
-  }, [job?.jobId, job?.status, clearJob])
+  }, [job?.jobId, job?.status, job?.failedCount, summaryOpen, clearJob])
+
+  useEffect(() => {
+    if (!summaryOpen || !job?.jobId || job.failedCount <= 0 || isBankImportNeedsMapping(job.status)) {
+      setFailedRows([])
+      return
+    }
+    let cancelled = false
+    setRowsLoading(true)
+    void bankEntryImportApi
+      .listBankEntryImportRows(job.jobId, { status: 'failed', page: 1, limit: 100 })
+      .then((result) => {
+        if (!cancelled) setFailedRows(result.items)
+      })
+      .catch(() => {
+        if (!cancelled) setFailedRows([])
+      })
+      .finally(() => {
+        if (!cancelled) setRowsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [summaryOpen, job?.jobId, job?.failedCount, job?.status])
 
   if (!job) return null
 
@@ -76,6 +112,15 @@ export default function BankEntryImportProgress() {
     (!needsCategoryMapping ||
       (unresolvedCategories.length === 0 && unresolvedSubCategories.length === 0))
   const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
+  const showFailedTable = !needsMapping && job.failedCount > 0
+
+  const openCreateParty = (row: BankEntryImportRowDto) => {
+    if (!canCreateParty) {
+      toast('You do not have permission to create agencies or vendors', 'error')
+      return
+    }
+    setCreatePartyName(partyNameFromImportRaw(row.raw) || 'New party')
+  }
 
   const onCancel = async () => {
     setBusy(true)
@@ -269,7 +314,7 @@ export default function BankEntryImportProgress() {
                 ? 'Map Excel Particular and Details-T to Expense Category and Sub Category'
                 : statusLabel
         }
-        size={needsMapping ? 'lg' : 'md'}
+        size={needsMapping || showFailedTable ? 'lg' : 'md'}
         onClose={() => setSummaryOpen(false)}
         footer={
           <div className="row row--between" style={{ width: '100%' }}>
@@ -342,6 +387,59 @@ export default function BankEntryImportProgress() {
           </div>
         )}
 
+        {showFailedTable && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
+              Failed rows
+              {failedRows.length > 0 && failedRows.length < job.failedCount
+                ? ` (showing ${failedRows.length} of ${job.failedCount})`
+                : ''}
+            </div>
+            {rowsLoading ? (
+              <div className="muted" style={{ fontSize: 13 }}>Loading failed rows…</div>
+            ) : failedRows.length === 0 ? (
+              <div className="muted" style={{ fontSize: 13 }}>
+                No row details available. Download the import log for Excel Row and Reason.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto', maxHeight: 320, border: '1px solid var(--border)', borderRadius: 8 }}>
+                <table className="table" style={{ margin: 0, fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>Excel Row</th>
+                      <th>Party</th>
+                      <th>Error</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {failedRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="mono">{row.excelRow || '—'}</td>
+                        <td>{partyNameFromImportRaw(row.raw) || '—'}</td>
+                        <td style={{ color: 'var(--red)', minWidth: 200 }}>{row.reason || '—'}</td>
+                        <td>
+                          {isMissingPartyMasterError(row.reason) && (
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              disabled={busy}
+                              title="Create this Party Name in Agency and Vendor master"
+                              onClick={() => openCreateParty(row)}
+                            >
+                              <Plus size={14} /> Create
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {needsBankMapping && canWrite && (
           <BankEntryImportBankMapping
             unresolvedBanks={unresolved}
@@ -382,6 +480,17 @@ export default function BankEntryImportProgress() {
           </div>
         )}
       </Modal>
+
+      {canCreateParty && (
+        <CreateImportPartyModal
+          open={createPartyName != null}
+          initialName={createPartyName ?? ''}
+          onClose={() => setCreatePartyName(null)}
+          onCreated={() => {
+            toast('Party created. Click Retry failed to import the loan row.', 'info')
+          }}
+        />
+      )}
     </>
   )
 }

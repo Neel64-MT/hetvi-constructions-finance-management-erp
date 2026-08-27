@@ -119,17 +119,7 @@ export function useServerInvestors() {
 
   /** Active investors for dropdowns (all pages). */
   const loadActiveInvestors = useCallback(async () => {
-    const all = await fetchAllPages(
-      (pageNum, pageLimit) =>
-        investorsApi.listInvestors({
-          page: pageNum,
-          limit: pageLimit,
-          status: 'active',
-          sortBy: 'name',
-          sortOrder: 'asc',
-        }),
-      100,
-    )
+    const all = await investorsApi.listActiveInvestors()
     return all.map(dtoToInvestorRow)
   }, [])
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, useParams } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './context/AuthContext'
 import { EmptyState } from './components/ui'
@@ -37,117 +37,75 @@ function MasterRoute() {
   return <MasterPage key={key} config={config} />
 }
 
-function Protected({ children }: { children: React.ReactNode }) {
+function GuestPage({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<PageLoadingInset fullscreen />}>{children}</Suspense>
+}
+
+function Protected() {
   const { user, bootstrapping } = useAuth()
   if (bootstrapping) {
     return <PageLoadingInset fullscreen />
   }
   if (!user) return <Navigate to="/login" replace />
-  return <Layout>{children}</Layout>
+  return (
+    <Layout>
+      <Suspense fallback={<PageLoadingInset fullscreen />}>
+        <Outlet />
+      </Suspense>
+    </Layout>
+  )
 }
 
 /** Route-level permission gate (API mode). Unauthorized users redirect home. */
-function RequirePermission({
-  permission,
-  children,
-}: {
-  permission: Permission
-  children: React.ReactNode
-}) {
+function RequirePermission({ permission }: { permission: Permission }) {
   const { user } = useAuth()
   if (!hasPermission(user, permission)) {
     return <Navigate to="/" replace />
   }
-  return <>{children}</>
-}
-
-function LazyPage({ children }: { children: React.ReactNode }) {
-  return <Suspense fallback={<PageLoadingInset fullscreen />}>{children}</Suspense>
+  return <Outlet />
 }
 
 export default function App() {
   const { user } = useAuth()
   return (
     <Routes>
-      <Route path="/login" element={<LazyPage>{user ? <Navigate to="/" replace /> : <Login />}</LazyPage>} />
-      <Route path="/signup" element={<LazyPage>{user ? <Navigate to="/" replace /> : <Signup />}</LazyPage>} />
-      <Route path="/forgot-password" element={<LazyPage>{user ? <Navigate to="/" replace /> : <ForgotPassword />}</LazyPage>} />
-      <Route path="/reset-password" element={<LazyPage>{user ? <Navigate to="/" replace /> : <ResetPassword />}</LazyPage>} />
+      <Route path="/login" element={<GuestPage>{user ? <Navigate to="/" replace /> : <Login />}</GuestPage>} />
+      <Route path="/signup" element={<GuestPage>{user ? <Navigate to="/" replace /> : <Signup />}</GuestPage>} />
+      <Route path="/forgot-password" element={<GuestPage>{user ? <Navigate to="/" replace /> : <ForgotPassword />}</GuestPage>} />
+      <Route path="/reset-password" element={<GuestPage>{user ? <Navigate to="/" replace /> : <ResetPassword />}</GuestPage>} />
 
-      <Route path="/" element={<Protected><LazyPage><Dashboard /></LazyPage></Protected>} />
-      <Route path="/bank" element={<Protected><LazyPage><ManageBank /></LazyPage></Protected>} />
-      <Route
-        path="/bank/imports"
-        element={
-          <Protected>
-            <RequirePermission permission="import:execute">
-              <LazyPage><BankImportHistoryPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route
-        path="/cash/imports"
-        element={
-          <Protected>
-            <RequirePermission permission="import:execute">
-              <LazyPage><CashImportHistoryPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route path="/cash" element={<Protected><LazyPage><ManageCash /></LazyPage></Protected>} />
+      <Route element={<Protected />}>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/bank" element={<ManageBank />} />
+        <Route path="/cash" element={<ManageCash />} />
+        <Route path="/bills/inward" element={<BillList direction="inward" />} />
+        <Route path="/bills/inward/party/:agencyId" element={<BillPartyBillsApi />} />
+        <Route path="/bills/inward/:id" element={<BillDetail direction="inward" />} />
+        <Route path="/bills/outward" element={<Navigate to="/bills/inward" replace />} />
+        <Route path="/bills/outward/:id" element={<Navigate to="/bills/inward" replace />} />
+        <Route path="/masters/:key" element={<MasterRoute />} />
+        <Route path="/investors" element={<Navigate to="/investors/profiles" replace />} />
+        <Route path="/investors/profiles" element={<InvestorList />} />
+        <Route path="/investors/investments" element={<InvestmentList />} />
+        <Route path="/investors/investments/:id" element={<InvestmentDetail />} />
+        <Route path="/loans" element={<LoanList />} />
+        <Route path="/loans/:id" element={<LoanDetail />} />
+        <Route path="/settings" element={<Settings />} />
 
-      <Route path="/bills/inward" element={<Protected><LazyPage><BillList key="inward" direction="inward" /></LazyPage></Protected>} />
-      <Route path="/bills/inward/party/:agencyId" element={<Protected><LazyPage><BillPartyBillsApi /></LazyPage></Protected>} />
-      <Route path="/bills/inward/:id" element={<Protected><LazyPage><BillDetail key="inward-detail" direction="inward" /></LazyPage></Protected>} />
-      <Route
-        path="/bills/imports"
-        element={
-          <Protected>
-            <RequirePermission permission="import:execute">
-              <LazyPage><BillImportHistoryPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route path="/bills/outward" element={<Navigate to="/bills/inward" replace />} />
-      <Route path="/bills/outward/:id" element={<Navigate to="/bills/inward" replace />} />
+        <Route element={<RequirePermission permission="import:execute" />}>
+          <Route path="/bank/imports" element={<BankImportHistoryPage />} />
+          <Route path="/cash/imports" element={<CashImportHistoryPage />} />
+          <Route path="/bills/imports" element={<BillImportHistoryPage />} />
+        </Route>
+        <Route element={<RequirePermission permission="auth:manage" />}>
+          <Route path="/admin/users" element={<UsersPage />} />
+        </Route>
+        <Route element={<RequirePermission permission="diagnostics:read" />}>
+          <Route path="/admin/diagnostics" element={<DiagnosticsPage />} />
+        </Route>
 
-      <Route path="/masters/:key" element={<Protected><LazyPage><MasterRoute /></LazyPage></Protected>} />
-
-      <Route path="/investors" element={<Protected><Navigate to="/investors/profiles" replace /></Protected>} />
-      <Route path="/investors/profiles" element={<Protected><LazyPage><InvestorList /></LazyPage></Protected>} />
-      <Route path="/investors/investments" element={<Protected><LazyPage><InvestmentList /></LazyPage></Protected>} />
-      <Route path="/investors/investments/:id" element={<Protected><LazyPage><InvestmentDetail /></LazyPage></Protected>} />
-
-      <Route path="/loans" element={<Protected><LazyPage><LoanList /></LazyPage></Protected>} />
-      <Route path="/loans/:id" element={<Protected><LazyPage><LoanDetail /></LazyPage></Protected>} />
-
-      <Route
-        path="/admin/users"
-        element={
-          <Protected>
-            <RequirePermission permission="auth:manage">
-              <LazyPage><UsersPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-      <Route
-        path="/admin/diagnostics"
-        element={
-          <Protected>
-            <RequirePermission permission="diagnostics:read">
-              <LazyPage><DiagnosticsPage /></LazyPage>
-            </RequirePermission>
-          </Protected>
-        }
-      />
-
-      <Route path="/settings" element={<Protected><LazyPage><Settings /></LazyPage></Protected>} />
-
-      <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
     </Routes>
   )
 }

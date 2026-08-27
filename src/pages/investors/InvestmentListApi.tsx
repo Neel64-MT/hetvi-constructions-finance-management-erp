@@ -86,6 +86,9 @@ export default function InvestmentListApi() {
     void investorsApi.loadAllInvestors()
       .then(setInvestorOptions)
       .catch((e) => void handleAuthError(e))
+    void investorsApi.loadActiveInvestors()
+      .then(setActiveInvestors)
+      .catch((e) => void handleAuthError(e))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load dropdowns once
   }, [])
 

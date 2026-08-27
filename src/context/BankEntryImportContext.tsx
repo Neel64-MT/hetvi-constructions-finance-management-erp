@@ -115,6 +115,13 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
     setSummaryOpen(true)
   }, [toast])
 
+  const applyJobRef = useRef(applyJob)
+  const notifyTerminalRef = useRef(notifyTerminal)
+  const notifyMappingRef = useRef(notifyMapping)
+  applyJobRef.current = applyJob
+  notifyTerminalRef.current = notifyTerminal
+  notifyMappingRef.current = notifyMapping
+
   const trackJob = useCallback((next: BankEntryImportJobDto) => {
     trackingStartedAtRef.current = Date.now()
     notifiedTerminalIdRef.current = null
@@ -146,31 +153,30 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
   // Restore active job after navigation / refresh
   useEffect(() => {
     if (!enabled) {
-      applyJob(null)
+      applyJobRef.current(null)
       return
     }
 
     let cancelled = false
-    const ac = new AbortController()
 
     ;(async () => {
       try {
         const storedId = readStoredBankImportJobId()
         if (storedId) {
           try {
-            const storedJob = await bankEntryImportApi.getBankEntryImportJob(storedId, ac.signal)
+            const storedJob = await bankEntryImportApi.getBankEntryImportJob(storedId)
             if (cancelled) return
             if (isBankImportJobActive(storedJob.status)) {
               trackingStartedAtRef.current = Date.now()
-              applyJob(storedJob)
+              applyJobRef.current(storedJob)
               if (isBankImportNeedsMapping(storedJob.status)) {
-                notifyMapping(storedJob)
+                notifyMappingRef.current(storedJob)
               }
               return
             }
-            applyJob(storedJob)
+            applyJobRef.current(storedJob)
             if (isBankImportJobTerminal(storedJob.status)) {
-              notifyTerminal(storedJob)
+              notifyTerminalRef.current(storedJob)
             }
             return
           } catch (e) {
@@ -181,15 +187,14 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
 
         const active = await bankEntryImportApi.listBankEntryImportJobs(
           { page: 1, limit: 1, status: BANK_IMPORT_ACTIVE_STATUS_QUERY },
-          ac.signal,
         )
         if (cancelled) return
         const first = active.items[0]
         if (first && isBankImportJobActive(first.status)) {
           trackingStartedAtRef.current = Date.now()
-          applyJob(first)
+          applyJobRef.current(first)
           if (isBankImportNeedsMapping(first.status)) {
-            notifyMapping(first)
+            notifyMappingRef.current(first)
           }
         }
       } catch (e) {
@@ -201,9 +206,8 @@ export function BankEntryImportProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true
-      ac.abort()
     }
-  }, [enabled, applyJob, notifyTerminal, notifyMapping, user?.id])
+  }, [enabled, user?.id])
 
   // Visibility-aware polling
   useEffect(() => {

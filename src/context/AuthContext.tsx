@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getCollection, insert, clearLocalBillData, update } from '../data/store'
 import { isApiEnabled } from '../config/env'
 import { apiFetchMe, apiLogin, apiLogout, apiSignup, apiUpdateMe, tryRestoreSession, type AuthUserPayload } from '../api/auth'
@@ -199,7 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => registerSessionExpiredHandler(null)
   }, [])
 
-  const login: AuthContextValue['login'] = async (email, password, rememberMe = true) => {
+  const login = useCallback<AuthContextValue['login']>(async (email, password, rememberMe = true) => {
     if (apiMode) {
       try {
         const data = await apiLogin(email, password, rememberMe)
@@ -219,9 +219,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(authUser)
     persistUser(authUser, rememberMe)
     return { ok: true }
-  }
+  }, [apiMode])
 
-  const signup: AuthContextValue['signup'] = async ({ name, email, password, confirmPassword }) => {
+  const signup = useCallback<AuthContextValue['signup']>(async ({ name, email, password, confirmPassword }) => {
     if (apiMode) {
       try {
         const data = await apiSignup({ name, email, password, confirmPassword })
@@ -253,15 +253,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(authUser)
     persistUser(authUser, true)
     return { ok: true }
-  }
+  }, [apiMode])
 
-  const logout: AuthContextValue['logout'] = async () => {
+  const logout = useCallback(async () => {
     if (apiMode) await apiLogout()
     setUser(null)
     clearStoredUser()
-  }
+  }, [apiMode])
 
-  const updateProfile: AuthContextValue['updateProfile'] = async ({ email }) => {
+  const updateProfile = useCallback<AuthContextValue['updateProfile']>(async ({ email }) => {
     const trimmed = email.trim().toLowerCase()
     if (!trimmed) {
       return { ok: false, error: 'Email is required', fieldErrors: { email: 'Email is required' } }
@@ -297,10 +297,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistUser(authUser, hadRememberMePreference())
     update('users', user.id, { email: trimmed })
     return { ok: true }
-  }
+  }, [apiMode, user])
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ user, bootstrapping, login, signup, logout, updateProfile }),
+    [user, bootstrapping, login, signup, logout, updateProfile],
+  )
 
   return (
-    <AuthContext.Provider value={{ user, bootstrapping, login, signup, logout, updateProfile }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

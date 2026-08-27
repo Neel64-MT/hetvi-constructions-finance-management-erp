@@ -11,8 +11,9 @@ import { useAuth } from '../context/AuthContext'
 import { canWriteMasters } from '../lib/permissions'
 import { useToast } from './Toast'
 import { getCollection, replaceCollection } from '../data/store'
-import type { Employee, SecondarySite, Site, Vendor } from '../types'
+import type { Employee, Investor, SecondarySite, Site, Vendor } from '../types'
 import * as cashEntryImportApi from '../api/resources/cashEntryImport'
+import * as investorsApi from '../api/resources/investors'
 import { isApiEnabled } from '../config/env'
 import { syncMasterLookups } from '../data/masterLookupsSync'
 
@@ -23,7 +24,7 @@ interface CashEntryImportMasterMappingProps {
   onSubmit: (mappings: ResolveMasterMappings) => Promise<void>
 }
 
-type MasterKind = 'site' | 'secondarySite' | 'vendor' | 'employee'
+type MasterKind = 'site' | 'secondarySite' | 'vendor' | 'employee' | 'investor'
 
 type NamedOption = { id: string; name: string; status: string }
 
@@ -48,6 +49,7 @@ export default function CashEntryImportMasterMapping({
   const secondarySites = useCollection('secondarySites')
   const vendors = useCollection('vendors')
   const employees = useCollection('employees')
+  const investors = useCollection('investors')
   const { toast } = useToast()
   const { user } = useAuth()
   const canCreate = canWriteMasters(user)
@@ -56,6 +58,7 @@ export default function CashEntryImportMasterMapping({
   const [secondarySiteSelections, setSecondarySiteSelections] = useState<Record<string, string | null>>({})
   const [vendorSelections, setVendorSelections] = useState<Record<string, string | null>>({})
   const [employeeSelections, setEmployeeSelections] = useState<Record<string, string | null>>({})
+  const [investorSelections, setInvestorSelections] = useState<Record<string, string | null>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [createOpen, setCreateOpen] = useState(false)
   const [createKind, setCreateKind] = useState<MasterKind>('site')
@@ -68,6 +71,7 @@ export default function CashEntryImportMasterMapping({
   const [extraSecondarySites, setExtraSecondarySites] = useState<Array<NamedOption & { siteId?: string }>>([])
   const [extraVendors, setExtraVendors] = useState<NamedOption[]>([])
   const [extraEmployees, setExtraEmployees] = useState<NamedOption[]>([])
+  const [extraInvestors, setExtraInvestors] = useState<NamedOption[]>([])
 
   const totalUnresolved = useMemo(() => countUnresolvedMasters(unresolved), [unresolved])
   const activeSites = useMemo(
@@ -82,6 +86,10 @@ export default function CashEntryImportMasterMapping({
   const employeeOptions = useMemo(
     () => mergeById(employees, extraEmployees),
     [employees, extraEmployees],
+  )
+  const investorOptions = useMemo(
+    () => mergeById(investors as NamedOption[], extraInvestors),
+    [investors, extraInvestors],
   )
   const secondarySiteIdSet = useMemo(
     () => new Set(activeSecondarySites.map((row) => row.id)),
@@ -109,6 +117,23 @@ export default function CashEntryImportMasterMapping({
     if (!isApiEnabled()) return
     void syncMasterLookups()
   }, [])
+
+  useEffect(() => {
+    if (!isApiEnabled()) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const rows = await investorsApi.listActiveInvestors()
+        if (cancelled) return
+        setExtraInvestors(rows.map((r) => ({ id: r.id, name: r.name, status: r.status || 'active' })))
+      } catch {
+        if (!cancelled) toast('Could not load investors', 'warning')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [toast])
 
   const openCreate = (kind: MasterKind, alias: string) => {
     if (!canCreate) {
@@ -146,6 +171,8 @@ export default function CashEntryImportMasterMapping({
       setSecondarySiteSelections((prev) => ({ ...prev, [alias]: id }))
     } else if (kind === 'vendor') {
       setVendorSelections((prev) => ({ ...prev, [alias]: id }))
+    } else if (kind === 'investor') {
+      setInvestorSelections((prev) => ({ ...prev, [alias]: id }))
     } else {
       setEmployeeSelections((prev) => ({ ...prev, [alias]: id }))
     }
@@ -197,6 +224,20 @@ export default function CashEntryImportMasterMapping({
           { id: item.id, name: item.name, status: 'active', createdAt: now } as Vendor,
         ])
       }
+    } else if (kind === 'investor') {
+      const current = getCollection('investors')
+      if (!current.some((i) => i.id === item.id)) {
+        replaceCollection('investors', [
+          ...current,
+          {
+            id: item.id,
+            name: item.name,
+            phone: '',
+            status: 'active',
+            createdAt: now,
+          } as Investor,
+        ])
+      }
     } else {
       const current = getCollection('employees')
       if (!current.some((e) => e.id === item.id)) {
@@ -223,6 +264,8 @@ export default function CashEntryImportMasterMapping({
       setExtraSecondarySites((prev) => mergeById(prev, [{ ...row, siteId: item.siteId }]))
     } else if (kind === 'vendor') {
       setExtraVendors((prev) => mergeById(prev, [row]))
+    } else if (kind === 'investor') {
+      setExtraInvestors((prev) => mergeById(prev, [row]))
     } else {
       setExtraEmployees((prev) => mergeById(prev, [row]))
     }
@@ -264,6 +307,11 @@ export default function CashEntryImportMasterMapping({
         rememberCreated('vendor', created)
         ensureInStore('vendor', created)
         assign('vendor', createAlias, created.id)
+      } else if (createKind === 'investor') {
+        const created = await cashEntryImportApi.createCashImportInvestor(name)
+        rememberCreated('investor', created)
+        ensureInStore('investor', created)
+        assign('investor', createAlias, created.id)
       } else {
         const created = await cashEntryImportApi.createCashImportEmployee(name)
         rememberCreated('employee', created)
@@ -288,6 +336,7 @@ export default function CashEntryImportMasterMapping({
     const secondarySiteMappings: { alias: string; secondarySiteId: string }[] = []
     const vendorMappings: { alias: string; vendorId: string }[] = []
     const employeeMappings: { alias: string; employeeId: string }[] = []
+    const investorMappings: { alias: string; investorId: string }[] = []
 
     for (const u of unresolved.sites) {
       const selectedId = siteSelections[u.alias]
@@ -313,11 +362,22 @@ export default function CashEntryImportMasterMapping({
       if (!employeeId) nextErrors[`employee:${u.alias}`] = 'Select an employee'
       else employeeMappings.push({ alias: u.alias, employeeId })
     }
+    for (const u of unresolved.investors ?? []) {
+      const investorId = investorSelections[u.alias]
+      if (!investorId) nextErrors[`investor:${u.alias}`] = 'Select an investor'
+      else investorMappings.push({ alias: u.alias, investorId })
+    }
 
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    await onSubmit({ siteMappings, secondarySiteMappings, vendorMappings, employeeMappings })
+    await onSubmit({
+      siteMappings,
+      secondarySiteMappings,
+      vendorMappings,
+      employeeMappings,
+      investorMappings,
+    })
   }
 
   if (totalUnresolved === 0) {
@@ -443,6 +503,16 @@ export default function CashEntryImportMasterMapping({
               setEmployeeSelections((prev) => ({ ...prev, [alias]: id }))
             },
           )}
+          {renderGroup(
+            'investor',
+            'Investor',
+            unresolved.investors ?? [],
+            investorOptions,
+            investorSelections,
+            (alias, id) => {
+              setInvestorSelections((prev) => ({ ...prev, [alias]: id }))
+            },
+          )}
         </div>
       </div>
       <button
@@ -461,11 +531,13 @@ export default function CashEntryImportMasterMapping({
             ? 'Create Vendor'
             : createKind === 'employee'
               ? 'Create Employee'
-              : createIsMainSite
-                ? 'Create Main Site'
-                : createKind === 'secondarySite'
-                  ? 'Create Reference Site'
-                  : 'Create Site'
+              : createKind === 'investor'
+                ? 'Create Investor'
+                : createIsMainSite
+                  ? 'Create Main Site'
+                  : createKind === 'secondarySite'
+                    ? 'Create Reference Site'
+                    : 'Create Site'
         }
         subtitle={`For Excel alias “${createAlias}”`}
         onClose={() => setCreateOpen(false)}
