@@ -23,8 +23,10 @@ describe('bankEntryImportPoll helpers', () => {
     expect(isBankImportJobActive('processing')).toBe(true)
     expect(isBankImportJobActive('needs_bank_mapping')).toBe(true)
     expect(isBankImportJobActive('needs_master_mapping')).toBe(true)
+    expect(isBankImportJobActive('needs_category_mapping')).toBe(true)
     expect(isBankImportNeedsMapping('needs_bank_mapping')).toBe(true)
     expect(isBankImportNeedsMapping('needs_master_mapping')).toBe(true)
+    expect(isBankImportNeedsMapping('needs_category_mapping')).toBe(true)
     expect(isBankImportJobActive('completed')).toBe(false)
     expect(isBankImportJobTerminal('partial')).toBe(true)
     expect(isBankImportJobTerminal('failed')).toBe(true)
@@ -38,6 +40,9 @@ describe('bankEntryImportPoll helpers', () => {
     expect(bankImportPollIntervalMs(start, undefined, start + 29_999)).toBe(BANK_IMPORT_POLL_FAST_MS)
     expect(bankImportPollIntervalMs(start, undefined, start + 30_000)).toBe(BANK_IMPORT_POLL_SLOW_MS)
     expect(bankImportPollIntervalMs(start, 'needs_bank_mapping', start + 1_000)).toBe(
+      BANK_IMPORT_POLL_MAPPING_MS,
+    )
+    expect(bankImportPollIntervalMs(start, 'needs_category_mapping', start + 1_000)).toBe(
       BANK_IMPORT_POLL_MAPPING_MS,
     )
   })
@@ -61,7 +66,15 @@ describe('bankEntryImportPoll helpers', () => {
       successCount: 0,
       skippedCount: 0,
       failedCount: 0,
-    })).toMatch(/Party Name mapping/)
+    })).toMatch(/investor mapping|Party/)
+    expect(bankImportSummaryMessage({
+      status: 'needs_category_mapping',
+      successCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      unresolvedCategories: [{ alias: 'Salary' }],
+      unresolvedSubCategories: [{ particularAlias: 'Salary', alias: 'Staff Salary' }],
+    })).toMatch(/Particular → Expense Category/)
     expect(bankImportSummaryMessage({
       status: 'failed',
       successCount: 0,

@@ -43,7 +43,7 @@ export async function validateCashEntryImportWorkbook(file: File): Promise<strin
 
     const found = headers.map(normalizeCashImportHeader).filter(Boolean)
     const missing = CASH_ENTRY_IMPORT_HEADERS.filter(
-      (expected) => !cashImportHeaderPresent(expected, found),
+      (expected) => expected !== 'Type' && !cashImportHeaderPresent(expected, found),
     )
     if (missing.length) {
       return `This file does not match the Cash Payment Register format. Missing columns: ${missing.join(', ')}. Download the template for the correct layout.`

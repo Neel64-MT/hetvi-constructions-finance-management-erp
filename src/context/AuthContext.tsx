@@ -1,11 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { getCollection, insert, clearLocalBillData } from '../data/store'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { getCollection, insert, clearLocalBillData, update } from '../data/store'
 import { isApiEnabled } from '../config/env'
-import { apiFetchMe, apiLogin, apiLogout, apiSignup, tryRestoreSession, type AuthUserPayload } from '../api/auth'
+import { apiFetchMe, apiLogin, apiLogout, apiSignup, apiUpdateMe, tryRestoreSession, type AuthUserPayload } from '../api/auth'
 import { registerSessionExpiredHandler } from '../api/sessionEvents'
 import { ApiError } from '../api/client'
 import { syncMasterLookups } from '../data/masterLookupsSync'
-import { messageFromApi, loginErrorMessage } from '../lib/apiErrors'
+import { messageFromApi, loginErrorMessage, fieldErrorsFromApi } from '../lib/apiErrors'
 
 interface AuthUser {
   id: string
@@ -26,6 +26,8 @@ interface AuthContextValue {
     confirmPassword: string
   }) => Promise<{ ok: boolean; error?: string }>
   logout: () => Promise<void>
+  /** Update signed-in user profile fields (email) and refresh local session. */
+  updateProfile: (input: { email: string }) => Promise<{ ok: boolean; error?: string; fieldErrors?: Record<string, string> }>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -172,12 +174,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (restored) {
         let authUser = toAuthUser(restored)
         authUser = await hydrateUserFromApi(authUser)
+        if (cancelled) return
         setUser(authUser)
         persistUser(authUser, rememberMe)
         clearLocalBillData()
-        await syncMasterLookups()
+        try {
+          await syncMasterLookups()
+        } catch {
+          // Lookups failure must not drop an otherwise valid session
+        }
       }
-      setBootstrapping(false)
+      if (!cancelled) setBootstrapping(false)
     })()
     return () => {
       cancelled = true
@@ -192,7 +199,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => registerSessionExpiredHandler(null)
   }, [])
 
-  const login: AuthContextValue['login'] = async (email, password, rememberMe = true) => {
+  const login = useCallback<AuthContextValue['login']>(async (email, password, rememberMe = true) => {
     if (apiMode) {
       try {
         const data = await apiLogin(email, password, rememberMe)
@@ -212,9 +219,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(authUser)
     persistUser(authUser, rememberMe)
     return { ok: true }
-  }
+  }, [apiMode])
 
-  const signup: AuthContextValue['signup'] = async ({ name, email, password, confirmPassword }) => {
+  const signup = useCallback<AuthContextValue['signup']>(async ({ name, email, password, confirmPassword }) => {
     if (apiMode) {
       try {
         const data = await apiSignup({ name, email, password, confirmPassword })
@@ -246,16 +253,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(authUser)
     persistUser(authUser, true)
     return { ok: true }
-  }
+  }, [apiMode])
 
-  const logout: AuthContextValue['logout'] = async () => {
+  const logout = useCallback(async () => {
     if (apiMode) await apiLogout()
     setUser(null)
     clearStoredUser()
-  }
+  }, [apiMode])
+
+  const updateProfile = useCallback<AuthContextValue['updateProfile']>(async ({ email }) => {
+    const trimmed = email.trim().toLowerCase()
+    if (!trimmed) {
+      return { ok: false, error: 'Email is required', fieldErrors: { email: 'Email is required' } }
+    }
+    if (apiMode) {
+      try {
+        const updated = await apiUpdateMe({ email: trimmed })
+        const authUser = toAuthUser(updated)
+        setUser(authUser)
+        persistUser(authUser, hadRememberMePreference())
+        return { ok: true }
+      } catch (e) {
+        return {
+          ok: false,
+          error: messageFromApi(e, 'Failed to update email'),
+          fieldErrors: fieldErrorsFromApi(e),
+        }
+      }
+    }
+    if (!user) return { ok: false, error: 'Not signed in' }
+    const taken = getCollection('users').some(
+      (u) => u.id !== user.id && u.email.toLowerCase() === trimmed,
+    )
+    if (taken) {
+      return {
+        ok: false,
+        error: 'This email is already taken by another user',
+        fieldErrors: { email: 'This email is already taken by another user' },
+      }
+    }
+    const authUser: AuthUser = { ...user, email: trimmed }
+    setUser(authUser)
+    persistUser(authUser, hadRememberMePreference())
+    update('users', user.id, { email: trimmed })
+    return { ok: true }
+  }, [apiMode, user])
+
+  const value = useMemo<AuthContextValue>(
+    () => ({ user, bootstrapping, login, signup, logout, updateProfile }),
+    [user, bootstrapping, login, signup, logout, updateProfile],
+  )
 
   return (
-    <AuthContext.Provider value={{ user, bootstrapping, login, signup, logout }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   )

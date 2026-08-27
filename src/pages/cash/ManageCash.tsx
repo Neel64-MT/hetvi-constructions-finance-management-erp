@@ -25,13 +25,13 @@ import CashEntryForm, { type CashForm } from './CashEntryForm'
 
 const emptyForm = (): CashForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, flowType: 'income',
-  categoryId: null, subCategoryId: null, vendorId: null, siteId: null, refSiteId: null,
+  categoryId: null, subCategoryId: null, subCategoryIds: [], vendorId: null, siteId: null, refSiteId: null,
   receiverEmployeeId: null, paymentByEmployeeId: null, capexOpex: 'other', notes: '', source: 'manual',
   refundApply: false,
 })
 
 const CASH_EDIT_KEYS = [
-  'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId',
+  'date', 'title', 'entryType', 'amount', 'flowType', 'categoryId', 'subCategoryId', 'subCategoryIds',
   'vendorId', 'siteId', 'refSiteId', 'receiverEmployeeId', 'paymentByEmployeeId', 'capexOpex', 'notes',
   'refundApply',
 ]
@@ -91,7 +91,11 @@ function ManageCashLocal() {
       .filter((e) => !debouncedFilters.receiverEmployeeId || e.receiverEmployeeId === debouncedFilters.receiverEmployeeId)
       .filter((e) => !debouncedFilters.paymentByEmployeeId || e.paymentByEmployeeId === debouncedFilters.paymentByEmployeeId)
       .filter((e) => !debouncedFilters.flowType || e.flowType === debouncedFilters.flowType)
-      .filter((e) => !debouncedFilters.subCategoryId || e.subCategoryId === debouncedFilters.subCategoryId)
+      .filter((e) =>
+        !debouncedFilters.subCategoryId ||
+        e.subCategoryId === debouncedFilters.subCategoryId ||
+        e.subCategoryIds?.includes(debouncedFilters.subCategoryId),
+      )
       .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
       .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
       .filter((e) => !debouncedFilters.to || e.date <= debouncedFilters.to)

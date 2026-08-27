@@ -48,7 +48,7 @@ export default function Login() {
 
   return (
     <AuthShell>
-      <form className="login-card" onSubmit={submit}>
+      <form className="login-card" onSubmit={submit} autoComplete="off">
         <h2>Welcome back</h2>
         <p className="muted">Sign in to your finance workspace.</p>
 
@@ -63,24 +63,26 @@ export default function Login() {
             <input
               className="input"
               type="email"
-              autoComplete="email"
+              name="email"
+              autoComplete="off"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value)
                 if (error) setError('')
               }}
-              placeholder="you@company.com"
+              placeholder=""
             />
           </Field>
           <Field label="Password" required>
             <PasswordInput
-              autoComplete="current-password"
+              name="password"
+              autoComplete="new-password"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
                 if (error) setError('')
               }}
-              placeholder="••••••••"
+              placeholder=""
             />
           </Field>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

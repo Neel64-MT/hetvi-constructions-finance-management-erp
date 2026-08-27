@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Search, ChevronLeft, ChevronRight, FileDown, ChevronUp, ChevronDown } from 'lucide-react'
 import { EmptyState } from './ui'
 import { downloadSheet } from '../lib/excel'
@@ -26,6 +26,8 @@ export interface Column<T> {
   render: (row: T) => ReactNode
   align?: 'left' | 'right'
   className?: string
+  /** Fixed column width (px number or CSS length). Keeps layout stable across rows/pages. */
+  width?: number | string
   sortable?: boolean
   /** Value used for client-side sorting. Required when sortable is true. */
   sortValue?: (row: T) => string | number | null | undefined
@@ -53,6 +55,8 @@ interface DataTableProps<T> {
   onPageSizeChange?: (size: number) => void
   emptyTitle?: string
   emptyDesc?: string
+  /** Rendered before the search box (e.g. parent filter on master pages). */
+  toolbarStart?: ReactNode
   toolbarRight?: ReactNode
   rowKey?: (row: T) => string
   exportConfig?: ExportConfig<T>
@@ -77,6 +81,8 @@ interface DataTableProps<T> {
   selectedKeys?: string[]
   onSelectedKeysChange?: (keys: string[]) => void
   isRowSelectable?: (row: T) => boolean
+  /** When set, entire row is clickable (keyboard: Enter / Space). */
+  onRowClick?: (row: T) => void
 }
 
 function SelectAllCheckbox({
@@ -111,11 +117,12 @@ export default function DataTable<T>({
   columns, rows, searchText, searchPlaceholder = 'Search…',
   searchQuery: controlledQuery, onSearchChange, pageSize: pageSizeProp = 10,
   onPageSizeChange,
-  emptyTitle, emptyDesc, toolbarRight, rowKey, exportConfig,
+  emptyTitle, emptyDesc, toolbarStart, toolbarRight, rowKey, exportConfig,
   fetchExportRows, serverExport: preferServerExport = true, onExport,
   serverSide, total: serverTotal, page: serverPage, onPageChange, loading: _loading,
   sortBy: controlledSortBy, sortOrder: controlledSortOrder, onSortChange,
   selectable, selectedKeys = [], onSelectedKeysChange, isRowSelectable,
+  onRowClick,
 }: DataTableProps<T>) {
   const { toast } = useToast()
   const [internalQuery, setInternalQuery] = useState('')
@@ -288,23 +295,34 @@ export default function DataTable<T>({
   }
 
   const showSearch = !!(searchText || isControlled)
-  const showToolbar = !!(showSearch || toolbarRight || exportConfig || onExport || selectable)
+  const showToolbar = !!(showSearch || toolbarStart || toolbarRight || exportConfig || onExport || selectable)
+
+  const colStyle = (c: Column<T>): CSSProperties | undefined => {
+    if (c.width == null) return undefined
+    const w = typeof c.width === 'number' ? `${c.width}px` : c.width
+    return { width: w, maxWidth: w }
+  }
+
+  const fixedLayout = columns.some((c) => c.width != null)
 
   return (
     <div>
       {showToolbar && (
         <div className="table-toolbar">
-          {showSearch ? (
-            <div className="search-box">
-              <Search size={15} />
-              <input
-                value={query}
-                placeholder={searchPlaceholder}
-                onChange={(e) => { setQuery(e.target.value); if (!serverSide) goPage(1); else onPageChange?.(1) }}
-              />
-            </div>
-          ) : <span />}
-          <div className="row" style={{ gap: 8, marginLeft: 'auto' }}>
+          <div className="table-toolbar__start">
+            {toolbarStart}
+            {showSearch ? (
+              <div className="search-box table-toolbar__search">
+                <Search size={15} />
+                <input
+                  value={query}
+                  placeholder={searchPlaceholder}
+                  onChange={(e) => { setQuery(e.target.value); if (!serverSide) goPage(1); else onPageChange?.(1) }}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div className="table-toolbar__end">
             {toolbarRight}
             {(exportConfig || onExport) && (
               <button
@@ -327,7 +345,7 @@ export default function DataTable<T>({
       ) : (
         <>
           <div className="table-wrap">
-            <table className="table">
+            <table className={`table${fixedLayout ? ' table--fixed' : ''}`}>
               <thead>
                 <tr>
                   {selectable && (
@@ -343,7 +361,13 @@ export default function DataTable<T>({
                   {columns.map((c) => (
                     <th
                       key={c.key}
-                      className={`${c.align === 'right' ? 'num' : ''}${c.sortable ? ' sortable' : ''}${activeSortBy === c.key ? ' is-sorted' : ''}`}
+                      className={[
+                        c.align === 'right' ? 'num' : '',
+                        c.sortable ? 'sortable' : '',
+                        activeSortBy === c.key ? 'is-sorted' : '',
+                        c.className ?? '',
+                      ].filter(Boolean).join(' ')}
+                      style={colStyle(c)}
                       aria-sort={
                         c.sortable && activeSortBy === c.key
                           ? activeSortOrder === 'asc' ? 'ascending' : 'descending'
@@ -370,8 +394,25 @@ export default function DataTable<T>({
                 {pageRows.map((r, i) => {
                   const key = rowKey ? rowKey(r) : String(i)
                   const canSelect = Boolean(selectable && rowKey && (isRowSelectable ? isRowSelectable(r) : true))
+                  const clickable = Boolean(onRowClick)
                   return (
-                    <tr key={key}>
+                    <tr
+                      key={key}
+                      className={clickable ? 'table-row--clickable' : undefined}
+                      role={clickable ? 'button' : undefined}
+                      tabIndex={clickable ? 0 : undefined}
+                      onClick={clickable ? () => onRowClick?.(r) : undefined}
+                      onKeyDown={
+                        clickable
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                onRowClick?.(r)
+                              }
+                            }
+                          : undefined
+                      }
+                    >
                       {selectable && (
                         <td className="check">
                           <input
@@ -389,7 +430,11 @@ export default function DataTable<T>({
                         </td>
                       )}
                       {columns.map((c) => (
-                        <td key={c.key} className={`${c.align === 'right' ? 'num' : ''} ${c.className ?? ''}`}>
+                        <td
+                          key={c.key}
+                          className={[c.align === 'right' ? 'num' : '', c.className ?? ''].filter(Boolean).join(' ')}
+                          style={colStyle(c)}
+                        >
                           {c.render(r)}
                         </td>
                       ))}

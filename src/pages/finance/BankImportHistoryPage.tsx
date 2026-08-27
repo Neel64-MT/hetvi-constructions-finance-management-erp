@@ -32,7 +32,7 @@ function formatDateTime(iso?: string | null): string {
 function statusKind(status: BankEntryImportJobStatus): 'active' | 'inactive' | 'capex' | 'opex' | 'other' {
   if (status === 'completed') return 'active'
   if (status === 'processing' || status === 'queued') return 'capex'
-  if (status === 'needs_bank_mapping') return 'opex'
+  if (status === 'needs_bank_mapping' || status === 'needs_master_mapping' || status === 'needs_category_mapping') return 'opex'
   if (status === 'partial') return 'opex'
   if (status === 'failed' || status === 'cancelled') return 'inactive'
   return 'other'
@@ -214,6 +214,21 @@ function BankImportHistoryContent() {
               <Play size={15} />
             </button>
           )}
+          {(r.status === 'needs_master_mapping' || r.status === 'needs_category_mapping') && canWrite && (
+            <button
+              type="button"
+              className="icon-btn"
+              title={
+                r.status === 'needs_category_mapping'
+                  ? 'Map Expense Categories'
+                  : 'Map Party Names'
+              }
+              disabled={busyId === r.jobId}
+              onClick={() => onOpenMapping(r)}
+            >
+              <Play size={15} />
+            </button>
+          )}
           {(r.errorReportAvailable || r.logFileId) && (
             <button
               type="button"
@@ -261,8 +276,10 @@ function BankImportHistoryContent() {
             onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">All</option>
-            <option value="queued,processing,needs_bank_mapping">Running / mapping</option>
+            <option value="queued,processing,needs_bank_mapping,needs_master_mapping,needs_category_mapping">Running / mapping</option>
             <option value="needs_bank_mapping">Needs bank mapping</option>
+            <option value="needs_master_mapping">Needs party mapping</option>
+            <option value="needs_category_mapping">Needs category mapping</option>
             <option value="completed">Completed</option>
             <option value="partial">Partial</option>
             <option value="failed">Failed</option>

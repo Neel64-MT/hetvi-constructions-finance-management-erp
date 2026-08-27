@@ -6,11 +6,13 @@ import {
   FileSpreadsheet,
   Loader2,
   Play,
+  Plus,
   RefreshCw,
   X,
 } from 'lucide-react'
 import Modal from './Modal'
 import BillImportAgencyMapping from './BillImportAgencyMapping'
+import CreateImportPartyModal from './CreateImportPartyModal'
 import { useBillImport } from '../context/BillImportContext'
 import {
   BILL_IMPORT_AUTO_DISMISS_MS,
@@ -25,8 +27,10 @@ import {
 } from '../api/billImportTypes'
 import * as billImportApi from '../api/resources/billImport'
 import { sanitizeImportErrorMessage } from '../lib/apiErrors'
-import { canWriteBills } from '../lib/permissions'
+import { isMissingPartyMasterError, partyNameFromImportRaw } from '../lib/importPartyMaster'
+import { canWriteBills, canWriteMasters } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
+import { useToast } from './Toast'
 
 function shouldShowProgressPill(status: BillImportJobStatus): boolean {
   return isBillImportNeedsMapping(status) || isBillImportJobTerminal(status)
@@ -72,15 +76,20 @@ export default function BillImportProgress() {
   const [busy, setBusy] = useState(false)
   const [failedRows, setFailedRows] = useState<BillImportRowDto[]>([])
   const [rowsLoading, setRowsLoading] = useState(false)
+  const [createPartyName, setCreatePartyName] = useState<string | null>(null)
   const canWrite = canWriteBills(user)
+  const canCreateParty = canWriteMasters(user)
+  const { toast } = useToast()
 
   useEffect(() => {
     if (!job || !isBillImportJobTerminal(job.status) || historyPreview) return
+    if (job.failedCount > 0) return
+    if (summaryOpen) return
     const timer = window.setTimeout(() => {
       clearJob()
     }, BILL_IMPORT_AUTO_DISMISS_MS)
     return () => window.clearTimeout(timer)
-  }, [job?.jobId, job?.status, historyPreview, clearJob])
+  }, [job?.jobId, job?.status, job?.failedCount, summaryOpen, historyPreview, clearJob])
 
   useEffect(() => {
     if (!summaryOpen || !job?.jobId || job.failedCount <= 0 || isBillImportNeedsMapping(job.status)) {
@@ -117,6 +126,14 @@ export default function BillImportProgress() {
   const showRowCounts = !needsMapping
   const jobError = !needsMapping ? defaultJobError(job) : null
   const showFailedTable = !needsMapping && job.failedCount > 0
+
+  const openCreateParty = (row: BillImportRowDto) => {
+    if (!canCreateParty) {
+      toast('You do not have permission to create agencies or vendors', 'error')
+      return
+    }
+    setCreatePartyName(partyNameFromImportRaw(row.raw) || rawCell(row.raw, 'party') || 'New party')
+  }
 
   const onCancel = async () => {
     setBusy(true)
@@ -368,6 +385,7 @@ export default function BillImportProgress() {
                       <th>Date</th>
                       <th>Field</th>
                       <th>Error</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
@@ -380,6 +398,19 @@ export default function BillImportProgress() {
                         <td>{rawCell(row.raw, 'date')}</td>
                         <td>{row.field || '—'}</td>
                         <td style={{ color: 'var(--red)', minWidth: 160 }}>{row.reason || '—'}</td>
+                        <td>
+                          {isMissingPartyMasterError(row.reason) && (
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              disabled={busy}
+                              title="Create this Party Name in Agency and Vendor master"
+                              onClick={() => openCreateParty(row)}
+                            >
+                              <Plus size={14} /> Create
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -404,6 +435,17 @@ export default function BillImportProgress() {
           </div>
         )}
       </Modal>
+
+      {canCreateParty && (
+        <CreateImportPartyModal
+          open={createPartyName != null}
+          initialName={createPartyName ?? ''}
+          onClose={() => setCreatePartyName(null)}
+          onCreated={() => {
+            toast('Party created. Click Retry failed to import the row.', 'info')
+          }}
+        />
+      )}
     </>
   )
 }

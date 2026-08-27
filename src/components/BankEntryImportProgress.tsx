@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,20 +6,29 @@ import {
   FileSpreadsheet,
   Loader2,
   Play,
+  Plus,
   RefreshCw,
   X,
 } from 'lucide-react'
 import Modal from './Modal'
 import BankEntryImportBankMapping from './BankEntryImportBankMapping'
 import BankEntryImportVendorMapping from './BankEntryImportVendorMapping'
+import BankEntryImportInvestorMapping from './BankEntryImportInvestorMapping'
+import BankEntryImportCategoryMapping from './BankEntryImportCategoryMapping'
+import CreateImportPartyModal from './CreateImportPartyModal'
 import { useBankEntryImport } from '../context/BankEntryImportContext'
 import {
+  BANK_IMPORT_AUTO_DISMISS_MS,
   bankImportStatusLabel,
   isBankImportJobTerminal,
   isBankImportNeedsMapping,
 } from '../lib/bankEntryImportPoll'
-import { canWriteFinance } from '../lib/permissions'
+import { isMissingPartyMasterError, partyNameFromImportRaw } from '../lib/importPartyMaster'
+import { canWriteFinance, canWriteMasters } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
+import type { BankEntryImportRowDto } from '../api/bankEntryImportTypes'
+import * as bankEntryImportApi from '../api/resources/bankEntryImport'
+import { useToast } from './Toast'
 
 export default function BankEntryImportProgress() {
   const { user } = useAuth()
@@ -32,11 +41,52 @@ export default function BankEntryImportProgress() {
     resumeActiveJob,
     resolveAndResume,
     resolveVendorsAndResume,
+    resolveCategoriesAndResume,
     downloadImportLog,
     clearJob,
   } = useBankEntryImport()
   const [busy, setBusy] = useState(false)
+  const [failedRows, setFailedRows] = useState<BankEntryImportRowDto[]>([])
+  const [rowsLoading, setRowsLoading] = useState(false)
+  const [createPartyName, setCreatePartyName] = useState<string | null>(null)
   const canWrite = canWriteFinance(user)
+  const canCreateParty = canWriteMasters(user)
+  const { toast } = useToast()
+
+  useEffect(() => {
+    if (!job) return
+    if (job.failedCount > 0) return
+    if (summaryOpen) return
+    // Success-style terminal banners (Completed / Completed with errors) auto-dismiss.
+    if (job.status !== 'completed' && job.status !== 'partial') return
+    const timer = window.setTimeout(() => {
+      clearJob()
+    }, BANK_IMPORT_AUTO_DISMISS_MS)
+    return () => window.clearTimeout(timer)
+  }, [job?.jobId, job?.status, job?.failedCount, summaryOpen, clearJob])
+
+  useEffect(() => {
+    if (!summaryOpen || !job?.jobId || job.failedCount <= 0 || isBankImportNeedsMapping(job.status)) {
+      setFailedRows([])
+      return
+    }
+    let cancelled = false
+    setRowsLoading(true)
+    void bankEntryImportApi
+      .listBankEntryImportRows(job.jobId, { status: 'failed', page: 1, limit: 100 })
+      .then((result) => {
+        if (!cancelled) setFailedRows(result.items)
+      })
+      .catch(() => {
+        if (!cancelled) setFailedRows([])
+      })
+      .finally(() => {
+        if (!cancelled) setRowsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [summaryOpen, job?.jobId, job?.failedCount, job?.status])
 
   if (!job) return null
 
@@ -44,10 +94,33 @@ export default function BankEntryImportProgress() {
   const needsMapping = isBankImportNeedsMapping(job.status)
   const needsBankMapping = job.status === 'needs_bank_mapping'
   const needsVendorMapping = job.status === 'needs_master_mapping'
+  const needsCategoryMapping = job.status === 'needs_category_mapping'
   const statusLabel = bankImportStatusLabel(job.status)
   const unresolved = job.unresolvedBanks ?? []
-  const unresolvedVendors = (job.unresolvedVendors ?? [])
+  const unresolvedVendors = job.unresolvedVendors ?? []
+  const unresolvedInvestors = job.unresolvedInvestors ?? []
+  const unresolvedCategories = job.unresolvedCategories ?? []
+  const unresolvedSubCategories = job.unresolvedSubCategories ?? []
+  const canShowResume =
+    job.canResume &&
+    canWrite &&
+    (!needsBankMapping || unresolved.length === 0) &&
+    (!needsVendorMapping ||
+      ((job.unresolvedVendors?.length ?? 0) === 0 &&
+        (job.unresolvedSecondarySites?.length ?? 0) === 0 &&
+        (job.unresolvedInvestors?.length ?? 0) === 0)) &&
+    (!needsCategoryMapping ||
+      (unresolvedCategories.length === 0 && unresolvedSubCategories.length === 0))
   const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
+  const showFailedTable = !needsMapping && job.failedCount > 0
+
+  const openCreateParty = (row: BankEntryImportRowDto) => {
+    if (!canCreateParty) {
+      toast('You do not have permission to create agencies or vendors', 'error')
+      return
+    }
+    setCreatePartyName(partyNameFromImportRaw(row.raw) || 'New party')
+  }
 
   const onCancel = async () => {
     setBusy(true)
@@ -95,12 +168,32 @@ export default function BankEntryImportProgress() {
   }
 
   const onResolveVendors = async (payload: {
-    mappings: { alias: string; vendorId: string }[]
+    mappings?: { alias: string; vendorId: string }[]
     secondarySiteMappings?: { alias: string; secondarySiteId: string }[]
+    investorMappings?: { alias: string; investorId: string }[]
   }) => {
     setBusy(true)
     try {
       await resolveVendorsAndResume(payload)
+    } catch {
+      /* toasted */
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onResolveCategories = async (payload: {
+    categoryMappings: { alias: string; categoryId: string }[]
+    subCategoryMappings: {
+      particularAlias: string
+      alias: string
+      categoryId: string
+      subCategoryId: string
+    }[]
+  }) => {
+    setBusy(true)
+    try {
+      await resolveCategoriesAndResume(payload)
     } catch {
       /* toasted */
     } finally {
@@ -142,8 +235,12 @@ export default function BankEntryImportProgress() {
             {job.bankName ? ` · ${job.bankName}` : ''}
             {needsBankMapping && unresolved.length > 0
               ? ` · ${unresolved.length} Bank Type(s) to map`
-              : needsVendorMapping && unresolvedVendors.length > 0
-              ? ` · ${unresolvedVendors.length} Party Name(s) to map`
+              : needsVendorMapping &&
+                  (unresolvedVendors.length > 0 || unresolvedInvestors.length > 0)
+              ? ` · ${unresolvedVendors.length + unresolvedInvestors.length} Party Name(s) to map`
+              : needsCategoryMapping &&
+                  (unresolvedCategories.length > 0 || unresolvedSubCategories.length > 0)
+                ? ` · ${unresolvedCategories.length + unresolvedSubCategories.length} category value(s) to map`
               : ''}
           </div>
           <div className="bank-import-progress__bar">
@@ -170,7 +267,7 @@ export default function BankEntryImportProgress() {
               disabled={busy}
               onClick={() => setSummaryOpen(true)}
             >
-              Map banks
+              {needsBankMapping ? 'Map banks' : needsVendorMapping ? 'Map parties' : 'Map categories'}
             </button>
           )}
           {job.canCancel && canWrite && (
@@ -199,15 +296,25 @@ export default function BankEntryImportProgress() {
 
       <Modal
         open={summaryOpen}
-        title={needsBankMapping ? 'Map Bank Types' : needsVendorMapping ? 'Map Party Names' : 'Bank import'}
+        title={
+          needsBankMapping
+            ? 'Map Bank Types'
+            : needsVendorMapping
+              ? 'Map Party Names'
+              : needsCategoryMapping
+                ? 'Map Expense Categories'
+                : 'Bank import'
+        }
         subtitle={
           needsBankMapping
             ? 'Select an existing bank or create a new one for each unmatched Bank Type'
             : needsVendorMapping
-            ? 'Map each Party Name to a vendor or create a new vendor'
-            : statusLabel
+              ? 'Map each Party Name to a vendor or create a new vendor'
+              : needsCategoryMapping
+                ? 'Map Excel Particular and Details-T to Expense Category and Sub Category'
+                : statusLabel
         }
-        size={needsMapping ? 'lg' : 'md'}
+        size={needsMapping || showFailedTable ? 'lg' : 'md'}
         onClose={() => setSummaryOpen(false)}
         footer={
           <div className="row row--between" style={{ width: '100%' }}>
@@ -223,7 +330,7 @@ export default function BankEntryImportProgress() {
                   <Download size={15} /> Download import log
                 </button>
               )}
-              {job.canResume && unresolved.length === 0 && canWrite && (
+              {canShowResume && (
                 <button
                   type="button"
                   className="btn btn--primary"
@@ -280,6 +387,59 @@ export default function BankEntryImportProgress() {
           </div>
         )}
 
+        {showFailedTable && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
+              Failed rows
+              {failedRows.length > 0 && failedRows.length < job.failedCount
+                ? ` (showing ${failedRows.length} of ${job.failedCount})`
+                : ''}
+            </div>
+            {rowsLoading ? (
+              <div className="muted" style={{ fontSize: 13 }}>Loading failed rows…</div>
+            ) : failedRows.length === 0 ? (
+              <div className="muted" style={{ fontSize: 13 }}>
+                No row details available. Download the import log for Excel Row and Reason.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto', maxHeight: 320, border: '1px solid var(--border)', borderRadius: 8 }}>
+                <table className="table" style={{ margin: 0, fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>Excel Row</th>
+                      <th>Party</th>
+                      <th>Error</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {failedRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="mono">{row.excelRow || '—'}</td>
+                        <td>{partyNameFromImportRaw(row.raw) || '—'}</td>
+                        <td style={{ color: 'var(--red)', minWidth: 200 }}>{row.reason || '—'}</td>
+                        <td>
+                          {isMissingPartyMasterError(row.reason) && (
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              disabled={busy}
+                              title="Create this Party Name in Agency and Vendor master"
+                              onClick={() => openCreateParty(row)}
+                            >
+                              <Plus size={14} /> Create
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
         {needsBankMapping && canWrite && (
           <BankEntryImportBankMapping
             unresolvedBanks={unresolved}
@@ -289,21 +449,48 @@ export default function BankEntryImportProgress() {
         )}
 
         {needsVendorMapping && canWrite && (
-          <BankEntryImportVendorMapping
-            unresolvedVendors={unresolvedVendors}
-            unresolvedSecondarySites={job.unresolvedSecondarySites ?? []}
+          <>
+            <BankEntryImportVendorMapping
+              unresolvedVendors={unresolvedVendors}
+              unresolvedSecondarySites={job.unresolvedSecondarySites ?? []}
+              busy={busy}
+              onSubmit={onResolveVendors}
+            />
+            <BankEntryImportInvestorMapping
+              unresolvedInvestors={unresolvedInvestors}
+              busy={busy}
+              onSubmit={onResolveVendors}
+            />
+          </>
+        )}
+
+        {needsCategoryMapping && canWrite && (
+          <BankEntryImportCategoryMapping
+            unresolvedCategories={unresolvedCategories}
+            unresolvedSubCategories={unresolvedSubCategories}
             busy={busy}
-            onSubmit={onResolveVendors}
+            onSubmit={onResolveCategories}
           />
         )}
 
         {needsMapping && !canWrite && (
           <div className="row" style={{ gap: 6, color: 'var(--orange)', fontSize: 13 }}>
             <AlertTriangle size={15} />
-            This import is waiting for bank mapping. You need write access to map Bank Types.
+            This import is waiting for mapping. You need write access to map values and resume.
           </div>
         )}
       </Modal>
+
+      {canCreateParty && (
+        <CreateImportPartyModal
+          open={createPartyName != null}
+          initialName={createPartyName ?? ''}
+          onClose={() => setCreatePartyName(null)}
+          onCreated={() => {
+            toast('Party created. Click Retry failed to import the loan row.', 'info')
+          }}
+        />
+      )}
     </>
   )
 }

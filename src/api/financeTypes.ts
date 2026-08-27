@@ -20,8 +20,12 @@ export interface LedgerEntryDto {
   bankName?: string
   categoryId?: string
   categoryName?: string
+  /** @deprecated Prefer subCategoryIds */
   subCategoryId?: string
+  /** @deprecated Prefer subCategoryNames */
   subCategoryName?: string
+  subCategoryIds?: string[]
+  subCategoryNames?: string[]
   agencyId?: string
   agencyName?: string
   districtId?: string
@@ -75,7 +79,11 @@ export interface FinanceListParams {
   subCategoryId?: string
   agencyId?: string
   districtId?: string
+  siteId?: string
+  refSiteId?: string
+  vendorId?: string
   entryClass?: string
+  capexOpex?: CapexOpex
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   /** When set, list endpoints return FinanceCsvExportDto instead of a page. */
@@ -89,9 +97,12 @@ export interface CreateBankEntryBody {
   amount: number
   bankId: string
   categoryId?: string
-  subCategoryId?: string
+  subCategoryIds?: string[]
   agencyId?: string
   districtId?: string
+  vendorId?: string
+  siteId?: string
+  refSiteId?: string
   reference?: string
   notes?: string
   capexOpex?: CapexOpex
@@ -110,7 +121,7 @@ export interface CreateCashEntryBody {
   title: string
   amount: number
   categoryId?: string
-  subCategoryId?: string
+  subCategoryIds?: string[]
   agencyId?: string
   districtId?: string
   siteId?: string

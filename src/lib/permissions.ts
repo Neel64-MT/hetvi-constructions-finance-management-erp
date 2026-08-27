@@ -21,8 +21,6 @@ export type Permission =
   | 'import:execute'
   | 'notifications:read'
   | 'notifications:write'
-  | 'audit:read'
-  | 'activity:read'
   | 'search:read'
   | 'diagnostics:read'
 
@@ -96,14 +94,6 @@ export function canImport(user: PermissionUser | null | undefined): boolean {
 
 export function canReadNotifications(user: PermissionUser | null | undefined): boolean {
   return hasPermission(user, 'notifications:read')
-}
-
-export function canReadAudit(user: PermissionUser | null | undefined): boolean {
-  return hasPermission(user, 'audit:read')
-}
-
-export function canReadActivity(user: PermissionUser | null | undefined): boolean {
-  return hasPermission(user, 'activity:read')
 }
 
 export function canSearch(user: PermissionUser | null | undefined): boolean {

@@ -26,6 +26,8 @@ export function useServerMaster(config: MasterConfig) {
   const [limit, setLimit] = useState(10)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
+  const [activeCount, setActiveCount] = useState(0)
+  const [inactiveCount, setInactiveCount] = useState(0)
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [parentFilter, setParentFilter] = useState<string | null>(null)
@@ -62,11 +64,27 @@ export function useServerMaster(config: MasterConfig) {
         sortOrder: 'asc',
       }
       if (filterKey && parentFilter) params[filterKey] = parentFilter
-      const result = await adapter.list(params, ac.signal)
+
+      const countBase: MasterListParams & Record<string, unknown> = {
+        page: 1,
+        limit: 1,
+        search: debouncedSearch || undefined,
+        sortBy: 'name',
+        sortOrder: 'asc',
+      }
+      if (filterKey && parentFilter) countBase[filterKey] = parentFilter
+
+      const [result, activeResult, inactiveResult] = await Promise.all([
+        adapter.list(params, ac.signal),
+        adapter.list({ ...countBase, status: 'active' }, ac.signal),
+        adapter.list({ ...countBase, status: 'inactive' }, ac.signal),
+      ])
       if (token !== refreshRef.current || ac.signal.aborted) return
       setItems(result.items as Row[])
       setTotal(result.total)
       setTotalPages(result.totalPages)
+      setActiveCount(activeResult.total)
+      setInactiveCount(inactiveResult.total)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       throw e
@@ -99,6 +117,12 @@ export function useServerMaster(config: MasterConfig) {
 
   const displayTotal = apiMode ? total : rows.length
   const displayTotalPages = apiMode ? totalPages : Math.max(1, Math.ceil(rows.length / limit))
+  const localActiveCount = useMemo(
+    () => rows.filter((r) => rowIsActive(r, statusField)).length,
+    [rows, statusField],
+  )
+  const displayActiveCount = apiMode ? activeCount : localActiveCount
+  const displayInactiveCount = apiMode ? inactiveCount : rows.length - localActiveCount
 
   const fetchById = useCallback(
     async (id: string): Promise<Row> => {
@@ -212,6 +236,8 @@ export function useServerMaster(config: MasterConfig) {
     setLimit,
     total: displayTotal,
     totalPages: displayTotalPages,
+    activeCount: displayActiveCount,
+    inactiveCount: displayInactiveCount,
     search,
     setSearch,
     parentFilter,

@@ -197,24 +197,28 @@ export default function DashboardLocal() {
       <div className="card" style={{ marginTop: 14 }}>
         {reportTab === 'pnl' && pnlSiteId ? (
           <div className="pnl-back-wrap">
-            <button type="button" className="pnl-back-link" onClick={() => setPnlSiteId(null)}>
+            <button type="button" className="btn btn--ghost" onClick={() => setPnlSiteId(null)}>
               <ArrowLeft size={14} /> Back to Profit & Loss
             </button>
           </div>
         ) : null}
         <div className="card__head card__head--report">
           <div className="card__head-main">
-            <div className="report-tabs">
+            <div className="report-tabs" role="tablist" aria-label="Dashboard reports">
               <button
                 type="button"
-                className={`report-tab${reportTab === 'pnl' ? ' report-tab--active' : ''}`}
+                role="tab"
+                aria-selected={reportTab === 'pnl'}
+                className={`btn${reportTab === 'pnl' ? '' : ' btn--ghost'}`}
                 onClick={() => setReportTab('pnl')}
               >
                 Profit & Loss
               </button>
               <button
                 type="button"
-                className={`report-tab${reportTab === 'balance-sheet' ? ' report-tab--active' : ''}`}
+                role="tab"
+                aria-selected={reportTab === 'balance-sheet'}
+                className={`btn${reportTab === 'balance-sheet' ? '' : ' btn--ghost'}`}
                 onClick={() => { setReportTab('balance-sheet'); setPnlSiteId(null) }}
               >
                 Balance Sheet
@@ -260,6 +264,7 @@ export default function DashboardLocal() {
               totalExpense={sitePnl.totalExpense}
               totalIncome={sitePnl.totalIncome}
               profit={sitePnl.profit}
+              nameColumnLabel="Category"
             />
           ) : (
             <PnlSheet
@@ -270,6 +275,7 @@ export default function DashboardLocal() {
               totalExpense={pnl.totalExpense}
               totalIncome={pnl.totalIncome}
               profit={pnl.profit}
+              nameColumnLabel="Site"
               onSiteRowClick={(siteId) => setPnlSiteId(siteId)}
             />
           )}

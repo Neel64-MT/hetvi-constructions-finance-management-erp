@@ -19,7 +19,7 @@ Build for production:
 npm run build && npm run preview
 ```
 
-**Demo login:** `admin@finerp.local` / `admin123` (placeholder auth — roles are TBD per the plan).
+Sign in with an account created via signup or seeded in the API (`npm run prisma:seed` in `backend`).
 
 ## What's included
 

@@ -24,22 +24,24 @@ export default function NotificationBell() {
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   const enabled = isApiEnabled() && canReadNotifications(user)
+  const logoutRef = useRef(logout)
+  logoutRef.current = logout
 
-  const refreshCount = useCallback(async (signal?: AbortSignal) => {
+  const refreshCount = useCallback(async () => {
     if (!enabled) return
     try {
-      const { count } = await notificationsApi.getUnreadNotificationCount(signal)
-      if (!signal?.aborted) setUnread(count)
+      const { count } = await notificationsApi.getUnreadNotificationCount()
+      setUnread(count)
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
       if (e instanceof ApiError && e.status === 401) {
-        await logout()
+        await logoutRef.current()
         return
       }
       if (e instanceof ApiError && e.status === 403) return
       // Silent on poll failures
     }
-  }, [enabled, logout])
+  }, [enabled])
 
   const loadList = useCallback(async () => {
     if (!enabled) return
@@ -53,7 +55,7 @@ export default function NotificationBell() {
       setUnread(unreadResult.count)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
-        await logout()
+        await logoutRef.current()
         return
       }
       if (e instanceof ApiError && e.status === 403) return
@@ -61,18 +63,31 @@ export default function NotificationBell() {
     } finally {
       setLoading(false)
     }
-  }, [enabled, logout, toast])
+  }, [enabled, toast])
 
   useEffect(() => {
     if (!enabled) return
-    const ac = new AbortController()
-    void refreshCount(ac.signal)
+    let cancelled = false
+    void (async () => {
+      try {
+        const { count } = await notificationsApi.getUnreadNotificationCount()
+        if (!cancelled) setUnread(count)
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        if (cancelled) return
+        if (e instanceof ApiError && e.status === 401) {
+          await logoutRef.current()
+          return
+        }
+        if (e instanceof ApiError && e.status === 403) return
+      }
+    })()
     const id = window.setInterval(() => {
       if (document.visibilityState === 'hidden') return
       void refreshCount()
     }, POLL_MS)
     return () => {
-      ac.abort()
+      cancelled = true
       window.clearInterval(id)
     }
   }, [enabled, refreshCount])

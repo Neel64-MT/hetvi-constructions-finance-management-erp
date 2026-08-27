@@ -3,6 +3,7 @@ export type BankEntryImportJobStatus =
   | 'processing'
   | 'needs_bank_mapping'
   | 'needs_master_mapping'
+  | 'needs_category_mapping'
   | 'completed'
   | 'partial'
   | 'failed'
@@ -35,6 +36,32 @@ export interface UnresolvedVendorAlias {
 
 export type UnresolvedSecondarySiteAlias = UnresolvedVendorAlias
 
+export interface UnresolvedCategoryAlias {
+  alias: string
+  rowCount: number
+  sampleRows: number[]
+}
+
+export interface UnresolvedSubCategoryAlias {
+  particularAlias: string
+  alias: string
+  categoryId?: string
+  rowCount: number
+  sampleRows: number[]
+}
+
+export interface ResolveCategoryMapping {
+  alias: string
+  categoryId: string
+}
+
+export interface ResolveSubCategoryMapping {
+  particularAlias: string
+  alias: string
+  categoryId: string
+  subCategoryId: string
+}
+
 export interface BankEntryImportJobDto {
   jobId: string
   resource: string
@@ -62,8 +89,12 @@ export interface BankEntryImportJobDto {
   canResume: boolean
   needsBankMapping: boolean
   needsVendorMapping: boolean
+  needsCategoryMapping: boolean
   unresolvedVendors?: UnresolvedVendorAlias[]
   unresolvedSecondarySites?: UnresolvedSecondarySiteAlias[]
+  unresolvedInvestors?: UnresolvedVendorAlias[]
+  unresolvedCategories?: UnresolvedCategoryAlias[]
+  unresolvedSubCategories?: UnresolvedSubCategoryAlias[]
   errorReportAvailable: boolean
 }
 
@@ -98,6 +129,7 @@ export const BANK_ENTRY_IMPORT_ACTIVE_STATUSES: BankEntryImportJobStatus[] = [
   'processing',
   'needs_bank_mapping',
   'needs_master_mapping',
+  'needs_category_mapping',
 ]
 
 export const BANK_ENTRY_IMPORT_TERMINAL_STATUSES: BankEntryImportJobStatus[] = [

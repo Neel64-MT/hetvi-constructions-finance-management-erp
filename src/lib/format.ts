@@ -5,7 +5,7 @@ export function formatCurrency(value: number): string {
 
 export function formatNumber(value: number): string {
   const n = Number.isFinite(value) ? value : 0
-  return n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+  return n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 export function formatDate(iso?: string): string {

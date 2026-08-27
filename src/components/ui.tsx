@@ -31,13 +31,14 @@ export function PageHeader({
 // ---- Empty state -----------------------------------------------------------
 
 export function EmptyState({
-  title = 'Nothing here yet', desc, icon,
-}: { title?: string; desc?: string; icon?: ReactNode }) {
+  title = 'Nothing here yet', desc, icon, action,
+}: { title?: string; desc?: string; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty-state">
       <div className="empty-state__icon">{icon ?? <Inbox size={26} />}</div>
       <div className="empty-state__title">{title}</div>
       {desc && <div className="empty-state__desc">{desc}</div>}
+      {action ? <div className="empty-state__action" style={{ marginTop: 12 }}>{action}</div> : null}
     </div>
   )
 }
@@ -56,20 +57,22 @@ export function InfoRow({ label, value }: { label: string; value: ReactNode }) {
 // ---- Field wrapper ---------------------------------------------------------
 
 export function Field({
-  label, required, hint, error, full, children,
+  label, required, hint, error, full, disabled, children,
 }: {
   label: string
   required?: boolean
   hint?: string
   error?: string
   full?: boolean
+  /** Visually marks the field as non-editable (pair with disabled inputs). */
+  disabled?: boolean
   children: ReactNode
 }) {
   return (
-    <div className={`field ${full ? 'field--full' : ''}`}>
+    <div className={`field ${full ? 'field--full' : ''}${disabled ? ' field--locked' : ''}`}>
       <label className="field__label">
         {label}
-        {required && <span className="req">*</span>}
+        {required && !disabled && <span className="req">*</span>}
       </label>
       {children}
       {error ? <span className="field__error">{error}</span> : hint ? <span className="field__hint">{hint}</span> : null}

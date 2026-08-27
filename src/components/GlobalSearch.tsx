@@ -128,8 +128,8 @@ export default function GlobalSearch() {
   }
 
   return (
-    <div ref={rootRef} style={{ position: 'relative', minWidth: 220, maxWidth: 360, flex: 1 }}>
-      <div className="search-box" style={{ width: '100%' }}>
+    <div ref={rootRef} className="global-search">
+      <div className="search-box global-search__box">
         <Search size={15} />
         <input
           value={q}

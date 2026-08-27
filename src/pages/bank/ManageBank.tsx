@@ -25,14 +25,14 @@ import BankEntryForm, { type BankForm } from './BankEntryForm'
 
 const emptyForm = (): BankForm => ({
   date: todayISO(), title: '', entryType: 'credit', amount: 0, paymentMode: 'bank',
-  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null,
+  bankId: null, capexOpex: 'other', flowType: 'income', categoryId: null, subCategoryId: null, subCategoryIds: [],
   vendorId: null, siteId: null, paymentByEmployeeId: null, paidByEmployeeId: null,
   reference: '', notes: '', source: 'manual', refundApply: false,
 })
 
 const BANK_EDIT_KEYS = [
   'date', 'title', 'entryType', 'amount', 'paymentMode', 'bankId', 'capexOpex', 'flowType',
-  'categoryId', 'subCategoryId', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
+  'categoryId', 'subCategoryId', 'subCategoryIds', 'vendorId', 'siteId', 'paymentByEmployeeId', 'paidByEmployeeId',
   'reference', 'notes', 'refundApply',
 ]
 
@@ -68,6 +68,7 @@ function ManageBankLocal() {
 
   const [filters, setFilters] = useState({
     bankId: null as string | null, siteId: null as string | null, vendorId: null as string | null,
+    categoryId: null as string | null,
     entryType: '' as '' | 'credit' | 'debit', capexOpex: '' as '' | 'capex' | 'opex' | 'other',
     from: monthStartISO(), to: todayISO(),
   })
@@ -87,6 +88,7 @@ function ManageBankLocal() {
       .filter((e) => !debouncedFilters.bankId || e.bankId === debouncedFilters.bankId)
       .filter((e) => !debouncedFilters.siteId || e.siteId === debouncedFilters.siteId)
       .filter((e) => !debouncedFilters.vendorId || e.vendorId === debouncedFilters.vendorId)
+      .filter((e) => !debouncedFilters.categoryId || e.categoryId === debouncedFilters.categoryId)
       .filter((e) => !debouncedFilters.entryType || e.entryType === debouncedFilters.entryType)
       .filter((e) => !debouncedFilters.capexOpex || e.capexOpex === debouncedFilters.capexOpex)
       .filter((e) => !debouncedFilters.from || e.date >= debouncedFilters.from)
@@ -136,7 +138,7 @@ function ManageBankLocal() {
   )
 
   const activeFilterCount = [
-    filters.bankId, filters.siteId, filters.vendorId, filters.entryType, filters.capexOpex,
+    filters.bankId, filters.siteId, filters.vendorId, filters.categoryId, filters.entryType, filters.capexOpex,
     filters.from !== monthStartISO() ? filters.from : null,
     filters.to !== todayISO() ? filters.to : null,
   ].filter(Boolean).length
@@ -226,8 +228,12 @@ function ManageBankLocal() {
   const columns: Column<BankEntry>[] = [
     { key: 'date', header: 'Date', sortable: true, sortValue: (e) => e.date, render: (e) => <span className="nowrap cell-muted">{formatDate(e.date)}</span> },
     { key: 'title', header: 'Particular', sortable: true, sortValue: (e) => (e.title ?? '').toLowerCase(), render: (e) => {
-      const sub = e.flowType === 'expense' && e.subCategoryId
-        ? nameFrom(maps.expSub, e.subCategoryId)
+      const sub = e.flowType === 'expense'
+        ? (e.subCategoryIds?.length
+            ? e.subCategoryIds.map((id) => nameFrom(maps.expSub, id)).filter((n) => n && n !== '—').join(', ')
+            : e.subCategoryId
+              ? nameFrom(maps.expSub, e.subCategoryId)
+              : '')
         : ''
       const subLabel = sub && sub !== '—' ? sub : ''
       return (
@@ -290,6 +296,7 @@ function ManageBankLocal() {
           <Field label="Bank"><SearchSelect options={toOptions(banks, { selectedId: filters.bankId })} value={filters.bankId} onChange={(v) => setFilters({ ...filters, bankId: v })} placeholder="All banks" /></Field>
           <Field label="Site"><SearchSelect options={toOptions(lookups.sites, { selectedId: filters.siteId })} value={filters.siteId} onChange={(v) => setFilters({ ...filters, siteId: v })} placeholder="All sites" /></Field>
           <Field label="Party/Vendor"><SearchSelect options={toOptions(lookups.vendors, { selectedId: filters.vendorId })} value={filters.vendorId} onChange={(v) => setFilters({ ...filters, vendorId: v })} placeholder="All vendors" /></Field>
+          <Field label="Category"><SearchSelect options={toOptions(lookups.expenseCategories, { selectedId: filters.categoryId })} value={filters.categoryId} onChange={(v) => setFilters({ ...filters, categoryId: v })} placeholder="All categories" /></Field>
           <Field label="Type">
             <select className="select" value={filters.entryType} onChange={(e) => setFilters({ ...filters, entryType: e.target.value as '' | 'credit' | 'debit' })}>
               <option value="">All</option><option value="credit">Income</option><option value="debit">Expense</option>
@@ -302,7 +309,7 @@ function ManageBankLocal() {
           </Field>
           <div style={{ display: 'flex', alignItems: 'end' }}>
             {activeFilterCount > 0 && (
-              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
+              <button className="btn btn--block" onClick={() => setFilters({ bankId: null, siteId: null, vendorId: null, categoryId: null, entryType: '', capexOpex: '', from: monthStartISO(), to: todayISO() })}>Clear filters</button>
             )}
           </div>
         </div>
