@@ -29,6 +29,8 @@ const Settings = lazy(() => import('./pages/Settings'))
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
 const DiagnosticsPage = lazy(() => import('./pages/admin/DiagnosticsPage'))
 const MasterPage = lazy(() => import('./pages/masters/MasterPage'))
+const ExcelSheetsPage = lazy(() => import('./pages/excelSheets/ExcelSheetsPage'))
+const ExcelSheetEditorPage = lazy(() => import('./pages/excelSheets/ExcelSheetEditorPage'))
 
 function MasterRoute() {
   const { key = '' } = useParams<{ key: string }>()
@@ -102,6 +104,10 @@ export default function App() {
         </Route>
         <Route element={<RequirePermission permission="diagnostics:read" />}>
           <Route path="/admin/diagnostics" element={<DiagnosticsPage />} />
+        </Route>
+        <Route element={<RequirePermission permission="spreadsheets:read" />}>
+          <Route path="/excel-sheets" element={<ExcelSheetsPage />} />
+          <Route path="/excel-sheets/:id" element={<ExcelSheetEditorPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

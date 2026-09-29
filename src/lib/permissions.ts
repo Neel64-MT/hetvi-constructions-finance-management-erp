@@ -23,6 +23,8 @@ export type Permission =
   | 'notifications:write'
   | 'search:read'
   | 'diagnostics:read'
+  | 'spreadsheets:read'
+  | 'spreadsheets:write'
 
 export interface PermissionUser {
   permissions?: string[]
@@ -102,4 +104,12 @@ export function canSearch(user: PermissionUser | null | undefined): boolean {
 
 export function canReadDiagnostics(user: PermissionUser | null | undefined): boolean {
   return hasPermission(user, 'diagnostics:read')
+}
+
+export function canReadSpreadsheets(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'spreadsheets:read')
+}
+
+export function canWriteSpreadsheets(user: PermissionUser | null | undefined): boolean {
+  return hasPermission(user, 'spreadsheets:write')
 }
