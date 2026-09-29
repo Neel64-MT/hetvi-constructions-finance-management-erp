@@ -5,13 +5,14 @@ import {
   LogOut, Settings as SettingsIcon, X, PanelLeft, PanelLeftClose,
   Building2, Briefcase, ArrowDownLeft, HandCoins, HeartPulse, PiggyBank, UserRound, TrendingUp,
   MapPin, FolderTree, Layers, ListTree, Contact, CircleDollarSign, Tag, MapPinned, Signpost,
-  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users,
+  UserCircle, IdCard, HardHat, FolderKanban, Package, Shield, Users, FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { isApiEnabled } from '../config/env'
 import {
   canReadDiagnostics,
   canReadMasters,
+  canReadSpreadsheets,
   hasPermission,
 } from '../lib/permissions'
 import ConfirmDialog from './ConfirmDialog'
@@ -69,9 +70,17 @@ const NAV: NavNode[] = [
   },
 ]
 
+function withSpreadsheetNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
+  if (!canReadSpreadsheets(user)) return nodes
+  const leaf: NavNode = { type: 'leaf', to: '/excel-sheets', label: 'Excel Sheet', icon: <FileSpreadsheet size={ICON} /> }
+  const mastersIdx = nodes.findIndex((n) => n.type === 'group' && n.label === 'Masters')
+  if (mastersIdx < 0) return [...nodes, leaf]
+  return [...nodes.slice(0, mastersIdx), leaf, ...nodes.slice(mastersIdx)]
+}
+
 function withApiNav(nodes: NavNode[], user: ReturnType<typeof useAuth>['user']): NavNode[] {
   if (!isApiEnabled()) return nodes
-  const next = nodes.map((n) => {
+  const next = withSpreadsheetNav(nodes, user).map((n) => {
     if (n.type !== 'group' || n.label !== 'Masters' || !canReadMasters(user)) return n
     const phase2: NavNode[] = [
       { type: 'leaf', to: '/masters/districts', label: 'District', icon: <MapPin size={ICON} /> },
@@ -313,7 +322,10 @@ const TITLES: { match: (p: string) => boolean; title: string; subtitle: string; 
   { match: (p) => p.startsWith('/investors'), title: 'Investor', subtitle: 'Investors and investments', icon: <PiggyBank size={ICON} /> },
   { match: (p) => p.startsWith('/loans'), title: 'Loan', subtitle: 'Loans taken and given', icon: <HandCoins size={18} /> },
   { match: (p) => p.startsWith('/settings'), title: 'Settings', subtitle: 'System configuration', icon: <SettingsIcon size={18} /> },
+  { match: (p) => p.startsWith('/excel-sheets'), title: 'Excel Sheet', subtitle: 'Spreadsheets with formulas, sharing and Excel import/export', icon: <FileSpreadsheet size={ICON} /> },
 ]
+
+const FLUSH_ROUTE = /^\/excel-sheets\/[^/]+/
 
 function Topbar({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const { pathname } = useLocation()
@@ -367,6 +379,8 @@ function readStoredSidebarWidth(): number {
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { pageLoading } = usePageLoading()
+  const { pathname } = useLocation()
+  const flushContent = FLUSH_ROUTE.test(pathname)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [hideLabels, setHideLabels] = useState<boolean>(() => localStorage.getItem(COLLAPSE_KEY) === '1')
@@ -489,7 +503,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       />
       <div className="main">
         <Topbar onMenu={handleMenu} open={menuOpen} />
-        <div className="content">{children}</div>
+        <div className={`content${flushContent ? ' content--flush' : ''}`}>{children}</div>
       </div>
       {pageLoading && <PageLoadingInset fullscreen />}
       {isApiEnabled() && <BankEntryImportProgress />}
