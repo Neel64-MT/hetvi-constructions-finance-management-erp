@@ -161,8 +161,9 @@ export default function ExcelSheetsPage() {
     {
       key: 'actions',
       header: '',
-      width: 120,
+      width: 148,
       align: 'right',
+      className: 'actions-cell',
       render: (s) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <button type="button" className="icon-btn" title="Open" aria-label={`Open ${s.name}`} onClick={() => open(s)}>
