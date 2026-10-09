@@ -7,13 +7,12 @@ import type {
   UpdateSettlementBody,
 } from '../api/billTypes'
 import { computeBill } from './calc'
-import type { Bill, BillDirection, BillKind, BillSettlement, CommissionBase, SettlementMode } from '../types'
+import type { Bill, BillDirection, BillKind, BillSettlement, SettlementMode } from '../types'
 
 /** Form shape for API-mode bill create/edit (party = agencyId via vendorId field). */
 export interface ApiBillForm {
   direction: BillDirection
   date: string
-  billNumber: string
   reference?: string
   /** Holds agencyId in API mode (maps to backend agencyId). */
   vendorId?: string | null
@@ -24,10 +23,7 @@ export interface ApiBillForm {
   itemId?: string | null
   itemName?: string
   netAmount: number
-  gstPercent: number
   commissionPercent: number
-  commissionBase: CommissionBase
-  tdsPercent: number
   billKind: BillKind
   refundApply: boolean
   notes?: string
@@ -52,6 +48,7 @@ export type BillRow = Bill & {
   itemName?: string | null
   paidAmount?: number
   outstandingAmount?: number
+  isSecondary?: boolean
 }
 
 export type SettlementRow = BillSettlement & {
@@ -64,7 +61,6 @@ export function dtoToBillRow(dto: BillDto): BillRow {
     createdAt: dto.createdAt,
     direction: dto.direction,
     date: dto.date,
-    billNumber: dto.billNumber,
     reference: dto.reference,
     vendorId: dto.agencyId ?? null,
     siteId: null,
@@ -76,14 +72,9 @@ export function dtoToBillRow(dto: BillDto): BillRow {
     siteName: dto.siteName ?? null,
     itemName: dto.itemName ?? null,
     netAmount: dto.netAmount,
-    gstPercent: dto.gstPercent,
-    gstAmount: dto.gstAmount,
     totalAmount: dto.totalAmount,
     commissionPercent: dto.commissionPercent,
     commissionAmount: dto.commissionAmount,
-    commissionBase: dto.commissionBase ?? 'total',
-    tdsPercent: dto.tdsPercent,
-    tdsAmount: dto.tdsAmount,
     billKind: dto.billKind,
     initialDueAmount: dto.initialDueAmount,
     remainingAmount: dto.remainingAmount,
@@ -91,6 +82,7 @@ export function dtoToBillRow(dto: BillDto): BillRow {
     outstandingAmount: dto.outstandingAmount,
     status: dto.status,
     refundApply: dto.refundApply,
+    isSecondary: dto.isSecondary ?? false,
     notes: dto.notes,
   }
 }
@@ -126,7 +118,6 @@ export function billToApiForm(
   return {
     direction: bill.direction,
     date: bill.date,
-    billNumber: bill.billNumber,
     reference: bill.reference ?? '',
     vendorId: bill.agencyId ?? bill.vendorId ?? null,
     siteId,
@@ -134,10 +125,7 @@ export function billToApiForm(
     itemId,
     itemName: bill.itemName ?? '',
     netAmount: bill.netAmount,
-    gstPercent: bill.gstPercent,
     commissionPercent: bill.commissionPercent,
-    commissionBase: bill.commissionBase ?? 'total',
-    tdsPercent: bill.tdsPercent,
     billKind: bill.billKind,
     refundApply: bill.refundApply ?? false,
     notes: bill.notes ?? '',
@@ -183,14 +171,9 @@ export function apiFormToCreateBody(
   sites?: { id: string; name: string }[],
   items?: { id: string; name: string }[],
 ): CreateBillBody {
-  const tdsPercent = form.tdsPercent ?? 0
-  const commissionBase = form.commissionBase === 'net' ? 'net' : 'total'
   const math = computeBill({
     netAmount: form.netAmount,
-    gstPercent: form.gstPercent,
     commissionPercent: form.commissionPercent,
-    tdsPercent,
-    commissionBase,
   })
   const siteName =
     form.siteName?.trim()
@@ -203,23 +186,16 @@ export function apiFormToCreateBody(
   return {
     direction: form.direction,
     date: form.date,
-    billNumber: form.billNumber.trim(),
     reference: form.reference?.trim() || undefined,
     agencyId: form.vendorId ?? null,
     siteName: siteName || null,
     itemName: itemName || null,
     netAmount: Number(form.netAmount),
-    gstPercent: form.gstPercent,
     commissionPercent: form.commissionPercent,
-    commissionBase,
-    tdsPercent,
     billKind: form.billKind,
     refundApply: form.refundApply,
     notes: form.notes?.trim() || null,
-    gstAmount: math.gstAmount,
-    totalAmount: math.totalAmount,
     commissionAmount: math.commissionAmount,
-    tdsAmount: math.tdsAmount,
     initialDueAmount: math.initialDueAmount,
   }
 }

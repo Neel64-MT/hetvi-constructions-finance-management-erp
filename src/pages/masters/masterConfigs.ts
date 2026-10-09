@@ -10,6 +10,7 @@ export type ApiResource =
   | 'subCategories'
   | 'agencies'
   | 'roles'
+  | 'sites'
   | 'secondarySites'
   | 'partners'
 
@@ -218,6 +219,7 @@ export const MASTER_CONFIGS: Record<string, MasterConfig> = {
   sites: {
     key: 'sites',
     collection: 'sites',
+    apiResource: 'sites',
     title: 'Site Master',
     singular: 'Site',
     desc: 'Main sites / camps (e.g. Meerut, Auraiya). Link sub-locations via Secondary Site master.',

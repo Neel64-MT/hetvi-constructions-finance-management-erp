@@ -26,8 +26,8 @@ import BillPartyListApi from './BillPartyListApi'
 import { EmptyState } from '../../components/ui'
 
 const emptyForm = (direction: BillDirection): BillFormState => ({
-  direction, date: todayISO(), billNumber: '', reference: '', vendorId: null, siteId: null, itemId: null,
-  netAmount: 0, gstPercent: 18, commissionPercent: 0, commissionBase: 'total', tdsPercent: 0, billKind: 'purchase', refundApply: false, notes: '',
+  direction, date: todayISO(), reference: '', vendorId: null, siteId: null, itemId: null,
+  netAmount: 0, commissionPercent: 0, billKind: 'purchase', refundApply: false, notes: '',
 })
 
 const emptyFilters = () => ({
@@ -81,7 +81,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   const maps = useMemo(() => ({ vendor: nameMap(lookups.vendors), site: nameMap(lookups.sites), item: nameMap(lookups.items) }), [lookups])
 
   const billSearchText = useCallback(
-    (b: Bill) => `${b.billNumber ?? ''} ${b.reference ?? ''} ${b.notes ?? ''}`,
+    (b: Bill) => `${b.reference ?? ''} ${b.notes ?? ''}`,
     [],
   )
 
@@ -113,9 +113,6 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
   const validate = (f: BillFormState): Record<string, string> => {
     const e: Record<string, string> = {}
     if (!f.date) e.date = 'Required'
-    if (f.billNumber.trim() && bills.some((b) => b.billNumber.trim().toLowerCase() === f.billNumber.trim().toLowerCase())) {
-      e.billNumber = 'Bill number already exists (inward & outward)'
-    }
     if (!f.netAmount || f.netAmount <= 0) e.netAmount = 'Net amount must be > 0'
     return e
   }
@@ -148,13 +145,11 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
 
   const columns: Column<Bill>[] = [
     { key: 'date', header: 'Date', render: (b) => <span className="nowrap cell-muted">{formatDate(b.date)}</span> },
-    { key: 'billNumber', header: 'Bill No', render: (b) => (
-      <div><div className="cell-strong">{b.billNumber}</div>{b.reference && <div className="faint" style={{ fontSize: 11 }}>Ref: {b.reference}</div>}</div>
-    ) },
+    { key: 'reference', header: 'Reference', render: (b) => <span className="cell-muted">{b.reference || '—'}</span> },
     { key: 'party', header: 'Party', render: (b) => <span className="cell-muted">{nameFrom(maps.vendor, b.vendorId)}</span> },
     { key: 'item', header: 'Item', render: (b) => <span className="cell-muted">{nameFrom(maps.item, b.itemId)}</span> },
     { key: 'net', header: 'Net', align: 'right', render: (b) => formatCurrency(b.netAmount) },
-    { key: 'total', header: 'Total (Inc. GST)', align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.totalAmount)}</span> },
+    { key: 'commission', header: 'Commission', align: 'right', render: (b) => formatCurrency(b.commissionAmount) },
     { key: 'due', header: dueWord, align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.initialDueAmount)}</span> },
     { key: 'remaining', header: 'Remaining', align: 'right', render: (b) => (
       <span className="amount-neg">{formatCurrency(b.remainingAmount)}</span>
@@ -203,7 +198,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
             </div>
             <div className="kpi__icon" style={{ background: 'var(--blue)' }}><Receipt size={20} /></div>
           </div>
-          <div className="kpi__foot">{isInward ? 'Without GST' : 'Including GST'} · {searchedRows.length} bill{searchedRows.length === 1 ? '' : 's'}</div>
+          <div className="kpi__foot">Net amount · {searchedRows.length} bill{searchedRows.length === 1 ? '' : 's'}</div>
         </div>
         <div className="kpi">
           <div className="kpi__top">
@@ -225,7 +220,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
               {isInward ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}
             </div>
           </div>
-          <div className="kpi__foot">{isInward ? 'Bill − Commission' : 'Total (inc. GST) − Commission'}</div>
+          <div className="kpi__foot">Bill − Commission</div>
         </div>
         <div className="kpi">
           <div className="kpi__top">
@@ -246,7 +241,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
             <div className="kpi__icon" style={{ background: 'var(--red)' }}><Clock size={20} /></div>
           </div>
           <div className="kpi__foot">
-            {isInward ? 'Net − Received + TDS' : 'Payable − Paid'}
+            {isInward ? 'Net − Commission − Received' : 'Payable − Paid'}
           </div>
         </div>
       </div>
@@ -281,7 +276,7 @@ function BillListDemo({ direction }: { direction: BillDirection }) {
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete bill?"
-        message={`This removes bill "${deleteTarget?.billNumber}" and all its settlements, including any linked cash/bank entries.`}
+        message={`This removes the bill dated ${deleteTarget ? formatDate(deleteTarget.date) : ''} and all its settlements, including any linked cash/bank entries.`}
         confirmLabel="Delete" danger
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}

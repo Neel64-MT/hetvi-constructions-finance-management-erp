@@ -52,7 +52,6 @@ const emptyFilters = (): PartyFilters => ({
 const emptyForm = (): BillFormState => ({
   direction: 'inward',
   date: todayISO(),
-  billNumber: '',
   reference: '',
   vendorId: null,
   siteId: null,
@@ -60,10 +59,7 @@ const emptyForm = (): BillFormState => ({
   siteName: '',
   itemName: '',
   netAmount: 0,
-  gstPercent: 18,
   commissionPercent: 0,
-  commissionBase: 'total',
-  tdsPercent: 0,
   billKind: 'purchase',
   refundApply: false,
   notes: '',
@@ -215,7 +211,6 @@ export default function BillPartyListApi() {
       ),
     },
     { key: 'net', header: 'Net', align: 'right', render: (r) => formatCurrency(r.netAmount) },
-    { key: 'total', header: 'Total (Inc. GST)', align: 'right', render: (r) => formatCurrency(r.totalAmount) },
     { key: 'commission', header: 'Commission', align: 'right', render: (r) => formatCurrency(r.commissionAmount) },
     { key: 'receivable', header: 'Receivable', align: 'right', render: (r) => formatCurrency(r.initialDueAmount) },
     { key: 'settled', header: 'Received', align: 'right', render: (r) => formatCurrency(r.settledAmount) },
@@ -327,7 +322,7 @@ export default function BillPartyListApi() {
             </div>
             <div className="kpi__icon" style={{ background: 'var(--blue)' }}><Receipt size={20} /></div>
           </div>
-          <div className="kpi__foot">Without GST · {dash.count} bill{dash.count === 1 ? '' : 's'}</div>
+          <div className="kpi__foot">Net amount · {dash.count} bill{dash.count === 1 ? '' : 's'}</div>
         </div>
         <div className="kpi">
           <div className="kpi__top">
@@ -367,7 +362,7 @@ export default function BillPartyListApi() {
             </div>
             <div className="kpi__icon" style={{ background: 'var(--red)' }}><Clock size={20} /></div>
           </div>
-          <div className="kpi__foot">Net − Received + TDS</div>
+          <div className="kpi__foot">Net − Commission − Received</div>
         </div>
       </div>
 

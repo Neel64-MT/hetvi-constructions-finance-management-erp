@@ -48,6 +48,8 @@ export default function BankEntryImportProgress() {
   const [busy, setBusy] = useState(false)
   const [failedRows, setFailedRows] = useState<BankEntryImportRowDto[]>([])
   const [rowsLoading, setRowsLoading] = useState(false)
+  const [skippedRows, setSkippedRows] = useState<BankEntryImportRowDto[]>([])
+  const [skippedLoading, setSkippedLoading] = useState(false)
   const [createPartyName, setCreatePartyName] = useState<string | null>(null)
   const canWrite = canWriteFinance(user)
   const canCreateParty = canWriteMasters(user)
@@ -88,6 +90,29 @@ export default function BankEntryImportProgress() {
     }
   }, [summaryOpen, job?.jobId, job?.failedCount, job?.status])
 
+  useEffect(() => {
+    if (!summaryOpen || !job?.jobId || job.skippedCount <= 0 || isBankImportNeedsMapping(job.status)) {
+      setSkippedRows([])
+      return
+    }
+    let cancelled = false
+    setSkippedLoading(true)
+    void bankEntryImportApi
+      .listBankEntryImportRows(job.jobId, { status: 'skipped', page: 1, limit: 100 })
+      .then((result) => {
+        if (!cancelled) setSkippedRows(result.items)
+      })
+      .catch(() => {
+        if (!cancelled) setSkippedRows([])
+      })
+      .finally(() => {
+        if (!cancelled) setSkippedLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [summaryOpen, job?.jobId, job?.skippedCount, job?.status])
+
   if (!job) return null
 
   const terminal = isBankImportJobTerminal(job.status)
@@ -113,6 +138,7 @@ export default function BankEntryImportProgress() {
       (unresolvedCategories.length === 0 && unresolvedSubCategories.length === 0))
   const canDownloadLog = Boolean(job.logFileId) || job.errorReportAvailable
   const showFailedTable = !needsMapping && job.failedCount > 0
+  const showSkippedTable = !needsMapping && job.skippedCount > 0
 
   const openCreateParty = (row: BankEntryImportRowDto) => {
     if (!canCreateParty) {
@@ -314,7 +340,7 @@ export default function BankEntryImportProgress() {
                 ? 'Map Excel Particular and Details-T to Expense Category and Sub Category'
                 : statusLabel
         }
-        size={needsMapping || showFailedTable ? 'lg' : 'md'}
+        size={needsMapping || showFailedTable || showSkippedTable ? 'lg' : 'md'}
         onClose={() => setSummaryOpen(false)}
         footer={
           <div className="row row--between" style={{ width: '100%' }}>
@@ -431,6 +457,45 @@ export default function BankEntryImportProgress() {
                             </button>
                           )}
                         </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {showSkippedTable && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>
+              Skipped rows
+              {skippedRows.length > 0 && skippedRows.length < job.skippedCount
+                ? ` (showing ${skippedRows.length} of ${job.skippedCount})`
+                : ''}
+            </div>
+            {skippedLoading ? (
+              <div className="muted" style={{ fontSize: 13 }}>Loading skipped rows…</div>
+            ) : skippedRows.length === 0 ? (
+              <div className="muted" style={{ fontSize: 13 }}>
+                No row details available. Download the import log for Excel Row and Reason.
+              </div>
+            ) : (
+              <div style={{ overflowX: 'auto', maxHeight: 320, border: '1px solid var(--border)', borderRadius: 8 }}>
+                <table className="table" style={{ margin: 0, fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>Excel Row</th>
+                      <th>Party</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {skippedRows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="mono">{row.excelRow || '—'}</td>
+                        <td>{partyNameFromImportRaw(row.raw) || '—'}</td>
+                        <td className="muted" style={{ minWidth: 200 }}>{row.reason || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
