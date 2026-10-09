@@ -238,9 +238,9 @@ export default function BillImportModal({ open, onClose }: BillImportModalProps)
           Receivable, Payment Date, Paid, Received, Re Date, Pending.
         </div>
         <div className="muted" style={{ marginTop: 6 }}>
-          Party names carry forward when blank. Bill numbers are stored as Party-BillNo.
-          Commission is calculated on Total (GST-inclusive). Paid and Received create settlement
-          records only — no cash/bank ledger posts.
+          Party names carry forward when blank. Bill No is used only to catch duplicate rows in
+          the file and is not saved. Total is used as the Net Amount (no GST) and commission is
+          calculated on it. Paid and Received create settlement records only — no cash/bank ledger posts.
         </div>
       </div>
     </Modal>

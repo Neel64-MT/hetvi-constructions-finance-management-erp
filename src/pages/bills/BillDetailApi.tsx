@@ -34,8 +34,8 @@ interface SettleForm {
 }
 
 const BILL_EDIT_KEYS = [
-  'billNumber', 'reference', 'vendorId', 'siteId', 'siteName', 'itemId', 'itemName',
-  'netAmount', 'gstPercent', 'commissionPercent', 'commissionBase', 'tdsPercent', 'billKind', 'refundApply', 'notes',
+  'reference', 'vendorId', 'siteId', 'siteName', 'itemId', 'itemName',
+  'netAmount', 'commissionPercent', 'billKind', 'refundApply', 'notes',
 ]
 
 const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
@@ -144,6 +144,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
 
   const isInward = bill.direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
+  const billLabel = `Bill ${bill.reference || formatDate(bill.date)}`
   const settled = bill.paidAmount ?? (bill.initialDueAmount - bill.remainingAmount)
   const progress = bill.initialDueAmount > 0 ? Math.min(100, (settled / bill.initialDueAmount) * 100) : 100
 
@@ -205,7 +206,6 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
     const initial: BillFormState = {
       direction: api.direction,
       date: api.date,
-      billNumber: api.billNumber,
       reference: api.reference ?? '',
       vendorId: api.vendorId ?? null,
       siteId: api.siteId ?? null,
@@ -213,10 +213,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
       siteName: api.siteName ?? '',
       itemName: api.itemName ?? '',
       netAmount: api.netAmount,
-      gstPercent: api.gstPercent,
       commissionPercent: api.commissionPercent,
-      commissionBase: api.commissionBase ?? 'total',
-      tdsPercent: api.tdsPercent,
       billKind: api.billKind,
       refundApply: api.refundApply,
       notes: api.notes ?? '',
@@ -231,7 +228,6 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
     if (!editForm) return
     if (!isDirty(editForm, editBaseline, BILL_EDIT_KEYS)) return
     const e: Record<string, string> = {}
-    if (!editForm.billNumber.trim()) e.billNumber = 'Required'
     if (!editForm.netAmount || editForm.netAmount <= 0) e.netAmount = 'Net amount must be > 0'
     setEditErrors(e)
     if (Object.keys(e).length) return
@@ -239,7 +235,6 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
       await updateBill(bill.id, {
         direction: editForm.direction,
         date: editForm.date,
-        billNumber: editForm.billNumber,
         reference: editForm.reference,
         vendorId: editForm.vendorId,
         siteId: editForm.siteId,
@@ -247,10 +242,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
         itemId: editForm.itemId,
         itemName: editForm.itemName,
         netAmount: editForm.netAmount,
-        gstPercent: editForm.gstPercent,
         commissionPercent: editForm.commissionPercent,
-        commissionBase: editForm.commissionBase,
-        tdsPercent: editForm.tdsPercent,
         billKind: editForm.billKind,
         refundApply: editForm.refundApply,
         notes: editForm.notes,
@@ -296,7 +288,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
           <div className="card">
             <div className="card__head">
               <div>
-                <div className="card__title">Bill {bill.billNumber}</div>
+                <div className="card__title">{billLabel}</div>
                 <div className="card__subtitle">{formatDate(bill.date)} · {bill.reference ? `Ref ${bill.reference}` : 'No reference'}</div>
               </div>
               <div className="row" style={{ gap: 8 }}>
@@ -316,12 +308,9 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
           <div className="card">
             <div className="card__head"><div className="card__title">Calculation breakdown</div></div>
             <div className="card__body">
-              <InfoRow label="Net Amount" value={formatCurrency(bill.netAmount)} />
-              <InfoRow label={`GST (${bill.gstPercent}%) — on full net`} value={formatCurrency(bill.gstAmount)} />
-              <InfoRow label="Total (pay to party)" value={<strong>{formatCurrency(bill.totalAmount)}</strong>} />
-              <InfoRow label={`Commission (${bill.commissionPercent}% on ${bill.commissionBase === 'net' ? 'Net' : 'Total'})`} value={'− ' + formatCurrency(bill.commissionAmount)} />
-              <InfoRow label={`TDS (${bill.tdsPercent}%)`} value={'− ' + formatCurrency(bill.tdsAmount)} />
-              <InfoRow label={`${dueWord} (net − commission − TDS)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
+              <InfoRow label="Net Amount" value={<strong>{formatCurrency(bill.netAmount)}</strong>} />
+              <InfoRow label={`Commission (${bill.commissionPercent}% on Net Amount)`} value={'− ' + formatCurrency(bill.commissionAmount)} />
+              <InfoRow label={`${dueWord} (net − commission)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
             </div>
           </div>
         </div>
@@ -396,7 +385,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
         title={editingSettle
           ? (isInward ? 'Edit Cash Receipt' : 'Edit Payment')
           : (isInward ? 'Add Cash Receipt' : 'Add Payment')}
-        subtitle={`Bill ${bill.billNumber} · available ${formatCurrency(settleAvailable)}`}
+        subtitle={`${billLabel} · available ${formatCurrency(settleAvailable)}`}
         onClose={closeSettle}
         footer={<>
           <button className="btn" onClick={closeSettle} disabled={saving}>Cancel</button>
@@ -462,7 +451,7 @@ export default function BillDetailApi({ direction }: { direction: BillDirection 
         <Modal
           open={editOpen}
           title="Edit Bill"
-          subtitle={`Bill ${bill.billNumber}`}
+          subtitle={billLabel}
           size="lg"
           onClose={() => setEditOpen(false)}
           footer={<>

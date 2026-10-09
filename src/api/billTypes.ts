@@ -1,5 +1,5 @@
 import type { Paginated } from './types'
-import type { BillDirection, BillKind, BillStatus, CommissionBase, SettlementMode } from '../types'
+import type { BillDirection, BillKind, BillStatus, SettlementMode } from '../types'
 
 export interface BillSettlementDto {
   id: string
@@ -21,7 +21,6 @@ export interface BillDto {
   id: string
   direction: BillDirection
   date: string
-  billNumber: string
   reference?: string
   agencyId?: string | null
   agencyName?: string
@@ -30,14 +29,9 @@ export interface BillDto {
   siteName?: string | null
   itemName?: string | null
   netAmount: number
-  gstPercent: number
-  gstAmount: number
   totalAmount: number
   commissionPercent: number
   commissionAmount: number
-  commissionBase: CommissionBase
-  tdsPercent: number
-  tdsAmount: number
   billKind: BillKind
   initialDueAmount: number
   remainingAmount: number
@@ -45,6 +39,8 @@ export interface BillDto {
   outstandingAmount: number
   status: BillStatus
   refundApply: boolean
+  /** Created from a bank-import Type = Second/Secondary row. */
+  isSecondary?: boolean
   notes?: string
   settlements?: BillSettlementDto[]
   createdAt: string
@@ -65,31 +61,24 @@ export interface BillListParams {
   siteName?: string
   billKind?: BillKind
   status?: BillStatus
-  sortBy?: 'createdAt' | 'date' | 'billNumber' | 'netAmount' | 'remainingAmount'
+  sortBy?: 'createdAt' | 'date' | 'netAmount' | 'remainingAmount'
   sortOrder?: 'asc' | 'desc'
 }
 
 export interface CreateBillBody {
   direction?: BillDirection
   date: string
-  billNumber: string
   reference?: string
   agencyId?: string | null
   districtId?: string | null
   siteName?: string | null
   itemName?: string | null
   netAmount: number
-  gstPercent?: number
   commissionPercent?: number
-  commissionBase?: CommissionBase
-  tdsPercent?: number
   billKind: BillKind
   refundApply?: boolean
   notes?: string | null
-  gstAmount?: number
-  totalAmount?: number
   commissionAmount?: number
-  tdsAmount?: number
   initialDueAmount?: number
 }
 

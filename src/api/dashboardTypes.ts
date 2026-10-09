@@ -39,6 +39,7 @@ export interface DashboardBalanceSheet {
   fixedAssets: DashboardReportSection
   balances: DashboardReportSection
   loansGiven: DashboardReportSection
+  secondaryAssets: DashboardReportSection
   totalAssets: number
   balanced: boolean
   difference: number
