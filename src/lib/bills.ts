@@ -1,4 +1,4 @@
-import type { Bill, BillDirection, BillSettlement, BankEntry, CashEntry, CommissionBase } from '../types'
+import type { Bill, BillDirection, BillSettlement, BankEntry, CashEntry } from '../types'
 import { insert, update, remove, getCollection, getById } from '../data/store'
 import { computeBill, billStatusFor, round2 } from './calc'
 
@@ -22,16 +22,12 @@ function defaultBillSettlementCategory(direction: BillDirection): {
 export interface BillInput {
   direction: BillDirection
   date: string
-  billNumber: string
   reference?: string
   vendorId?: string | null
   siteId?: string | null
   itemId?: string | null
   netAmount: number
-  gstPercent: number
   commissionPercent: number
-  commissionBase: CommissionBase
-  tdsPercent: number
   billKind: 'purchase' | 'service'
   refundApply: boolean
   notes?: string
@@ -39,25 +35,18 @@ export interface BillInput {
 
 /** Create a new bill with all derived amounts (Section 7 calculation rules). */
 export function createBill(input: BillInput): Bill {
-  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
-  const math = computeBill({ ...input, commissionBase })
+  const math = computeBill(input)
   return insert('bills', {
     direction: input.direction,
     date: input.date,
-    billNumber: input.billNumber,
     reference: input.reference ?? '',
     vendorId: input.vendorId ?? null,
     siteId: input.siteId ?? null,
     itemId: input.itemId ?? null,
     netAmount: round2(input.netAmount),
-    gstPercent: input.gstPercent,
-    gstAmount: math.gstAmount,
     totalAmount: math.totalAmount,
     commissionPercent: input.commissionPercent,
     commissionAmount: math.commissionAmount,
-    commissionBase,
-    tdsPercent: input.tdsPercent,
-    tdsAmount: math.tdsAmount,
     billKind: input.billKind,
     initialDueAmount: math.initialDueAmount,
     remainingAmount: math.initialDueAmount,
@@ -69,26 +58,19 @@ export function createBill(input: BillInput): Bill {
 
 /** Edit a bill's header/amounts and re-derive due while preserving settlements. */
 export function editBill(bill: Bill, input: BillInput): void {
-  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
-  const math = computeBill({ ...input, commissionBase })
+  const math = computeBill(input)
   const settled = settledTotal(bill.id)
   const remaining = round2(math.initialDueAmount - settled)
   update('bills', bill.id, {
     date: input.date,
-    billNumber: input.billNumber,
     reference: input.reference ?? '',
     vendorId: input.vendorId ?? null,
     siteId: input.siteId ?? null,
     itemId: input.itemId ?? null,
     netAmount: round2(input.netAmount),
-    gstPercent: input.gstPercent,
-    gstAmount: math.gstAmount,
     totalAmount: math.totalAmount,
     commissionPercent: input.commissionPercent,
     commissionAmount: math.commissionAmount,
-    commissionBase,
-    tdsPercent: input.tdsPercent,
-    tdsAmount: math.tdsAmount,
     billKind: input.billKind,
     refundApply: input.refundApply,
     initialDueAmount: math.initialDueAmount,
@@ -129,7 +111,7 @@ export function addSettlement(bill: Bill, input: SettlementInput): { ok: boolean
 
   const entryType = bill.direction === 'inward' ? 'credit' : 'debit'
   const flowType = bill.direction === 'inward' ? 'income' : 'expense'
-  const label = `Bill ${bill.billNumber} — ${input.title || 'settlement'}`
+  const label = `Bill ${bill.reference || bill.date} — ${input.title || 'settlement'}`
   const { categoryId, subCategoryId } = defaultBillSettlementCategory(bill.direction)
 
   let linkedCashEntryId: string | null = null
@@ -190,7 +172,7 @@ export function editSettlement(
 
   const entryType = bill.direction === 'inward' ? 'credit' : 'debit'
   const flowType = bill.direction === 'inward' ? 'income' : 'expense'
-  const label = `Bill ${bill.billNumber} — ${input.title || 'settlement'}`
+  const label = `Bill ${bill.reference || bill.date} — ${input.title || 'settlement'}`
   const { categoryId, subCategoryId } = defaultBillSettlementCategory(bill.direction)
 
   // Drop old linked register rows (mode may have changed)

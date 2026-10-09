@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { BillDirection, BillKind, CommissionBase } from '../../types'
+import type { BillDirection, BillKind } from '../../types'
 import type { Lookups } from '../../data/hooks'
 import { Field, RadioGroup } from '../../components/ui'
 import SearchSelect from '../../components/SearchSelect'
@@ -30,8 +30,7 @@ interface Props {
 export default function BillForm({
   direction, value, errors, lookups, onChange, disableDate = false, apiMode = false,
 }: Props) {
-  const commissionBase = value.commissionBase === 'net' ? 'net' : 'total'
-  const math = computeBill({ ...value, commissionBase })
+  const math = computeBill(value)
   // Commission Amount is derived from commissionPercent, so keep what is being typed
   // until the field is left — otherwise every keystroke is replaced by the derived value.
   const [commissionAmountDraft, setCommissionAmountDraft] = useState<string | null>(null)
@@ -39,7 +38,6 @@ export default function BillForm({
   const set = (patch: Partial<BillFormState>) => onChange(patch)
 
   const partyError = errors.vendorId || errors.agencyId
-  const commissionBaseLabel = commissionBase === 'net' ? 'Net Amount' : 'Total Amount'
 
   return (
     <div>
@@ -53,10 +51,7 @@ export default function BillForm({
             onChange={(e) => set({ date: e.target.value })}
           />
         </Field>
-        <Field label="Bill Number" error={errors.billNumber}>
-          <input className="input" value={value.billNumber} placeholder="e.g. INW-1001" onChange={(e) => set({ billNumber: e.target.value })} />
-        </Field>
-        <Field label="Reference" hint="Separate from bill number" error={errors.reference}>
+        <Field label="Reference" error={errors.reference}>
           <input className="input" value={value.reference ?? ''} placeholder="e.g. REF-A1" onChange={(e) => set({ reference: e.target.value })} />
         </Field>
 
@@ -113,7 +108,7 @@ export default function BillForm({
             onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ netAmount: n }))}
           />
         </Field>
-        <Field label="Commission Amount" hint={`Of ${commissionBaseLabel}`}>
+        <Field label="Commission Amount" hint="Of Net Amount">
           <input
             className="input"
             type="number"
@@ -123,14 +118,7 @@ export default function BillForm({
             onKeyDown={blockNegativeNumberKeys}
             onChange={(e) => onNonNegativeChange(e.target.value, (amount) => {
               setCommissionAmountDraft(e.target.value)
-              set({
-                commissionPercent: commissionPercentFromAmount(
-                  amount,
-                  value.netAmount || 0,
-                  value.gstPercent || 0,
-                  commissionBase,
-                ),
-              })
+              set({ commissionPercent: commissionPercentFromAmount(amount, value.netAmount || 0) })
             })}
             onBlur={() => setCommissionAmountDraft(null)}
           />
@@ -144,47 +132,6 @@ export default function BillForm({
             value={value.commissionPercent || ''}
             onKeyDown={blockNegativeNumberKeys}
             onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ commissionPercent: n }))}
-          />
-        </Field>
-        <Field label="Apply Commission On" hint="Base used for commission % / amount">
-          <select
-            className="select"
-            value={commissionBase}
-            onChange={(e) => set({
-              commissionBase: e.target.value as CommissionBase,
-              commissionPercent: 0,
-            })}
-          >
-            <option value="total">Total Amount</option>
-            <option value="net">Net Amount</option>
-          </select>
-        </Field>
-        <Field
-          label="TDS %"
-          hint={commissionBase === 'net' ? 'Applied after deducting commission' : 'Deducted on net amount'}
-        >
-          <input
-            className="input"
-            type="number"
-            min={0}
-            step="any"
-            value={value.tdsPercent || ''}
-            onKeyDown={blockNegativeNumberKeys}
-            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ tdsPercent: n }))}
-          />
-        </Field>
-        <Field
-          label="GST %"
-          hint={commissionBase === 'net' ? 'Applied after deducting commission' : 'Applied on full net'}
-        >
-          <input
-            className="input"
-            type="number"
-            min={0}
-            step="any"
-            value={value.gstPercent || ''}
-            onKeyDown={blockNegativeNumberKeys}
-            onChange={(e) => onNonNegativeChange(e.target.value, (n) => set({ gstPercent: n }))}
           />
         </Field>
         <Field label="Notes" error={errors.notes}>
@@ -206,18 +153,11 @@ export default function BillForm({
       <div className="summary-box" style={{ marginTop: 18 }}>
         <div className="row row--between" style={{ marginBottom: 8 }}>
           <strong>Calculation</strong>
-          <span className="faint" style={{ fontSize: 11.5 }}>
-            {commissionBase === 'net'
-              ? 'Commission on net · GST & TDS on net after commission'
-              : 'GST on net · commission on total · TDS on net'}
-          </span>
+          <span className="faint" style={{ fontSize: 11.5 }}>Commission on net amount</span>
         </div>
         <div className="grid-3" style={{ gap: 10 }}>
-          <Readout label="Net Amount" value={formatCurrency(value.netAmount || 0)} />
-          <Readout label={`Commission (${value.commissionPercent || 0}% on ${commissionBaseLabel})`} value={'− ' + formatCurrency(math.commissionAmount)} />
-          <Readout label={`GST (${value.gstPercent || 0}%)`} value={formatCurrency(math.gstAmount)} />
-          <Readout label="Total (pay to party)" value={formatCurrency(math.totalAmount)} strong />
-          <Readout label={`TDS (${value.tdsPercent || 0}%)`} value={'− ' + formatCurrency(math.tdsAmount)} />
+          <Readout label="Net Amount" value={formatCurrency(value.netAmount || 0)} strong />
+          <Readout label={`Commission (${value.commissionPercent || 0}% on Net Amount)`} value={'− ' + formatCurrency(math.commissionAmount)} />
           <Readout label={dueLabel} value={formatCurrency(math.initialDueAmount)} highlight />
         </div>
       </div>

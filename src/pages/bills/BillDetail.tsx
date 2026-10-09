@@ -23,8 +23,8 @@ import BillDetailApi from './BillDetailApi'
 interface SettleForm { date: string; title: string; amount: number; mode: SettlementMode; bankId: string | null; notes: string }
 
 const BILL_EDIT_KEYS = [
-  'billNumber', 'reference', 'vendorId', 'siteId', 'itemId',
-  'netAmount', 'gstPercent', 'commissionPercent', 'commissionBase', 'tdsPercent', 'billKind', 'refundApply', 'notes',
+  'reference', 'vendorId', 'siteId', 'itemId',
+  'netAmount', 'commissionPercent', 'billKind', 'refundApply', 'notes',
 ]
 
 const SETTLE_EDIT_KEYS = ['date', 'title', 'amount', 'mode', 'bankId', 'notes']
@@ -77,6 +77,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
 
   const isInward = bill.direction === 'inward'
   const dueWord = isInward ? 'Receivable' : 'Payable'
+  const billLabel = `Bill ${bill.reference || formatDate(bill.date)}`
   const billSettlements = settlements
     .filter((s) => s.billId === bill.id)
     .slice()
@@ -136,11 +137,10 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
 
   const openEdit = () => {
     const initial: BillFormState = {
-      direction: bill.direction, date: bill.date, billNumber: bill.billNumber, reference: bill.reference ?? '',
+      direction: bill.direction, date: bill.date, reference: bill.reference ?? '',
       vendorId: bill.vendorId ?? null, siteId: bill.siteId ?? null, itemId: bill.itemId ?? null,
-      netAmount: bill.netAmount, gstPercent: bill.gstPercent, commissionPercent: bill.commissionPercent,
-      commissionBase: bill.commissionBase ?? 'total',
-      tdsPercent: bill.tdsPercent, billKind: bill.billKind, refundApply: bill.refundApply ?? false, notes: bill.notes ?? '',
+      netAmount: bill.netAmount, commissionPercent: bill.commissionPercent,
+      billKind: bill.billKind, refundApply: bill.refundApply ?? false, notes: bill.notes ?? '',
     }
     setEditForm(initial)
     setEditBaseline(initial)
@@ -152,10 +152,6 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
     if (!editForm) return
     if (!isDirty(editForm, editBaseline, BILL_EDIT_KEYS)) return
     const e: Record<string, string> = {}
-    if (!editForm.billNumber.trim()) e.billNumber = 'Required'
-    else if (bills.some((b) => b.id !== bill.id && b.billNumber.trim().toLowerCase() === editForm.billNumber.trim().toLowerCase())) {
-      e.billNumber = 'Bill number already exists (inward & outward)'
-    }
     if (!editForm.netAmount || editForm.netAmount <= 0) e.netAmount = 'Net amount must be > 0'
     setEditErrors(e)
     if (Object.keys(e).length) return
@@ -190,7 +186,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
           <div className="card">
             <div className="card__head">
               <div>
-                <div className="card__title">Bill {bill.billNumber}</div>
+                <div className="card__title">{billLabel}</div>
                 <div className="card__subtitle">{formatDate(bill.date)} · {bill.reference ? `Ref ${bill.reference}` : 'No reference'}</div>
               </div>
               <div className="row" style={{ gap: 8 }}>
@@ -210,12 +206,9 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
           <div className="card">
             <div className="card__head"><div className="card__title">Calculation breakdown</div></div>
             <div className="card__body">
-              <InfoRow label="Net Amount" value={formatCurrency(bill.netAmount)} />
-              <InfoRow label={`GST (${bill.gstPercent}%) — on full net`} value={formatCurrency(bill.gstAmount)} />
-              <InfoRow label="Total (pay to party)" value={<strong>{formatCurrency(bill.totalAmount)}</strong>} />
-              <InfoRow label={`Commission (${bill.commissionPercent}% on ${bill.commissionBase === 'net' ? 'Net' : 'Total'})`} value={'− ' + formatCurrency(bill.commissionAmount)} />
-              <InfoRow label={`TDS (${bill.tdsPercent}%)`} value={'− ' + formatCurrency(bill.tdsAmount)} />
-              <InfoRow label={`${dueWord} (net − commission − TDS)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
+              <InfoRow label="Net Amount" value={<strong>{formatCurrency(bill.netAmount)}</strong>} />
+              <InfoRow label={`Commission (${bill.commissionPercent}% on Net Amount)`} value={'− ' + formatCurrency(bill.commissionAmount)} />
+              <InfoRow label={`${dueWord} (net − commission)`} value={<strong style={{ color: 'var(--accent)' }}>{formatCurrency(bill.initialDueAmount)}</strong>} />
             </div>
           </div>
         </div>
@@ -290,7 +283,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
         title={editingSettle
           ? (isInward ? 'Edit Cash Receipt' : 'Edit Payment')
           : (isInward ? 'Add Cash Receipt' : 'Add Payment')}
-        subtitle={`Bill ${bill.billNumber} · available ${formatCurrency(settleAvailable)}`}
+        subtitle={`${billLabel} · available ${formatCurrency(settleAvailable)}`}
         onClose={closeSettle}
         footer={<>
           <button className="btn" onClick={closeSettle}>Cancel</button>
@@ -356,7 +349,7 @@ function BillDetailDemo({ direction }: { direction: BillDirection }) {
         <Modal
           open={editOpen}
           title="Edit Bill"
-          subtitle={`Bill ${bill.billNumber}`}
+          subtitle={billLabel}
           size="lg"
           onClose={() => setEditOpen(false)}
           footer={<>

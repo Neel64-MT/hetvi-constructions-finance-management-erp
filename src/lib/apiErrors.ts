@@ -14,22 +14,11 @@ export function fieldErrorsFromApi(err: unknown): Record<string, string> {
     if (Object.keys(out).length) return out
   }
 
-  // Conflict / business errors: { code, details: { billNumber: ... } }
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const details = (raw as { details?: Record<string, unknown> }).details
-    if (details && typeof details === 'object' && 'billNumber' in details) {
-      return { billNumber: err.message || 'Bill number already exists' }
-    }
-  }
-
   return conflictFieldErrors(err)
 }
 
 function conflictFieldErrors(err: unknown): Record<string, string> {
   if (!(err instanceof ApiError)) return {}
-  if (err.status === 409 && /bill number/i.test(err.message)) {
-    return { billNumber: err.message || 'Bill number already exists' }
-  }
   if (err.status === 409 && /email/i.test(err.message)) {
     return { email: err.message || 'This email is already taken' }
   }

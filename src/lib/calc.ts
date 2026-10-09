@@ -7,69 +7,35 @@ import type {
 // ============================================================================
 
 export interface BillMath {
-  gstAmount: number
   totalAmount: number
   commissionAmount: number
-  tdsAmount: number
   initialDueAmount: number // Receivable (inward) / Payable (outward)
 }
 
 /**
- * Bill calculation rules:
- *  - Net base: commission first, then GST and TDS on net − commission.
- *  - Total base: GST on net, commission on total, TDS on net.
- *  - Total = net + calculated GST.
- *  - Receivable = Total − commission − TDS.
+ * Bill calculation rules (must match backend/src/services/bill/computeBill.ts):
+ *  - Commission = Net × Commission %.
+ *  - Total = Net.
+ *  - Receivable = Net − Commission.
  */
 export function computeBill(input: {
   netAmount: number
-  gstPercent: number
   commissionPercent: number
-  tdsPercent: number
-  commissionBase?: 'net' | 'total'
 }): BillMath {
   const net = round2(input.netAmount || 0)
-  const commissionBase = input.commissionBase === 'net' ? 'net' : 'total'
-  const commissionRate = input.commissionPercent || 0
-  const gstRate = input.gstPercent || 0
-  const netCommission = round2((net * commissionRate) / 100)
-  const afterCommission = commissionBase === 'net' ? round2(net - netCommission) : net
-  const gstAmount = round2((afterCommission * gstRate) / 100)
-  const totalAmount = round2(net + gstAmount)
-  const commissionAmount = commissionBase === 'net'
-    ? netCommission
-    : round2((totalAmount * commissionRate) / 100)
-  const tdsBase = commissionBase === 'net' ? afterCommission : net
-  const tdsAmount = round2((tdsBase * (input.tdsPercent || 0)) / 100)
-  const initialDueAmount = round2(totalAmount - commissionAmount - tdsAmount)
-  return { gstAmount, totalAmount, commissionAmount, tdsAmount, initialDueAmount }
-}
-
-/** Base amount that commission % is applied on (net or total = net + GST). */
-export function commissionBaseAmount(
-  netAmount: number,
-  gstPercent: number,
-  commissionBase: 'net' | 'total' = 'total',
-): number {
-  const net = round2(netAmount || 0)
-  if (commissionBase === 'net') return net
-  const gstAmount = round2((net * (gstPercent || 0)) / 100)
-  return round2(net + gstAmount)
+  const commissionAmount = round2((net * (input.commissionPercent || 0)) / 100)
+  const initialDueAmount = round2(net - commissionAmount)
+  return { totalAmount: net, commissionAmount, initialDueAmount }
 }
 
 /**
- * Convert a commission amount into % of the active commission base.
+ * Convert a commission amount into % of Net Amount.
  * Kept at 4 decimals (the precision percents are stored with) so that turning the
  * % back into an amount lands on the amount that was entered — rounding to 2 here
  * made e.g. 10 on a base of 1,110 come back as 9.99.
  */
-export function commissionPercentFromAmount(
-  commissionAmount: number,
-  netAmount: number,
-  gstPercent: number,
-  commissionBase: 'net' | 'total' = 'total',
-): number {
-  const base = commissionBaseAmount(netAmount, gstPercent, commissionBase)
+export function commissionPercentFromAmount(commissionAmount: number, netAmount: number): number {
+  const base = round2(netAmount || 0)
   if (base <= 0) return 0
   return round4(((commissionAmount || 0) / base) * 100)
 }
@@ -277,14 +243,9 @@ export interface BillDashboardTotals {
 
 /**
  * Dashboard cards for Bill Inward / Outward.
- * Inward:
- *   Total Bill Amount = Σ net (ex-GST)
- *   Net Receivable    = bill − commission
- *   Pending           = netReceivable − settled + Σ tds
- * Outward:
- *   Total Bill Amount = Σ total (inc-GST)
- *   Payable           = Σ total − commission (inc-GST)
- *   Pending           = payable − settled
+ *   Total Bill Amount = Σ net
+ *   Net Receivable    = Σ net − Σ commission (Payable for outward)
+ *   Pending           = netReceivable − settled
  */
 export function billDashboardTotals(
   bills: Bill[],
@@ -296,33 +257,22 @@ export function billDashboardTotals(
     settledByBill[s.billId] = (settledByBill[s.billId] ?? 0) + s.amount
   }
 
-  let totalBillAmount = 0
   let totalNet = 0
-  let totalWithGst = 0
   let totalCommissionPaid = 0
-  let totalTds = 0
   let totalSettled = 0
 
   for (const b of bills) {
     if (b.direction !== direction) continue
     totalNet += b.netAmount
-    totalWithGst += b.totalAmount ?? b.netAmount
-    totalBillAmount += direction === 'outward' ? (b.totalAmount ?? b.netAmount) : b.netAmount
     totalCommissionPaid += b.commissionAmount ?? 0
-    totalTds += b.tdsAmount ?? 0
     totalSettled += settledByBill[b.id] ?? 0
   }
 
-  // Inward: net − commission; Outward Payable: total (inc-GST) − commission
-  const netReceivable = direction === 'outward'
-    ? round2(totalWithGst - totalCommissionPaid)
-    : round2(totalNet - totalCommissionPaid)
-  const pending = direction === 'inward'
-    ? round2(netReceivable - totalSettled + totalTds)
-    : round2(netReceivable - totalSettled)
+  const netReceivable = round2(totalNet - totalCommissionPaid)
+  const pending = round2(netReceivable - totalSettled)
 
   return {
-    totalBillAmount: round2(totalBillAmount),
+    totalBillAmount: round2(totalNet),
     totalCommissionPaid: round2(totalCommissionPaid),
     netReceivable,
     totalSettled: round2(totalSettled),
@@ -746,6 +696,7 @@ export interface BalanceSheetData {
   fixedAssets: BalanceSheetSection
   balances: BalanceSheetSection
   loansGiven: BalanceSheetSection
+  secondaryAssets: BalanceSheetSection
   totalAssets: number
   balanced: boolean
   difference: number
@@ -959,6 +910,8 @@ export function buildBalanceSheet(input: {
     fixedAssets: { title: BS_INVESTMENT_PAYOUTS_TITLE, lines: fixedAssetLines, total: fixedAssetsTotal },
     balances: { title: 'Balance', lines: balanceLines, total: balancesTotal },
     loansGiven: { title: 'Loan / Advance', lines: loansGivenLines, total: loansGivenTotal },
+    // Secondary bills are only flagged server-side; offline mode has no source for this section.
+    secondaryAssets: { title: 'Secondary Asset', lines: [], total: 0 },
     totalAssets,
     balanced: Math.abs(difference) < 0.01,
     difference,

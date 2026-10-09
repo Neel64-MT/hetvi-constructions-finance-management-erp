@@ -26,7 +26,6 @@ import { useServerBills, type BillListFilters } from './useServerBills'
 const emptyForm = (direction: BillDirection): BillFormState => ({
   direction,
   date: todayISO(),
-  billNumber: '',
   reference: '',
   vendorId: null,
   siteId: null,
@@ -34,10 +33,7 @@ const emptyForm = (direction: BillDirection): BillFormState => ({
   siteName: '',
   itemName: '',
   netAmount: 0,
-  gstPercent: 18,
   commissionPercent: 0,
-  commissionBase: 'total' as const,
-  tdsPercent: 0,
   billKind: 'purchase',
   refundApply: false,
   notes: '',
@@ -154,7 +150,6 @@ export default function BillListApi({
       await bills.createBill({
         direction: payload.direction,
         date: payload.date,
-        billNumber: payload.billNumber,
         reference: payload.reference,
         vendorId: payload.vendorId,
         siteId: payload.siteId,
@@ -162,10 +157,7 @@ export default function BillListApi({
         itemId: payload.itemId,
         itemName: payload.itemName,
         netAmount: payload.netAmount,
-        gstPercent: payload.gstPercent,
         commissionPercent: payload.commissionPercent,
-        commissionBase: payload.commissionBase,
-        tdsPercent: payload.tdsPercent,
         billKind: payload.billKind,
         refundApply: payload.refundApply,
         notes: payload.notes,
@@ -200,13 +192,11 @@ export default function BillListApi({
 
   const columns: Column<BillRow>[] = useMemo(() => [
     { key: 'date', header: 'Date', render: (b) => <span className="nowrap cell-muted">{formatDate(b.date)}</span> },
-    { key: 'billNumber', header: 'Bill No', render: (b) => (
-      <div><div className="cell-strong">{b.billNumber}</div>{b.reference && <div className="faint" style={{ fontSize: 11 }}>Ref: {b.reference}</div>}</div>
-    ) },
+    { key: 'reference', header: 'Reference', render: (b) => <span className="cell-muted">{b.reference || '—'}</span> },
     ...(!fixedAgencyId ? [{ key: 'party', header: 'Party', render: (b: BillRow) => <span className="cell-muted">{b.agencyName || '—'}</span> }] as Column<BillRow>[] : []),
     { key: 'item', header: 'Item', render: (b) => <span className="cell-muted">{b.itemName || '—'}</span> },
     { key: 'net', header: 'Net', align: 'right', render: (b) => formatCurrency(b.netAmount) },
-    { key: 'total', header: 'Total (Inc. GST)', align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.totalAmount)}</span> },
+    { key: 'commission', header: 'Commission', align: 'right', render: (b) => formatCurrency(b.commissionAmount) },
     { key: 'due', header: dueWord, align: 'right', render: (b) => <span className="cell-strong">{formatCurrency(b.initialDueAmount)}</span> },
     { key: 'remaining', header: 'Remaining', align: 'right', render: (b) => (
       <span className="amount-neg">{formatCurrency(b.remainingAmount)}</span>
@@ -283,7 +273,7 @@ export default function BillListApi({
             </div>
             <div className="kpi__icon" style={{ background: 'var(--blue)' }}><Receipt size={20} /></div>
           </div>
-          <div className="kpi__foot">{isInward ? 'Without GST' : 'Including GST'} · {dash.count} bill{dash.count === 1 ? '' : 's'}</div>
+          <div className="kpi__foot">Net amount · {dash.count} bill{dash.count === 1 ? '' : 's'}</div>
         </div>
         <div className="kpi">
           <div className="kpi__top">
@@ -305,7 +295,7 @@ export default function BillListApi({
               {isInward ? <ArrowDownLeft size={20} /> : <ArrowUpRight size={20} />}
             </div>
           </div>
-          <div className="kpi__foot">{isInward ? 'Bill − Commission' : 'Total (inc. GST) − Commission'}</div>
+          <div className="kpi__foot">Bill − Commission</div>
         </div>
         <div className="kpi">
           <div className="kpi__top">
@@ -326,7 +316,7 @@ export default function BillListApi({
             <div className="kpi__icon" style={{ background: 'var(--red)' }}><Clock size={20} /></div>
           </div>
           <div className="kpi__foot">
-            {isInward ? 'Net − Received + TDS' : 'Payable − Paid'}
+            {isInward ? 'Net − Commission − Received' : 'Payable − Paid'}
           </div>
         </div>
       </div>
@@ -337,7 +327,7 @@ export default function BillListApi({
         rowKey={(b) => b.id}
         searchQuery={bills.search}
         onSearchChange={bills.setSearch}
-        searchPlaceholder="Search bill no / reference / notes…"
+        searchPlaceholder="Search reference / notes / site / item…"
         emptyTitle={isInward ? 'No bills' : `No ${direction} bills`}
         emptyDesc="Create a bill to start tracking settlements."
         pageSize={bills.limit}
@@ -375,7 +365,7 @@ export default function BillListApi({
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete bill?"
-        message={`This removes bill "${deleteTarget?.billNumber}" and all its settlements, including any linked cash/bank entries.`}
+        message={`This removes the bill dated ${deleteTarget ? formatDate(deleteTarget.date) : ''} and all its settlements, including any linked cash/bank entries.`}
         confirmLabel="Delete" danger
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleteTarget(null)}

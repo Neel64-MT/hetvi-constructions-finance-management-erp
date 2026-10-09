@@ -553,6 +553,7 @@ export default function MasterPage({ config }: { config: MasterConfig }) {
           sampleRow={{ Site: 'Meerut' }}
           columnsHint="Name column may be Site or Site Name (required). Status is not imported; new sites are always active main sites."
           onImported={() => {
+            void master.refresh()
             void syncMasterLookups()
           }}
         />

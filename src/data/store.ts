@@ -21,33 +21,21 @@ let cache: Collections | null = null
 let settingsCache: Settings | null = null
 const listeners = new Set<() => void>()
 
-/** Fill missing commission/TDS amounts on legacy bills so dashboards can use stored values. */
+/** Fill missing commission amounts on legacy bills so dashboards can use stored values. */
 function migrateBills(bills: Bill[]): { bills: Bill[]; changed: boolean } {
   let changed = false
   const next = bills.map((b) => {
     const missingCommission = b.commissionAmount == null || Number.isNaN(b.commissionAmount)
-    const missingTds = b.tdsAmount == null || Number.isNaN(b.tdsAmount)
-    const missingGst = b.gstAmount == null || Number.isNaN(b.gstAmount)
-    const missingBase = b.commissionBase !== 'net' && b.commissionBase !== 'total'
-    if (!missingCommission && !missingTds && !missingGst && !missingBase) return b
-    const commissionBase: Bill['commissionBase'] = b.commissionBase === 'net' ? 'net' : 'total'
+    if (!missingCommission) return b
     const math = computeBill({
       netAmount: b.netAmount ?? 0,
-      gstPercent: b.gstPercent ?? 0,
       commissionPercent: b.commissionPercent ?? 0,
-      tdsPercent: b.tdsPercent ?? 0,
-      commissionBase,
     })
     changed = true
     return {
       ...b,
       commissionPercent: b.commissionPercent ?? 0,
-      commissionAmount: missingCommission ? math.commissionAmount : b.commissionAmount,
-      commissionBase,
-      tdsPercent: b.tdsPercent ?? 0,
-      tdsAmount: missingTds ? math.tdsAmount : b.tdsAmount,
-      gstPercent: b.gstPercent ?? 0,
-      gstAmount: missingGst ? math.gstAmount : b.gstAmount,
+      commissionAmount: math.commissionAmount,
       totalAmount: b.totalAmount ?? math.totalAmount,
     }
   })
@@ -58,16 +46,13 @@ function migrateBills(bills: Bill[]): { bills: Bill[]; changed: boolean } {
 const OUTWARD_SAMPLES = [
   {
     id: 'bill_out_001',
-    billNumber: 'OUT-1001',
     date: () => new Date().toISOString().slice(0, 10),
     reference: 'REF-O1',
     vendorIdx: 0,
     siteIdx: 3,
     itemIdx: 1,
     netAmount: 250000,
-    gstPercent: 18,
     commissionPercent: 2,
-    tdsPercent: 0,
     billKind: 'purchase' as const,
     remainingAmount: 50000,
     status: 'partial' as const,
@@ -79,16 +64,13 @@ const OUTWARD_SAMPLES = [
   },
   {
     id: 'bill_out_002',
-    billNumber: 'OUT-1002',
     date: () => '2026-02-15',
     reference: 'REF-O2',
     vendorIdx: 1,
     siteIdx: 2,
     itemIdx: 2,
     netAmount: 85000,
-    gstPercent: 18,
     commissionPercent: 0,
-    tdsPercent: 2,
     billKind: 'service' as const,
     remainingAmount: null,
     status: 'open' as const,
@@ -97,16 +79,13 @@ const OUTWARD_SAMPLES = [
   },
   {
     id: 'bill_out_003',
-    billNumber: 'OUT-1003',
     date: () => '2026-01-20',
     reference: 'REF-O3',
     vendorIdx: 2,
     siteIdx: 0,
     itemIdx: 0,
     netAmount: 120000,
-    gstPercent: 18,
     commissionPercent: 3,
-    tdsPercent: 0,
     billKind: 'purchase' as const,
     remainingAmount: 0,
     status: 'closed' as const,
@@ -117,16 +96,13 @@ const OUTWARD_SAMPLES = [
   },
   {
     id: 'bill_out_004',
-    billNumber: 'OUT-1004',
     date: () => '2026-03-10',
     reference: 'REF-O4',
     vendorIdx: 0,
     siteIdx: 1,
     itemIdx: 1,
     netAmount: 60000,
-    gstPercent: 12,
     commissionPercent: 0,
-    tdsPercent: 0,
     billKind: 'purchase' as const,
     remainingAmount: 25000,
     status: 'partial' as const,
@@ -145,32 +121,24 @@ function ensureSampleOutwardBills(db: Collections): boolean {
   for (const sample of OUTWARD_SAMPLES) {
     const math = computeBill({
       netAmount: sample.netAmount,
-      gstPercent: sample.gstPercent,
       commissionPercent: sample.commissionPercent,
-      tdsPercent: sample.tdsPercent,
     })
 
-    let bill = bills.find((b) => b.billNumber === sample.billNumber)
+    let bill = bills.find((b) => b.id === sample.id)
     if (!bill) {
       const date = sample.date()
       bill = {
         id: sample.id,
         direction: 'outward',
         date,
-        billNumber: sample.billNumber,
         reference: sample.reference,
         vendorId: db.vendors?.[sample.vendorIdx]?.id ?? null,
         siteId: db.sites?.[sample.siteIdx]?.id ?? null,
         itemId: db.items?.[sample.itemIdx]?.id ?? null,
         netAmount: sample.netAmount,
-        gstPercent: sample.gstPercent,
-        gstAmount: math.gstAmount,
         totalAmount: math.totalAmount,
         commissionPercent: sample.commissionPercent,
         commissionAmount: math.commissionAmount,
-        commissionBase: 'total',
-        tdsPercent: sample.tdsPercent,
-        tdsAmount: math.tdsAmount,
         billKind: sample.billKind,
         initialDueAmount: math.initialDueAmount,
         remainingAmount: sample.remainingAmount ?? math.initialDueAmount,
@@ -194,7 +162,7 @@ function ensureSampleOutwardBills(db: Collections): boolean {
         amount,
         mode: s.mode,
         bankId: s.bankIdx != null ? (db.banks?.[s.bankIdx]?.id ?? null) : null,
-        notes: `Payment against ${sample.billNumber}`,
+        notes: `Payment against ${sample.reference}`,
         linkedCashEntryId: null,
         linkedBankEntryId: null,
         createdAt: `${settleDate}T${s.time}.000Z`,

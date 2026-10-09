@@ -11,7 +11,6 @@ export type CapexOpex = 'capex' | 'opex' | 'other'
 export type FlowType = 'income' | 'expense'
 export type BillDirection = 'inward' | 'outward'
 export type BillKind = 'purchase' | 'service'
-export type CommissionBase = 'net' | 'total'
 export type BillStatus = 'open' | 'partial' | 'closed'
 export type SettlementMode = 'cash' | 'bank'
 /** Distinguishes hand-entered rows from ones auto-created by a bill settlement or loan. */
@@ -233,20 +232,14 @@ export interface CashEntry extends BaseRow {
 export interface Bill extends BaseRow {
   direction: BillDirection
   date: string
-  billNumber: string
   reference?: string
   vendorId?: ID | null
   siteId?: ID | null
   itemId?: ID | null
   netAmount: number
-  gstPercent: number
-  gstAmount: number
   totalAmount: number
   commissionPercent: number
   commissionAmount: number
-  commissionBase: CommissionBase
-  tdsPercent: number
-  tdsAmount: number
   billKind: BillKind
   initialDueAmount: number // Receivable (inward) or Payable (outward)
   remainingAmount: number

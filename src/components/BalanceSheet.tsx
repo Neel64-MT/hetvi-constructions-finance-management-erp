@@ -96,6 +96,7 @@ export default function BalanceSheet({ from, to, data }: BalanceSheetProps) {
           <SectionBlock section={data.fixedAssets} blankTotal />
           <SectionBlock section={data.balances} blankTotal />
           <SectionBlock section={data.loansGiven} blankTotal />
+          <SectionBlock section={data.secondaryAssets} blankTotal />
           <div className="bs-sheet__col-foot">
             <div className="bs-sheet__grand">
               <span>Total Assets</span>
